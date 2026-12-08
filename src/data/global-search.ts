@@ -20,7 +20,7 @@ export function indexSearchBills(rows: SearchBill[]) {
   }))
 }
 
-export function searchBills(index: ReturnType<typeof indexSearchBills>, query: string) {
+export function searchBills<Row extends { bill: Bill }>(index: { row: Row; fields: string[] }[], query: string) {
   const terms = searchKey(query).split(/\s+/).filter(Boolean).map(text => ({
     text, amount: parseAmount(text.replace(/^[¥￥]/, '').replace(/[,]/g, '').replace(/元$/, ''), 2, true),
   }))

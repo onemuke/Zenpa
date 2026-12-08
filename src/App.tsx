@@ -1,43 +1,38 @@
-import { Icon, IconBadge } from './ui/icons'
+import { Icon } from './ui/icons'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, useAnimationPreference } from './ui/animation'
 import { localDate, shiftMonth } from './data/format'
 import { dailyReminder } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
-import { emptyFilters } from './data/bill-query'
 import type { Bill, Snapshot, Workspace } from './data/model'
-import type { SearchBill } from './data/global-search'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { BillEditor } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
 import { Budgets } from './pages/Budgets'
 import { Ledger } from './pages/Ledger'
+import { Statements } from './pages/Statements'
 import { Profile } from './pages/Profile'
 import type { ProfileSection } from './pages/Profile'
 import { Subscriptions } from './pages/Subscriptions'
 import { errorText, useAction } from './ui/controls'
 import { GlobalSearch } from './ui/GlobalSearch'
-import { BookPicker } from './ui/BookPicker'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
 const Statistics = lazy(() => import('./pages/Statistics'))
 const destinations = [
-  { id: 'ledger', label: '账单', icon: 'receipt' },
-  { id: 'statistics', label: '统计', icon: 'chart' },
+  { id: 'ledger', label: '明细', icon: 'receipt' },
+  { id: 'statistics', label: '图表', icon: 'chart' },
   { id: 'subscriptions', label: '订阅', icon: 'repeat' },
   { id: 'profile', label: '我的', icon: 'user' },
 ] as const
-type Page = typeof destinations[number]['id'] | 'budgets' | 'calendar'
+type Page = typeof destinations[number]['id'] | 'budgets' | 'calendar' | 'statements'
 type EditorSelection = { bill?: Bill; date?: string }
 
 export default function App() {
   const [workspace, setWorkspace] = useState<Workspace>()
   const [error, setError] = useState('')
-  const [searchSession, setSearchSession] = useState<number>()
-  const searchSequence = useRef(0)
-  const [result, setResult] = useState<SearchBill>()
   const startup = useRef<Promise<void>>(undefined)
   useEffect(() => {
     let active = true
@@ -54,24 +49,13 @@ export default function App() {
     <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
   </div></main>
   if (!workspace) return <p className="load-state" role="status">正在打开账本…</p>
-  return <>
-    <BookApp key={workspace.activeBookId} workspace={workspace} showSearch={() => setSearchSession(++searchSequence.current)}
-      result={result} acceptResult={() => setResult(undefined)} />
-    <DialogPresence>{searchSession && <GlobalSearch key={searchSession} recent={workspace.recentSearches}
-      close={() => setSearchSession(undefined)} openBill={async row => {
-        if (row.book.id !== workspace.activeBookId) await workspaceRepository.switchBook(row.book.id)
-        setResult(row)
-        setSearchSession(undefined)
-      }} />}</DialogPresence>
-  </>
+  return <BookApp key={workspace.activeBookId} workspace={workspace} />
 }
 
-function BookApp({ workspace, showSearch, result, acceptResult }: {
-  workspace: Workspace; showSearch: () => void; result?: SearchBill; acceptResult: () => void
-}) {
+function BookApp({ workspace }: { workspace: Workspace }) {
   const book = workspace.books.find(row => row.id === workspace.activeBookId)!
   const repository = useMemo(() => repositoryForBook(book.id), [book.id])
-  const [bookPicker, setBookPicker] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [clock, setClock] = useState(() => Math.floor(Date.now() / 60_000))
   const now = useMemo(() => new Date(clock * 60_000), [clock])
   const today = localDate(now)
@@ -92,16 +76,8 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
   const [toast, setToast] = useState<{ text: string; undoId?: string; failed: boolean }>()
   const [undo, setUndo] = useState<BillUndoInfo>()
   const undoTask = useAction()
-  const [filters, setFilters] = useState(emptyFilters)
-  const [filtersExpanded, setFiltersExpanded] = useState(false)
   const ledgerScroll = useRef(0)
   const ready = !!data
-
-  useEffect(() => {
-    if (!ready || result?.book.id !== book.id) return
-    setEditor({ bill: result.bill, session: ++editorSequence.current })
-    acceptResult()
-  }, [acceptResult, book.id, ready, result])
 
   useLayoutEffect(() => {
     if (page === 'ledger' && ready) window.scrollTo(0, ledgerScroll.current)
@@ -142,7 +118,6 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
       throw cause
     }
   })
-  const undoControl = { id: undo?.id, busy: undoTask.busy, action: undoLast, error: undoTask.error }
   const notices = data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0
 
   function navigate(target: Page, section?: ProfileSection, reminders = false) {
@@ -157,21 +132,28 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
     setEditor({ ...selection, session: ++editorSequence.current })
   }
 
+  function selectMonth(value: string) {
+    if (value === month) return
+    ledgerScroll.current = 0
+    if (page === 'ledger') window.scrollTo(0, 0)
+    setMonth(value)
+  }
+
   function refreshBill(bill: Bill) {
     setData(current => current && { ...current, bills: [...current.bills.filter(row => row.id !== bill.id), bill] })
   }
 
-  function saved(bill: Bill, keepOpen: boolean, undoId: string) {
+  function saved(bill: Bill, undoId: string) {
     refreshBill(bill)
-    if (!keepOpen) setEditor(null)
-    if (page === 'calendar' || page === 'ledger') setMonth(bill.date.slice(0, 7))
+    setEditor(null)
+    if (page === 'calendar' || page === 'ledger') selectMonth(bill.date.slice(0, 7))
     if (page === 'calendar') setCalendarDate(bill.date)
-    if (!keepOpen) notify('账单已保存', undoId)
+    notify('账单已保存', undoId)
   }
 
   function tab(index: number) {
     const { id, label, icon } = destinations[index]
-    const active = page === id || (id === 'ledger' && (page === 'budgets' || page === 'calendar'))
+    const active = page === id || (id === 'ledger' && (page === 'budgets' || page === 'calendar' || page === 'statements'))
     return <button type="button" key={id} aria-current={active ? 'page' : undefined} onClick={() => navigate(id)}>
       <span className="nav-icon">
         {active && <m.span className="nav-indicator" layoutId={reduced ? undefined : 'current-nav'} transition={motionSpring} aria-hidden="true" />}
@@ -182,19 +164,30 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
 
   return (
     <RepositoryContext.Provider value={repository}>
-      <div className="app-shell">
-        <div className="brand">
-          <span className="brand-wordmark"><span className="brand-icon"><Icon name="book" size={17} /></span>Bookie</span>
-          <div className="brand-actions"><button className="book-switcher secondary-button" type="button" aria-label={'切换账本，当前 ' + book.name} onClick={() => setBookPicker(true)}>
-            <IconBadge appearance={book} fallback="book" className="book-glyph" size={17} /><span>{book.name}</span><Icon name="caret-down" size={16} />
-          </button>
-          <button type="button" className="icon-button global-search-button" aria-label="搜索所有账本" onClick={showSearch}><Icon name="search" size={21} /></button></div>
-        </div>
+      <div className="app-shell" data-page={page} data-profile-section={profile}>
         <main className="main-content" aria-busy={!data && !readError}>
           {readError ? <div className="card load-state" role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
           </div> : !data ? <p className="load-state" role="status">正在打开账本…</p> : (
             <>
+              <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
+                {...(!reduced && pageMotion)} transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
+              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth} noticeCount={notices}
+                search={() => setSearchOpen(true)} calendar={() => navigate('calendar')}
+                newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
+                shortcut={target => target === 'assets' ? navigate('profile', 'assets') : navigate(target, undefined, target === 'subscriptions' && !!notices)} />}
+              {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
+                openMonth={value => { selectMonth(value); navigate('ledger') }} />}
+              {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
+                onMonth={selectMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
+              {page === 'budgets' && <Budgets data={data} month={month} onMonth={selectMonth} back={() => navigate('ledger')} notify={notify} />}
+              {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
+                <Statistics data={data} month={reportMonth} today={today} onMonth={value => setStatsMonth({ period: statsPeriod, month: value })} />
+              </Suspense>}
+              {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump}
+                recorded={bill => { refreshBill(bill); notify('扣款已记入账单') }} />}
+              {page === 'profile' && <Profile data={data} workspace={workspace} bookName={book.name} section={profile} navigate={value => value === 'budgets' || value === 'calendar' ? navigate(value) : navigate('profile', value)} notify={notify} />}
+              </m.div>
               {reminder && <section className="reminder-banner card" aria-label="记账提醒">
                 <span className="record-icon"><Icon name="bell" size={19} /></span>
                 <div className="reminder-copy">
@@ -214,23 +207,6 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
                   <Icon name="close" size={18} />
                 </button>
               </section>}
-              <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
-                {...(!reduced && pageMotion)} transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
-              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={setMonth} noticeCount={notices}
-                filters={filters} setFilters={setFilters} expanded={filtersExpanded} setExpanded={setFiltersExpanded}
-                notify={notify} undo={undoControl}
-                newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
-                shortcut={target => target === 'accounts' || target === 'assets' ? navigate('profile', target) : navigate(target, undefined, target === 'subscriptions' && !!notices)} />}
-              {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
-                onMonth={setMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
-              {page === 'budgets' && <Budgets data={data} month={month} onMonth={setMonth} back={() => navigate('ledger')} notify={notify} />}
-              {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
-                <Statistics data={data} month={reportMonth} today={today} onMonth={value => setStatsMonth({ period: statsPeriod, month: value })} />
-              </Suspense>}
-              {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump}
-                recorded={bill => { refreshBill(bill); notify('扣款已记入账单') }} />}
-              {page === 'profile' && <Profile data={data} workspace={workspace} bookName={book.name} section={profile} navigate={value => value === 'budgets' || value === 'calendar' ? navigate(value) : navigate('profile', value)} notify={notify} />}
-              </m.div>
             </>
           )}
         </main>
@@ -242,9 +218,12 @@ function BookApp({ workspace, showSearch, result, acceptResult }: {
         </button>
         {tab(2)}{tab(3)}
       </m.nav></LayoutGroup>
-      <DialogPresence>{data && editor && <BillEditor key={editor.session} data={data} bookName={book.name} bill={editor.bill} date={editor.date ?? today}
-        close={() => setEditor(null)} saved={saved} notify={notify} undo={undoControl} />}</DialogPresence>
-      <DialogPresence>{bookPicker && <BookPicker key="books" workspace={workspace} close={() => setBookPicker(false)} />}</DialogPresence>
+      <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} openBill={bill => {
+        setSearchOpen(false)
+        openEditor({ bill })
+      }} />}</DialogPresence>
+      <DialogPresence>{data && editor && <BillEditor key={editor.session} data={data} bill={editor.bill} date={editor.date ?? today}
+        close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
       <AnimatePresence>{toast && <div className="toast-anchor" key="toast">
         <m.div className="toast" {...(!reduced && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>

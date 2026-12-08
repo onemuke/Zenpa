@@ -55,19 +55,22 @@ export function SubHeader({ title, back, action, backLabel = '我的' }: {
     <PageHeader title={title} action={action} /></>
 }
 
-export function MonthControl({ month, onChange }: { month: string; onChange: (value: string) => void }) {
+export function MonthControl({ month, onChange, trigger }: {
+  month: string; onChange: (value: string) => void; trigger?: (open: () => void) => ReactNode
+}) {
   const [year, setYear] = useState<string>()
   const validYear = !!year && /^\d{1,4}$/.test(year) && Number(year) >= 1
+  const open = () => setYear(String(Number(month.slice(0, 4))))
   return (
     <>
-      <div className="month-control">
+      {trigger ? trigger(open) : <div className="month-control">
         <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onChange(shiftMonth(month, -1))}><Icon name="caret-left" size={18} /></button>
         <button type="button" className="month-picker" aria-label={'选择月份，当前 ' + monthLabel(month)}
-          onClick={() => setYear(String(Number(month.slice(0, 4))))}>
+          onClick={open}>
           <Icon name="calendar" size={17} />{monthLabel(month)}
         </button>
         <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onChange(shiftMonth(month, 1))}><Icon name="caret-right" size={18} /></button>
-      </div>
+      </div>}
       <DialogPresence>{year !== undefined && <Sheet key="month" title="选择月份" compact close={() => setYear(undefined)}>
         <div className="sheet-scroll">
           <div className="year-control">
@@ -119,8 +122,8 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
 
-export function Sheet({ title, close, children, busy, compact = false }: {
-  title: string; close: () => void; children: ReactNode; busy?: boolean; compact?: boolean
+export function Sheet({ title, close, children, busy, compact = false, fullHeight = false }: {
+  title: string; close: () => void; children: ReactNode; busy?: boolean; compact?: boolean; fullHeight?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
@@ -158,7 +161,8 @@ export function Sheet({ title, close, children, busy, compact = false }: {
   }, [finishExit, present, reduced])
 
   return (
-    <m.dialog ref={dialog} className={compact ? 'sheet compact-sheet' : 'sheet'} aria-labelledby={headingId} aria-modal="true"
+    <m.dialog ref={dialog} className={fullHeight ? 'sheet full-sheet' : compact ? 'sheet compact-sheet' : 'sheet'}
+      aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
       data-sheet-state={present ? 'open' : 'closing'} variants={sheetMotion} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : 'closing'}
       transition={{ duration: reduced ? 0 : motionTime.sheet, ease: motionEase }}
@@ -166,12 +170,12 @@ export function Sheet({ title, close, children, busy, compact = false }: {
       onCancel={event => { event.preventDefault(); if (present && !busy) close() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>
-        <header className="sheet-heading">
+        {!fullHeight && <header className="sheet-heading">
           <h2 id={headingId}>{title}</h2>
           <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>
             <Icon name="close" size={21} />
           </button>
-        </header>
+        </header>}
         {children}
       </div>
     </m.dialog>

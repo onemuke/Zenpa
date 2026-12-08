@@ -5,6 +5,7 @@ const grouped = new Intl.NumberFormat('zh-CN')
 const chineseDay = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'UTC', month: 'long', day: 'numeric', weekday: 'short',
 })
+const chineseWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', weekday: 'long' })
 const pad = (value: number) => String(value).padStart(2, '0')
 
 export function currencyDigits(currency: Currency) {
@@ -79,7 +80,9 @@ export function validDate(value: unknown): value is string {
     && Number.isFinite(utcDate(value).getTime()) && utcDate(value).toISOString().slice(0, 10) === value
 }
 
-export function dayLabel(value: string) { return chineseDay.format(utcDate(value)) }
+export function dayLabel(value: string, fullWeekday = false) {
+  return fullWeekday ? shortDate(value) + ' ' + chineseWeekday.format(utcDate(value)) : chineseDay.format(utcDate(value))
+}
 export function shortDate(value: string) {
   return `${Number(value.slice(5, 7))}月${Number(value.slice(8))}日`
 }

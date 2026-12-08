@@ -1,303 +1,321 @@
-import { DialogPresence, feedbackMotion, motionEase, motionTime, useAnimationPreference } from '../ui/animation'
-import { m } from 'motion/react'
-import { useMemo, useRef, useState } from 'react'
-import { entryHistory, historicalNoteMatches } from '../data/entry-history'
-import { inputAmount, localDate, money, parseAmount, shiftDate, shortDate, validDate } from '../data/format'
-import { entryFrom, orderQuickCategories, orderTemplates, quickAmounts, recentBills } from '../data/quick-entry'
-import type { Bill, BillType, Snapshot, Template } from '../data/model'
-import { useRepository } from '../ui/RepositoryProvider'
+import { AnimatePresence, m } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { entryHistory } from '../data/entry-history'
+import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
+import { compressBillImage } from '../data/image'
+import type { Bill, BillType, Snapshot } from '../data/model'
+import { evaluateAmountExpression, orderQuickCategories, suggestEntryTemplates } from '../data/quick-entry'
+import { DialogPresence, feedbackMotion, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, TypeSwitch, useAction } from '../ui/controls'
-import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
-import { CategoryPicker, QuickAmountSettings, QuickCategorySettings } from '../ui/QuickEntryControls'
-import { TagChoices } from '../ui/TagChoices'
-import { TemplateEditor, TemplateList } from './Templates'
+import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
+import { useRepository } from '../ui/RepositoryProvider'
 
-const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'delete']
-const shortcuts = { templates: '常用模板', recent: '最近使用', categories: '常用分类' } as const
-type Shortcut = keyof typeof shortcuts
-type Panel = 'all-categories' | 'category-settings' | 'template-settings' | 'amounts'
+const keys = ['7', '8', '9', 'date', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
 
-export function BillEditor({ data, bookName, bill, date: initialDate, close, saved, notify, undo }: {
-  data: Snapshot; bookName: string; bill?: Bill; date: string; close: () => void
-  saved: (bill: Bill, keepOpen: boolean, undoId: string) => void; notify: (value: string, undoId?: string) => void
-  undo: { id?: string; busy: boolean; action: (undoId: string) => void; error: string }
+export function BillEditor({ data, bill, date: initialDate, close, saved, notify }: {
+  data: Snapshot; bill?: Bill; date: string; close: () => void
+  saved: (bill: Bill, undoId: string) => void; notify: (text: string, undoId?: string) => void
 }) {
   const repository = useRepository()
   const [type, setType] = useState<BillType>(bill?.type ?? 'expense')
-  const suggest = data.settings.suggestionsEnabled
-  const history = useMemo(() => suggest ? entryHistory(data, bill?.id) : undefined, [suggest, data, bill?.id])
-  const [categoryIds, setCategoryIds] = useState<Partial<Record<BillType, string>>>(() => {
-    if (bill) return { [bill.type]: bill.categoryId }
-    const quickDefault = (type: BillType) => {
-      const recent = history?.recentCategories[type]?.id
-      return data.categories.find(row => row.id === recent && !row.quickHidden && row.type === type)?.id
-    }
-    return { expense: quickDefault('expense'), income: quickDefault('income') }
-  })
-  const [amount, setAmount] = useState(bill ? inputAmount(bill.amountFen) : '')
-  const [accountId, setAccountId] = useState(bill?.accountId ?? history?.recentAccount?.id ?? data.settings.defaultAccountId)
+  const [categoryIds, setCategoryIds] = useState<Partial<Record<BillType, string>>>(bill ? { [bill.type]: bill.categoryId } : {})
+  const [expression, setExpression] = useState(bill ? inputAmount(bill.amountFen) : '')
+  const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
+  const [accountId, setAccountId] = useState(bill?.accountId ?? history.recentAccount?.id ?? data.settings.defaultAccountId)
   const [date, setDate] = useState(bill?.date ?? initialDate)
+  const [note, setNote] = useState(bill?.note ?? '')
+  const [imageData, setImageData] = useState(bill?.imageData)
+  const [templateId, setTemplateId] = useState<string>()
+  const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete'>()
+  const [toast, setToast] = useState<{ text: string }>()
+  const amountField = useRef<HTMLInputElement>(null)
+  const task = useAction()
+  const imageTask = useAction()
+  const { reduced } = useAnimationPreference()
+
+  const categories = useMemo(() => orderQuickCategories(data.categories.filter(row => row.type === type), []), [data.categories, type])
+  const category = categories.find(row => row.id === categoryIds[type])
+  const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
+  const chosenAccount = availableAccounts.find(row => row.id === accountId)
+    ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
+  const amount = evaluateAmountExpression(expression)
+  const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
   const quickDates = ['今天', '昨天', '前天'].map((label, index) => ({ label, date: shiftDate(today, -index) }))
-  const [note, setNote] = useState(bill?.note ?? '')
-  const [noteActive, setNoteActive] = useState(false)
-  const [tagIds, setTagIds] = useState(bill?.tagIds ?? [])
-  const [shortcut, setShortcut] = useState<Shortcut>('templates')
-  const [templateId, setTemplateId] = useState<string>()
-  const [panel, setPanel] = useState<Panel>()
-  const [templateEditor, setTemplateEditor] = useState<Template | 'new'>()
-  const [feedback, setFeedback] = useState<{ id: number; text: string; undoId?: string }>()
-  const [undoAttempted, setUndoAttempted] = useState(false)
-  const { reduced } = useAnimationPreference()
-  const [confirm, setConfirm] = useState(false)
-  const noteInput = useRef<HTMLInputElement>(null)
-  const amountInput = useRef<HTMLInputElement>(null)
-  const replaceAmount = useRef(false)
-  const task = useAction()
+  const dateLabel = quickDates.find(row => row.date === date)?.label ?? date.slice(5).replace('-', '/')
+  const changed = bill && (type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
+    || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note || imageData !== bill.imageData)
+  const selectedId = category?.id
+  const suggestions = useMemo(() => {
+    if (!data.settings.suggestionsEnabled || !selectedId || (expression && amount === null)) return []
+    const allowed = new Set(data.accounts.filter(row => !row.disabled || row.id === bill?.accountId).map(row => row.id))
+    return suggestEntryTemplates(
+      data.templates.filter(row => allowed.has(row.accountId)),
+      data.bills.filter(row => row.id !== bill?.id && allowed.has(row.accountId)),
+      { type, categoryId: selectedId, amountFen: amount ?? undefined, note },
+    )
+  }, [data.settings.suggestionsEnabled, data.accounts, data.templates, data.bills, bill?.id, bill?.accountId, selectedId, expression, amount, type, note])
 
-  const categories = useMemo(() => data.categories.filter(row => row.type === type), [data.categories, type])
-  const ranked = useMemo(() => orderQuickCategories(categories, suggest ? data.bills : []).filter(row => !row.quickHidden),
-    [categories, data.bills, suggest])
-  const selected = categories.find(row => row.id === categoryIds[type])?.id ?? ranked[0]?.id ?? ''
-  const category = categories.find(row => row.id === selected)
-  const templates = useMemo(() => orderTemplates(data.templates, data.bills), [data.templates, data.bills])
-  const recent = useMemo(() => recentBills(data.bills), [data.bills])
-  const amounts = useMemo(() => quickAmounts(data.settings.quickAmountsFen, suggest ? data.bills : [], selected),
-    [data.settings.quickAmountsFen, data.bills, suggest, selected])
-  const noteMatches = useMemo(() => history && noteActive ? historicalNoteMatches(history, type, note) : [], [history, noteActive, type, note])
-  const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
-  const chosenAccount = availableAccounts.some(row => row.id === accountId) ? accountId : ''
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(undefined), 2200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
-  function showFeedback(text: string, undoId?: string) {
-    setFeedback(previous => ({ id: (previous?.id ?? 0) + 1, text, undoId }))
+  useEffect(() => {
+    const field = amountField.current
+    if (field) field.scrollLeft = field.scrollWidth
+  }, [expression])
+
+  function focusAmount() {
+    requestAnimationFrame(() => amountField.current?.focus({ preventScroll: true }))
   }
 
-  function chooseCategory(id: string) {
+  function selectCategory(id: string) {
+    if (selectedId !== id) setTemplateId(undefined)
     setCategoryIds(current => ({ ...current, [type]: id }))
+    focusAmount()
   }
 
-  function focusAmount(select = false) {
-    requestAnimationFrame(() => {
-      const field = amountInput.current
-      field?.focus({ preventScroll: true })
-      field?.scrollIntoView({ block: 'nearest' })
-      if (select) field?.select()
-    })
+  function changeType(value: BillType | 'all') {
+    if (value === 'all' || value === type) return
+    setType(value)
+    setTemplateId(undefined)
+    if (categoryIds[value]) focusAmount()
   }
 
-  function updateAmount(value: string) {
-    if (/^\d{0,8}(?:\.\d{0,2})?$/.test(value)) {
-      setAmount(value.startsWith('.') ? '0' + value : value)
+  function save() {
+    if (task.busy || imageTask.busy || !category) return
+    if (needsCalculation && amount !== null) {
+      setExpression(inputAmount(amount))
+      focusAmount()
+      return
     }
+    void task.run(async () => {
+      if (amount === null) throw new Error(needsCalculation ? '请检查金额算式' : '请输入大于 0 的金额')
+      if (!chosenAccount) throw new Error('请选择账户')
+      if (!validDate(date)) throw new Error('请选择日期')
+      const result = await repository.saveBillWithUndo({
+        type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
+      }, bill, templateId)
+      saved(result.bill, result.undo.id)
+    })
   }
 
   function press(key: string) {
-    const field = amountInput.current
-    const focused = !!field && field === document.activeElement
-    const replacing = replaceAmount.current && key !== 'delete'
-    const end = replacing ? amount.length : focused ? field.selectionEnd ?? amount.length : amount.length
-    const start = replacing ? 0 : focused ? field.selectionStart ?? end : end
-    const editStart = key === 'delete' && start === end ? Math.max(0, start - 1) : start
-    const digit = key === 'delete' ? '' : key
-    const prefix = amount.slice(0, editStart)
-    const next = (prefix === '0' && editStart === end && end === amount.length && digit !== '.' ? '' : prefix) + digit + amount.slice(end)
-    replaceAmount.current = false
-    updateAmount(next)
-    if (focused) {
-      const position = editStart + digit.length + (next.startsWith('.') ? 1 : 0)
-      requestAnimationFrame(() => field.setSelectionRange(position, position))
+    if (task.busy) return
+    if (key === 'date') {
+      setPanel('date')
+      return
     }
-  }
-
-  function fill(source: Template | Bill, fromTemplate?: string) {
-    const draft = entryFrom(source)
-    setType(draft.type)
-    setCategoryIds(current => ({ ...current, [draft.type]: draft.categoryId }))
-    if (availableAccounts.some(account => account.id === draft.accountId)) setAccountId(draft.accountId)
-    else if (!chosenAccount) setAccountId(history?.recentAccount?.id ?? data.settings.defaultAccountId)
-    setDate(draft.date)
-    setNote(draft.note)
-    setTagIds(draft.tagIds ?? [])
-    setTemplateId(fromTemplate)
-    setAmount(draft.amountFen === undefined ? '' : inputAmount(draft.amountFen))
-    replaceAmount.current = draft.amountFen !== undefined
-    focusAmount(replaceAmount.current)
-  }
-
-  function save(keepOpen: boolean) {
-    setUndoAttempted(false)
-    void task.run(async () => {
-      const amountFen = parseAmount(amount)
-      if (!amountFen) throw new Error('请输入大于 0 的金额')
-      if (!validDate(date)) throw new Error('请选择日期')
-      if (!chosenAccount) throw new Error('请选择启用中的账户')
-      if (!selected) throw new Error('请选择分类')
-      const { bill: updated, undo: change } = await repository.saveBillWithUndo({
-        type, categoryId: selected, amountFen, accountId: chosenAccount, date, note: note.trim(),
-        tagIds: tagIds.filter(id => data.tags.some(row => row.id === id)),
-      }, bill, templateId)
-      if (keepOpen) {
-        setAmount('')
-        setNote('')
-        setTagIds([])
-        setTemplateId(undefined)
-        replaceAmount.current = false
-        showFeedback('上一笔已保存', change.id)
-        focusAmount()
-      }
-      saved(updated, keepOpen, change.id)
+    if (key === 'Enter') {
+      save()
+      return
+    }
+    task.clearError()
+    focusAmount()
+    setExpression(value => {
+      if (key === 'Backspace') return value.slice(0, -1)
+      if (key === '+' || key === '-') return value ? value.replace(/[+-]$/, '') + key : ''
+      const term = value.split(/[+-]/).at(-1) ?? ''
+      if (key === '.') return term.includes('.') ? value : value + (term ? '.' : '0.')
+      if (term === '0') return value.slice(0, -1) + key
+      if (/^\d{8}$|\.\d{2}$/.test(term)) return value
+      return value + key
     })
   }
 
-  const selectedCategoryName = category?.name ?? '选择分类'
-  const body = shortcut === 'templates' ? <>
-    {templates.map(row => <button className="quick-item" key={row.id} type="button" aria-pressed={templateId === row.id}
-      onClick={() => fill(row, row.id)}>
-      {row.icon
-        ? <IconBadge appearance={row} className="quick-glyph" size={17} />
-        : <CategoryBadge category={data.categories.find(category => category.id === row.categoryId)} type={row.type} className="quick-glyph" size={17} />}
-      <strong>{row.pinned && <Icon name="pin" size={11} active />} {row.name}</strong>
-      {row.amountFen !== undefined && <small>{row.fixedAmount ? '固定 ' : ''}{money(row.amountFen)}</small>}
-    </button>)}
-    <button className="quick-item quick-add" type="button" onClick={() => setTemplateEditor('new')}>
-      <Icon name="plus" size={18} /><strong>新建模板</strong>
-    </button>
-  </> : shortcut === 'recent' ? recent.length ? recent.map(row => {
-    const category = data.categories.find(item => item.id === row.categoryId)
-    return <button className="quick-item" type="button" key={row.id} onClick={() => fill(row)}
-      aria-label={'复制' + (row.note || category?.name || '账单') + ' ' + money(row.amountFen)}>
-      <CategoryBadge category={category} type={row.type} className="quick-glyph" size={17} />
-      <strong>{row.note || category?.name}</strong>
-      <small>{shortDate(row.date)} · {money(row.amountFen)}</small>
-    </button>
-  }) : <p className="quiet-row">记过的账单会显示在这里</p> : <>
-    {ranked.slice(0, Math.max(6, ranked.filter(row => row.quickPinned).length)).map(row =>
-      <button className="quick-item" type="button" key={row.id} aria-pressed={selected === row.id} onClick={() => chooseCategory(row.id)}>
-        <CategoryBadge category={row} className="quick-glyph" size={17} />
-        <strong>{row.quickPinned && <Icon name="pin" size={11} active />} {row.name}</strong>
-      </button>)}
-    {!ranked.length && <button className="quick-item" type="button" onClick={() => setPanel('all-categories')}>查看全部分类</button>}
-  </>
+  function keyboard(event: KeyboardEvent<HTMLFormElement>) {
+    if (!category || panel || event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing) return
+    const target = event.target
+    if (target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target !== amountField.current)) return
+    const key = event.key === '=' ? 'Enter' : event.key
+    if (!/^[0-9.+-]$/.test(key) && key !== 'Enter' && key !== 'Backspace') return
+    if (key === 'Enter' && target instanceof HTMLButtonElement) return
+    event.preventDefault()
+    press(key)
+  }
 
-  return (
-    <>
-      <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} busy={task.busy}>
-        <form className="sheet-form bill-editor-form" onSubmit={event => { event.preventDefault(); save(false) }}>
-          <div className="sheet-scroll bill-form">
-            <div className="entry-top">
-              <TypeSwitch value={type} onChange={value => { if (value !== 'all') setType(value) }} locked={bill?.source === 'subscription'} />
-              <label className="amount-field"><span>¥</span><input ref={amountInput} autoFocus={!bill} aria-label="金额" inputMode="none" placeholder="0.00"
-                value={amount} onChange={event => { replaceAmount.current = false; updateAmount(event.currentTarget.value) }} /></label>
-              {!amounts.length && <button type="button" className="icon-button shortcut-settings" aria-label="设置快捷金额"
-                title="设置快捷金额" onClick={() => setPanel('amounts')}><Icon name="settings" size={17} /></button>}
-            </div>
-            {!!amounts.length && <div className="amount-shortcuts">
-              <div className="quick-scroll" role="group" aria-label="快捷金额">
-                {amounts.map(value => <button className="tag-option" type="button" key={value} onClick={() => {
-                  setAmount(inputAmount(value))
-                  replaceAmount.current = true
-                  focusAmount(true)
-                }}>{money(value)}</button>)}
-              </div>
-              <button type="button" className="icon-button shortcut-settings" aria-label="设置快捷金额" title="设置快捷金额"
-                onClick={() => setPanel('amounts')}><Icon name="settings" size={17} /></button>
-            </div>}
-            {!bill && <section className="quick-entry" aria-label="快捷填写">
-              <div className="segmented quick-tabs" role="group" aria-label="快捷填写方式">
-                {(Object.keys(shortcuts) as Shortcut[]).map(value => <button key={value} type="button" aria-pressed={shortcut === value}
-                  onClick={() => setShortcut(value)}>{shortcuts[value]}</button>)}
-              </div>
-              <div className="quick-lane">
-                <div className="quick-scroll" key={shortcut} role="group" aria-label={shortcuts[shortcut]}>{body}</div>
-                {shortcut !== 'recent' && <button type="button" className="icon-button shortcut-settings"
-                  aria-label={shortcut === 'templates' ? '管理模板' : '设置常用分类'} title={shortcut === 'templates' ? '管理模板' : '设置常用分类'}
-                  onClick={() => setPanel(shortcut === 'templates' ? 'template-settings' : 'category-settings')}><Icon name="settings" size={17} /></button>}
-              </div>
-            </section>}
-            <button type="button" className="secondary-button selected-category" onClick={() => setPanel('all-categories')}
-              aria-label={'选择分类，当前 ' + selectedCategoryName}>
-              {category && <CategoryBadge category={category} className="quick-glyph" size={17} />}<span>{selectedCategoryName}</span><Icon name="caret-down" size={16} />
-            </button>
-            <div className="entry-fields">
-              <label className="field">账户<Select value={chosenAccount} onChange={event => setAccountId(event.currentTarget.value)} required>
-                {!chosenAccount && <option value="">请选择账户</option>}
-                {availableAccounts.map(account => <option key={account.id} value={account.id}>{account.name}{account.disabled ? '（已停用）' : ''}</option>)}
-              </Select></label>
-              <label className="field">日期<input type="date" min="0001-01-01" max="9999-12-31" value={date} required
-                onChange={event => setDate(event.currentTarget.value)} /></label>
-              <div className="entry-date-shortcuts full-field" role="group" aria-label="快捷日期">
-                {quickDates.map(option => <button className="tag-option" key={option.date} type="button"
-                  aria-pressed={date === option.date} onClick={() => setDate(option.date)}>{option.label}</button>)}
-              </div>
-              <div className="field full-field note-field" onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setNoteActive(false)
-              }}>
-                <label className="field">备注<input ref={noteInput} value={note} maxLength={200} placeholder="选填"
-                  autoComplete="off" onFocus={() => setNoteActive(true)}
-                  onChange={event => { setNote(event.currentTarget.value); setNoteActive(true) }}
-                  onKeyDown={event => {
-                    if (event.key === 'Escape' && noteMatches.length) { event.preventDefault(); setNoteActive(false) }
-                  }} /></label>
-                {noteMatches.length > 0 && <div className="note-suggestions" role="group" aria-label="历史备注">
-                  {noteMatches.map(value => <button type="button" className="tag-option" key={value} title={value}
-                    onPointerDown={event => event.preventDefault()} onClick={() => {
-                      setNote(value)
-                      noteInput.current?.focus({ preventScroll: true })
-                      setNoteActive(false)
-                    }}>{value}</button>)}
-                </div>}
-              </div>
-            </div>
-            <TagChoices tags={data.tags} selected={tagIds} onChange={setTagIds} />
+  function fill(row: (typeof suggestions)[number]) {
+    task.clearError()
+    setType(row.type)
+    setCategoryIds(current => ({ ...current, [row.type]: row.categoryId }))
+    setAccountId(row.accountId)
+    setExpression(row.amountFen === undefined ? '' : inputAmount(row.amountFen))
+    setNote(row.note)
+    setTemplateId(row.templateId)
+    focusAmount()
+  }
+
+  function saveTemplate() {
+    if (!category || !chosenAccount) return
+    const trimmed = note.trim()
+    void task.run(async () => {
+      if (amount === null) throw new Error('请输入大于 0 的金额')
+      const existing = data.templates.some(row => row.type === type && row.categoryId === category.id
+        && row.accountId === chosenAccount.id && row.amountFen === amount && row.note === trimmed)
+      if (existing) {
+        setToast({ text: '这笔账单已存为模板' })
+        return
+      }
+      const base = trimmed || category.name
+      const names = new Set(data.templates.map(row => row.name))
+      let name = base.slice(0, 32)
+      for (let index = 2; names.has(name); index++) {
+        const suffix = ' ' + index
+        name = base.slice(0, 32 - suffix.length) + suffix
+      }
+      await repository.saveTemplate({
+        name, type, categoryId: category.id, accountId: chosenAccount.id, amountFen: amount,
+        note: trimmed, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
+      })
+      setToast({ text: '已存为模板' })
+    })
+  }
+
+  function attachImage(file: File) {
+    if (task.busy || imageTask.busy) return
+    setPanel(undefined)
+    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+  }
+
+  return <>
+    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} busy={task.busy || imageTask.busy} fullHeight>
+      <form className="editor-form" onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
+        onPaste={event => {
+          const file = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+            ?? Array.from(event.clipboardData.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
+          if (file) {
+            event.preventDefault()
+            attachImage(file)
+          }
+        }}
+        onDragOver={event => {
+          if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+        }}
+        onDrop={event => {
+          const files = Array.from(event.dataTransfer.files)
+          if (!files.length) return
+          event.preventDefault()
+          attachImage(files.find(file => file.type.startsWith('image/')) ?? files[0])
+        }}>
+        <header className="editor-header">
+          <div className="editor-actions">
+            {bill && <>
+              <button type="button" className="icon-button danger-text" aria-label="删除账单"
+                disabled={task.busy || imageTask.busy} onClick={() => setPanel('delete')}><Icon name="delete" size={21} /></button>
+              <button type="button" className="icon-button" aria-label="存为模板" title="存为模板"
+                disabled={task.busy || !category || !chosenAccount} onClick={saveTemplate}><Icon name="bookmark-add" size={21} /></button>
+            </>}
           </div>
-          {task.error && <p className="form-error entry-message" role="alert">{task.error}</p>}
-          {!task.error && undoAttempted && undo.error && <p className="form-error entry-message" role="alert">{undo.error}</p>}
-          {!task.error && feedback && <m.div className="entry-message entry-feedback" key={feedback.id}
-            {...(!reduced && feedbackMotion)} transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
-            <Icon name="check" size={16} /><span role="status">{feedback.text}</span>
-            {feedback.undoId && feedback.undoId === undo.id && <button className="text-action" type="button"
-              onClick={() => { if (feedback.undoId) undo.action(feedback.undoId); setUndoAttempted(true); setFeedback(undefined) }} disabled={undo.busy}>撤销</button>}
-          </m.div>}
-          <div className="keypad entry-keypad" role="group" aria-label="金额键盘">
-            {keys.map(key => <button type="button" key={key} onMouseDown={event => {
-              if (document.activeElement === amountInput.current) event.preventDefault()
-            }} onClick={() => press(key)}
-              aria-label={key === 'delete' ? '退格' : key === '.' ? '小数点' : undefined}>
-              {key === 'delete' ? <Icon name="backspace" size={21} /> : key}
+          <TypeSwitch value={type} onChange={changeType} locked={bill?.source === 'subscription'} />
+          <button type="button" className="icon-button editor-close" aria-label="关闭"
+            disabled={task.busy || imageTask.busy} onClick={close}><Icon name="close" size={23} /></button>
+        </header>
+        <div className="editor-category-scroll">
+          <div className="editor-category-grid" role="group" aria-label="账单分类">
+            {categories.map(row => <button type="button" key={row.id} aria-pressed={row.id === selectedId}
+              onClick={() => selectCategory(row.id)}>
+              <CategoryBadge category={row} className="editor-category-icon" size={25} />
+              <span>{row.name}</span>
             </button>)}
           </div>
-          <footer className="sheet-footer">
-            {bill ? <>
-              <button type="button" className="icon-button danger-text" disabled={task.busy} onClick={() => setConfirm(true)} aria-label="删除账单"><Icon name="delete" size={20} /></button>
-              <button type="button" className="icon-button" disabled={task.busy} onClick={() => setTemplateEditor('new')}
-                aria-label="从账单保存为模板" title="从账单保存为模板"><Icon name="bookmark-add" size={20} /></button>
-            </> : <button type="button" className="secondary-button" disabled={task.busy} onClick={() => save(true)}>保存并继续</button>}
-            <button type="submit" className="primary-button" disabled={task.busy}>{task.busy ? '保存中…' : '保存账单'}</button>
-          </footer>
-        </form>
-      </Sheet>
-      <DialogPresence>{panel === 'all-categories' && <CategoryPicker key="all-categories" categories={categories} selected={selected} choose={chooseCategory} close={() => setPanel(undefined)} />}</DialogPresence>
-      <DialogPresence>{panel === 'category-settings' && <QuickCategorySettings key="category-settings" data={data} initialType={type} close={() => setPanel(undefined)} />}</DialogPresence>
-      <DialogPresence>{panel === 'amounts' && <QuickAmountSettings key="amounts" amounts={data.settings.quickAmountsFen} close={() => setPanel(undefined)} />}</DialogPresence>
-      <DialogPresence>{panel === 'template-settings' && !templateEditor && <Sheet key="template-settings" title="管理模板" close={() => setPanel(undefined)}>
-        <div className="sheet-scroll"><TemplateList data={data} edit={setTemplateEditor} /></div>
-        <footer className="sheet-footer"><button className="primary-button" type="button" onClick={() => setTemplateEditor('new')}><Icon name="plus" size={17} />新建模板</button></footer>
-      </Sheet>}</DialogPresence>
-      <DialogPresence>{templateEditor && <TemplateEditor key="template-editor" data={data} bookName={bookName} item={templateEditor === 'new' ? undefined : templateEditor}
-        preset={{
-          type, categoryId: selected, accountId: chosenAccount || data.settings.defaultAccountId,
-          amountFen: parseAmount(amount) || undefined, note: note.trim(), tagIds,
-          name: bill ? (note.trim() || category?.name)?.slice(0, 32) : undefined,
-        }}
-        close={() => setTemplateEditor(undefined)} notify={showFeedback} />}</DialogPresence>
-      <DialogPresence>{bill && confirm && <Confirm key="bill-delete" title="删除这笔账单？"
-        description={data.renewals.some(row => row.id === bill.id) ? '这笔扣款将从账单和统计中移除，续费确认记录会保留。' : '这笔账单将从明细和统计中移除。'}
-        actionLabel="删除账单" close={() => setConfirm(false)}
-        action={async () => {
-          const change = await repository.deleteBills([bill.id])
-          close()
-          notify('账单已删除', change?.id)
-        }} />}</DialogPresence>
-    </>
-  )
+        </div>
+        <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
+          initial={reduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
+          transition={{ duration: reduced ? 0 : .18 }}>
+          {!!suggestions.length && <div className="editor-suggestions" role="group" aria-label="智能模板">
+            {suggestions.map(row => <button type="button" key={row.id} title={row.label} onClick={() => fill(row)}>
+              <span>{row.label}</span>{row.amountFen !== undefined && <strong>{money(row.amountFen)}</strong>}
+            </button>)}
+          </div>}
+          <div className="editor-inputs">
+            <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200}
+              autoComplete="off" onChange={event => setNote(event.currentTarget.value)} />
+            <button type="button" className="icon-button editor-image-button" disabled={imageTask.busy}
+              aria-label={imageData ? '查看图片备注' : '添加图片备注'}
+              onClick={() => setPanel(imageData ? 'image-preview' : 'image-source')}>
+              {imageData ? <img src={imageData} alt="" /> : <RecordIcon name="camera" size={22} />}
+            </button>
+            <div className="editor-amount" data-long={expression.length > 11}>
+              <span aria-hidden="true">¥</span>
+              <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill}
+                value={expression} placeholder="0.00" />
+            </div>
+          </div>
+          <div className="editor-context">
+            <Select aria-label="支付账户" value={chosenAccount?.id ?? ''} onChange={event => setAccountId(event.currentTarget.value)}>
+              {!chosenAccount && <option value="">选择账户</option>}
+              {availableAccounts.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </Select>
+            {changed && <small role="status">有未保存的修改</small>}
+          </div>
+          {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
+          <div className="editor-keypad" role="group" aria-label="金额键盘">
+            {keys.map(key => <button type="button" key={key} onClick={() => press(key)}
+              className={key === 'Enter' ? 'editor-complete' : ['date', '+', '-'].includes(key) ? 'editor-function' : undefined}
+              disabled={task.busy || (key === 'Enter' && (imageTask.busy || !expression))}
+              aria-label={key === 'date' ? '账单日期，' + dateLabel : key === 'Backspace' ? '退格' : key === '.' ? '小数点' : undefined}>
+              {key === 'date' ? <><Icon name="calendar" size={16} />{dateLabel}</>
+                : key === 'Backspace' ? <Icon name="backspace" size={21} />
+                : key === 'Enter' ? (needsCalculation ? '=' : '完成')
+                : key === '-' ? '−' : key}
+            </button>)}
+          </div>
+        </m.section>}</AnimatePresence>
+        {!category && imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
+        <AnimatePresence>{toast && <m.div className="toast editor-toast" {...(!reduced && feedbackMotion)}>
+          <Icon name="check-circle" size={18} active /><span role="status">{toast.text}</span>
+        </m.div>}</AnimatePresence>
+      </form>
+    </Sheet>
+    <DialogPresence>{panel === 'date' && <Sheet key="editor-date" title="账单日期" compact close={() => setPanel(undefined)}>
+      <div className="sheet-scroll editor-date">
+        <div className="editor-date-shortcuts" role="group" aria-label="快捷日期">
+          {quickDates.map(option => <button type="button" className={option.date === date ? 'primary-button' : 'secondary-button'}
+            key={option.date} aria-pressed={option.date === date} onClick={() => { setDate(option.date); setPanel(undefined) }}>{option.label}</button>)}
+        </div>
+        <label className="field"><input aria-label="选择日期" type="date" min="0001-01-01" max="9999-12-31" value={date}
+          onChange={event => { if (validDate(event.currentTarget.value)) setDate(event.currentTarget.value) }} /></label>
+      </div>
+      <footer className="sheet-footer"><button type="button" className="primary-button" onClick={() => setPanel(undefined)}>确定</button></footer>
+    </Sheet>}</DialogPresence>
+    <DialogPresence>{panel === 'image-source' && <Sheet key="image-source" title="图片备注" compact close={() => setPanel(undefined)}>
+      <div className="sheet-scroll editor-photo-choices">
+        <label className="secondary-button upload-field"><Icon name="upload" size={18} />选择图片
+          <input type="file" accept="image/*" aria-label="选择图片" onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            if (file) attachImage(file)
+          }} />
+        </label>
+        <label className="secondary-button upload-field"><RecordIcon name="camera" size={18} />拍照
+          <input type="file" accept="image/*" capture="environment" aria-label="拍照" onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            if (file) attachImage(file)
+          }} />
+        </label>
+      </div>
+    </Sheet>}</DialogPresence>
+    <DialogPresence>{panel === 'image-preview' && imageData && <Sheet key="image-preview" title="图片备注" close={() => setPanel(undefined)}>
+      <div className="sheet-scroll bill-image-preview"><img src={imageData} alt="账单备注图片" /></div>
+      <footer className="sheet-footer">
+        <button className="secondary-button danger-text" type="button" onClick={() => { setImageData(undefined); setPanel(undefined) }}>
+          <Icon name="delete" size={18} />删除图片
+        </button>
+      </footer>
+    </Sheet>}</DialogPresence>
+    <DialogPresence>{bill && panel === 'delete' && <Confirm key="bill-delete" title="删除这笔账单？"
+      description={<>
+        <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, money(bill.amountFen)].filter(Boolean).join(' · ')}</strong>
+        {data.renewals.some(row => row.id === bill.id) && <p>续费记录会保留。</p>}
+      </>}
+      actionLabel="删除账单" close={() => setPanel(undefined)}
+      action={async () => {
+        const change = await repository.deleteBills([bill.id])
+        close()
+        notify('账单已删除', change?.id)
+      }} />}</DialogPresence>
+  </>
 }

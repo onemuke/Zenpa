@@ -38,8 +38,9 @@ export interface Bill {
   subscriptionId?: string
   templateId?: string
   tagIds?: string[]
+  imageData?: string
 }
-export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds'>
+export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData'>
 
 export interface Category extends IconAppearance {
   id: string
@@ -162,8 +163,9 @@ export interface Snapshot {
 }
 
 export const defaultCategories: Category[] = [
-  ['food', '餐饮', 'utensils'], ['travel', '交通', 'bus'], ['shopping', '购物', 'bag'],
-  ['household', '日用', 'basket'], ['leisure', '娱乐', 'game'], ['home', '居住', 'home'],
+  ['food', '餐饮', 'utensils'], ['travel', '交通', 'bus'], ['digital', '数码', 'laptop'],
+  ['gaming', '游戏', 'game'], ['snacks', '零食', 'coffee'], ['shopping', '购物', 'bag'],
+  ['household', '日用', 'basket'], ['leisure', '娱乐', 'music'], ['home', '居住', 'home'],
   ['medicine', '医疗', 'heart'], ['education', '学习', 'book'], ['services', '订阅服务', 'repeat'],
   ['expense-other', '其他支出', 'more'],
 ].map(([id, name, icon], order) => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))

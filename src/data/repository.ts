@@ -257,6 +257,7 @@ export function repositoryForBook(bookId: string) {
 
     return db.transaction('rw', [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
       const fields: BillInput = { amountFen, type, categoryId, accountId, date, note }
+      if (input.imageData) fields.imageData = input.imageData
       if (input.tagIds !== undefined) {
         const tagIds = [...new Set(input.tagIds)]
         if ((await db.tags.bulkGet(tagIds)).some(row => row?.bookId !== bookId)) throw new Error('部分标签已删除，请重新选择')
@@ -279,6 +280,7 @@ export function repositoryForBook(bookId: string) {
         if (await owned(db.renewals, current.id)) await db.renewals.update(current.id, { amountFen, paidDate: date })
       }
       const updated = { ...withoutBook(current), ...fields }
+      if (Object.hasOwn(input, 'imageData') && !input.imageData) delete updated.imageData
       await db.bills.put(scoped(updated))
       const undo = await rememberBillChange('save', [withoutBook(current)], [updated])
       return { bill: updated, undo }

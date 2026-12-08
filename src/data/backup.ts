@@ -80,6 +80,7 @@ function isBill(row: unknown): row is Bill {
   return object(row) && nonempty(row.id) && amount(row.amountFen) && member(billTypes, row.type)
     && member(billSources, row.source) && nonempty(row.accountId) && nonempty(row.categoryId)
     && validDate(row.date) && timestamp(row.createdAt) && typeof row.note === 'string'
+    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
     && (row.templateId === undefined || (row.source === 'manual' && nonempty(row.templateId)))
     && (row.source === 'subscription' ? nonempty(row.subscriptionId) && row.type === 'expense' : row.subscriptionId === undefined)
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
