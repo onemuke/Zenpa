@@ -1,0 +1,129 @@
+import type { Bill, Currency, Period, Subscription } from './model'
+
+export const MAX_AMOUNT = 9_999_999_999
+const grouped = new Intl.NumberFormat('zh-CN')
+const chineseDay = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'UTC', month: 'long', day: 'numeric', weekday: 'short',
+})
+const pad = (value: number) => String(value).padStart(2, '0')
+
+export function currencyDigits(currency: Currency) {
+  return currency === 'JPY' || currency === 'KRW' ? 0 : 2
+}
+
+export function parseAmount(value: string, digits = 2, signed = false): number | null {
+  const cleaned = value.trim()
+  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(cleaned)
+  if (!match || (match[1] && !signed) || (digits === 0 && cleaned.includes('.'))) return null
+  const [, sign, whole, fraction = ''] = match
+  if (fraction.length > digits) return null
+  const minor = Number(whole + fraction.padEnd(digits, '0'))
+  if (!Number.isSafeInteger(minor) || minor > MAX_AMOUNT) return null
+  return sign && minor ? -minor : minor
+}
+
+export function amountText(amount: number | bigint, digits = 2, separators = false) {
+  const value = BigInt(amount)
+  const absolute = value < 0n ? -value : value
+  const scale = 10n ** BigInt(digits)
+  const whole = absolute / scale
+  const fraction = digits ? '.' + String(absolute % scale).padStart(digits, '0') : ''
+  return (value < 0n ? '−' : '') + (separators ? grouped.format(whole) : whole) + fraction
+}
+
+export function inputAmount(amount: number, digits = 2) {
+  return amountText(amount, digits).replace('−', '-')
+}
+
+const currencySymbols: Partial<Record<Currency, string>> = {
+  CNY: '¥', USD: '$', EUR: '€', GBP: '£', HKD: 'HK$', JPY: 'JP¥', TRY: '₺',
+}
+
+const cnyRates: Record<Currency, number> = {
+  CNY: 1, USD: 7.12, HKD: 0.91, EUR: 8.23, JPY: 0.047, GBP: 9.48,
+  TWD: 0.23, SGD: 5.48, CAD: 5.13, AUD: 4.65, KRW: 0.0051, TRY: 0.17,
+}
+
+export function toCnyFen(amountMinor: number, currency: Currency) {
+  return Math.round(amountMinor * cnyRates[currency] * 10 ** (2 - currencyDigits(currency)))
+}
+
+export function money(amount: number | bigint, currency: Currency = 'CNY') {
+  const value = BigInt(amount)
+  const prefix = currencySymbols[currency] ?? currency + ' '
+  return (value < 0n ? '−' : '') + prefix + amountText(value < 0n ? -value : value, currencyDigits(currency), true)
+}
+
+export function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function utcDate(date: string) {
+  return new Date(date + 'T00:00:00Z')
+}
+
+function dateWith(year: number, month: number, day: number) {
+  const date = new Date(0)
+  date.setUTCFullYear(year, month, day)
+  return date
+}
+
+function utcKey(date: Date) {
+  const year = date.getUTCFullYear()
+  if (year < 1 || year > 9999) throw new Error('日期超出可用范围')
+  return `${String(year).padStart(4, '0')}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+}
+
+export function validDate(value: unknown): value is string {
+  return typeof value === 'string' && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(utcDate(value).getTime()) && utcDate(value).toISOString().slice(0, 10) === value
+}
+
+export function dayLabel(value: string) { return chineseDay.format(utcDate(value)) }
+export function shortDate(value: string) {
+  return `${Number(value.slice(5, 7))}月${Number(value.slice(8))}日`
+}
+export function monthLabel(value: string) {
+  return `${Number(value.slice(0, 4))}年${Number(value.slice(5, 7))}月`
+}
+export function daysInMonth(month: string) {
+  return dateWith(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getUTCDate()
+}
+export function shiftMonth(month: string, step: number) {
+  const date = dateWith(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + step, 1)
+  return utcKey(date).slice(0, 7)
+}
+export function shiftDate(date: string, step: number) {
+  const time = utcDate(date)
+  time.setUTCDate(time.getUTCDate() + step)
+  return utcKey(time)
+}
+
+export function daysBetween(from: string, to: string) {
+  return (utcDate(to).getTime() - utcDate(from).getTime()) / 86_400_000
+}
+export function nextRenewal(date: string, period: Period, renewalDay: number) {
+  const month = shiftMonth(date.slice(0, 7), period)
+  return month + '-' + pad(Math.min(renewalDay, daysInMonth(month)))
+}
+
+export function summarize(bills: Bill[]) {
+  let income = 0n
+  let expense = 0n
+  for (const bill of bills) {
+    if (bill.type === 'income') income += BigInt(bill.amountFen)
+    else expense += BigInt(bill.amountFen)
+  }
+  return { income, expense, balance: income - expense }
+}
+
+export function subscriptionTotals(active: Subscription[]) {
+  const annualByCurrency = new Map<Currency, bigint>()
+  for (const item of active) {
+    const annual = BigInt(item.amountMinor) * BigInt(12 / item.period)
+    annualByCurrency.set(item.currency, (annualByCurrency.get(item.currency) ?? 0n) + annual)
+  }
+  if (!annualByCurrency.size) annualByCurrency.set('CNY', 0n)
+  return [...annualByCurrency].sort(([a], [b]) => a === 'CNY' ? -1 : b === 'CNY' ? 1 : a.localeCompare(b))
+    .map(([currency, annual]) => ({ currency, annual, monthly: (annual + 6n) / 12n }))
+}

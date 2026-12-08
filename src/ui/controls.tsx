@@ -1,0 +1,200 @@
+import { Icon } from './icons'
+import { m, usePresence } from 'motion/react'
+import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { billTypes, billTypeLabels } from '../data/model'
+import type { BillType } from '../data/model'
+import { monthLabel, shiftMonth } from '../data/format'
+
+import { DialogPresence, motionEase, motionTime, sheetMotion, useAnimationPreference } from './animation'
+
+export function useAction() {
+  const pending = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<unknown>) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try { await action() }
+    catch (cause) { setError(errorText(cause)) }
+    finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+  return { busy, error, run, clearError: () => setError('') }
+}
+
+export function errorText(cause: unknown) {
+  const error = cause as Error | undefined
+  const messages: Record<string, string> = {
+    QuotaExceededError: '浏览器储存空间不足，请释放空间后重试',
+    DatabaseClosedError: '本地账本已关闭，请刷新页面后重试',
+    SecurityError: '当前浏览器无法访问本地储存，请检查浏览器设置',
+    UnknownError: '浏览器暂时无法读写本地储存，请刷新页面后重试',
+  }
+  if (error?.name && messages[error.name]) return messages[error.name]
+  return error?.message || '操作未完成，请重试'
+}
+
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      {action}
+    </header>
+  )
+}
+
+export function SubHeader({ title, back, action, backLabel = '我的' }: {
+  title: string; back: () => void; action?: ReactNode; backLabel?: string
+}) {
+  return <><button type="button" className="back-button" onClick={back}><Icon name="arrow-left" size={17} />{backLabel}</button>
+    <PageHeader title={title} action={action} /></>
+}
+
+export function MonthControl({ month, onChange }: { month: string; onChange: (value: string) => void }) {
+  const [year, setYear] = useState<string>()
+  const validYear = !!year && /^\d{1,4}$/.test(year) && Number(year) >= 1
+  return (
+    <>
+      <div className="month-control">
+        <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onChange(shiftMonth(month, -1))}><Icon name="caret-left" size={18} /></button>
+        <button type="button" className="month-picker" aria-label={'选择月份，当前 ' + monthLabel(month)}
+          onClick={() => setYear(String(Number(month.slice(0, 4))))}>
+          <Icon name="calendar" size={17} />{monthLabel(month)}
+        </button>
+        <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onChange(shiftMonth(month, 1))}><Icon name="caret-right" size={18} /></button>
+      </div>
+      <DialogPresence>{year !== undefined && <Sheet key="month" title="选择月份" compact close={() => setYear(undefined)}>
+        <div className="sheet-scroll">
+          <div className="year-control">
+            <button type="button" className="icon-button" aria-label="上一年" disabled={!validYear || Number(year) <= 1}
+              onClick={() => setYear(String(Number(year) - 1))}><Icon name="caret-left" size={20} /></button>
+            <label className="field"><input aria-label="年份" value={year} inputMode="numeric" maxLength={4}
+              onChange={event => setYear(event.currentTarget.value.replace(/\D/g, ''))} /></label>
+            <button type="button" className="icon-button" aria-label="下一年" disabled={!validYear || Number(year) >= 9999}
+              onClick={() => setYear(String(Number(year) + 1))}><Icon name="caret-right" size={20} /></button>
+          </div>
+          <div className="month-grid">
+            {Array.from({ length: 12 }, (_, index) => {
+              const value = year.padStart(4, '0') + '-' + String(index + 1).padStart(2, '0')
+              return <button type="button" className={value === month ? 'primary-button' : 'secondary-button'}
+                key={index} aria-pressed={value === month} disabled={!validYear}
+                onClick={() => { onChange(value); setYear(undefined) }}>{index + 1}月</button>
+            })}
+          </div>
+        </div>
+      </Sheet>}</DialogPresence>
+    </>
+  )
+}
+
+export function TypeSwitch({ value, onChange, all = false, locked = false }: {
+  value: BillType | 'all'; onChange: (value: BillType | 'all') => void; all?: boolean; locked?: boolean
+}) {
+  const options = all ? (['all', ...billTypes] as const) : billTypes
+  return (
+    <div className="segmented" role="group" aria-label="收支类型">
+      {options.map(type => (
+        <button type="button" key={type} aria-pressed={type === value} disabled={locked && type !== value}
+          onClick={() => onChange(type)}>{type === 'all' ? '全部' : billTypeLabels[type]}</button>
+      ))}
+    </div>
+  )
+}
+
+export function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className="select-field">
+      <select {...props}>{children}</select>
+      <Icon name="caret-down" size={15} />
+    </span>
+  )
+}
+
+export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
+}
+
+export function Sheet({ title, close, children, busy, compact = false }: {
+  title: string; close: () => void; children: ReactNode; busy?: boolean; compact?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const headingId = useId()
+  const [present, safeToRemove] = usePresence()
+  const { reduced } = useAnimationPreference()
+  const finishExit = useCallback(() => {
+    if (dialog.current?.open) dialog.current.close()
+    safeToRemove?.()
+  }, [safeToRemove])
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    const viewport = window.visualViewport
+    function fit() {
+      if (!element || !viewport) return
+      const occluded = Math.max(0, window.innerHeight - viewport.height)
+      const keyboard = viewport.scale === 1 && occluded > 100
+      element.style.setProperty('--sheet-keyboard-inset', keyboard ? Math.max(0, occluded - viewport.offsetTop) + 'px' : '0px')
+      if (keyboard) element.style.setProperty('--sheet-visible-height', viewport.height + 'px')
+      else element.style.removeProperty('--sheet-visible-height')
+      element.toggleAttribute('data-keyboard', keyboard)
+    }
+    if (!element.open) element.showModal()
+    fit()
+    viewport?.addEventListener('resize', fit)
+    viewport?.addEventListener('scroll', fit)
+    return () => {
+      viewport?.removeEventListener('resize', fit)
+      viewport?.removeEventListener('scroll', fit)
+      if (element.open) element.close()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!present && reduced) finishExit()
+  }, [finishExit, present, reduced])
+
+  return (
+    <m.dialog ref={dialog} className={compact ? 'sheet compact-sheet' : 'sheet'} aria-labelledby={headingId} aria-modal="true"
+      data-sheet-state={present ? 'open' : 'closing'} variants={sheetMotion} initial={reduced ? false : 'enter'}
+      animate={present || reduced ? 'open' : 'closing'}
+      transition={{ duration: reduced ? 0 : motionTime.sheet, ease: motionEase }}
+      onAnimationComplete={state => { if (!present && state === 'closing') finishExit() }}
+      onCancel={event => { event.preventDefault(); if (present && !busy) close() }}
+      onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
+      <div className="sheet-surface" inert={!present}>
+        <header className="sheet-heading">
+          <h2 id={headingId}>{title}</h2>
+          <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>
+            <Icon name="close" size={21} />
+          </button>
+        </header>
+        {children}
+      </div>
+    </m.dialog>
+  )
+}
+
+export function Confirm({ title, description, actionLabel, close, action }: {
+  title: string; description: ReactNode; actionLabel: string; close: () => void; action: () => Promise<unknown>
+}) {
+  const task = useAction()
+  return (
+    <Sheet title={title} close={close} busy={task.busy} compact>
+      <div className="sheet-scroll confirm-body">
+        <p>{description}</p>
+        {task.error && <p className="form-error" role="alert">{task.error}</p>}
+      </div>
+      <footer className="sheet-footer">
+        <button type="button" className="secondary-button" onClick={close} disabled={task.busy}>返回</button>
+        <button type="button" className="danger-button" disabled={task.busy} onClick={() => void task.run(async () => {
+          await action()
+          close()
+        })}>{task.busy ? '处理中…' : actionLabel}</button>
+      </footer>
+    </Sheet>
+  )
+}
