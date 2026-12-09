@@ -1,18 +1,47 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { m } from 'motion/react'
+import { LayoutGroup, m } from 'motion/react'
 import { amountText, money, monthLabel, shortDate } from '../data/format'
-import { billTypeLabels, billTypes } from '../data/model'
+import { billTypeLabels } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
-import { periodOptions, periodStatistics } from '../data/statistics'
-import type { StatsGranularity } from '../data/statistics'
-import { DialogPresence, motionEase, motionTime, useAnimationPreference } from '../ui/animation'
+import { periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
+import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, Sheet } from '../ui/controls'
-import { CategoryBadge, Icon } from '../ui/icons'
+import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
+import { Impact } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
-type Ranking = StatisticsData['ranking'][number]
+const radarSlots = [0, 1, 2, 3, 4]
+const radarCenter = { x: 175, y: 151 }
+const radarRadius = 89
+const radarFloor = .16
+
+function radarPoint(index: number, scale = 1) {
+  const angle = (index * 2 / 5 - .5) * Math.PI
+  return { x: radarCenter.x + Math.cos(angle) * radarRadius * scale, y: radarCenter.y + Math.sin(angle) * radarRadius * scale }
+}
+
+const vertices = radarSlots.map(index => radarPoint(index))
+const polygon = (points: { x: number; y: number }[]) => points.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
+const outerWeb = polygon(vertices)
+const baseWeb = polygon(radarSlots.map(index => radarPoint(index, radarFloor)))
+const webLevels = [.36, .57, .78].map(level => polygon(radarSlots.map(index => radarPoint(index, level))))
+const radarAreas = vertices.map((vertex, index) => {
+  const midpoint = (other: { x: number; y: number }) => ({ x: (vertex.x + other.x) / 2, y: (vertex.y + other.y) / 2 })
+  return polygon([radarCenter, midpoint(vertices[(index + 4) % 5]), vertex, midpoint(vertices[(index + 1) % 5])])
+})
+
+function shareLabel(row: CategoryBreakdown, total: bigint) {
+  if (row.amountFen > 0n && row.percentage === 0) return '<0.1%'
+  if (row.amountFen < total && row.percentage === 100) return '>99.9%'
+  return row.percentage.toFixed(1) + '%'
+}
+
+function amountSize(text: string) {
+  return text.length > 14 ? 'long' : text.length > 10 ? 'medium' : undefined
+}
 
 export default function Statistics({ data, today, editBill }: {
   data: Snapshot; today: string; editBill: (bill: Bill) => void
@@ -20,8 +49,8 @@ export default function Statistics({ data, today, editBill }: {
   const [type, setType] = useState<BillType>('expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
   const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({})
-  const [showDonut, setShowDonut] = useState(false)
-  const [categoryId, setCategoryId] = useState<string>()
+  const [showTrend, setShowTrend] = useState(false)
+  const [detailKey, setDetailKey] = useState<string>()
   const { reduced } = useAnimationPreference()
   const rail = useRef<HTMLDivElement>(null)
   const lastGranularity = useRef<StatsGranularity>(undefined)
@@ -30,9 +59,13 @@ export default function Statistics({ data, today, editBill }: {
     ?? periods.find(option => option.start <= today && option.end >= today)!
   const stats = useMemo(() => periodStatistics(granularity, period.key, type, data.bills, data.categories, today),
     [granularity, period.key, type, data.bills, data.categories, today])
+  const radar = useMemo(() => radarCategories(stats, type, data.categories, data.bills), [stats, type, data.categories, data.bills])
+  const status = useMemo(() => radarStatus(stats, granularity, period.key, type, data.bills), [stats, granularity, period.key, type, data.bills])
   const categories = useMemo(() => new Map(data.categories.map(category => [category.id, category])), [data.categories])
-  const category = stats.ranking.find(row => row.categoryId === categoryId)
+  const category = stats.ranking.find(row => row.key === detailKey) ?? radar.find(row => row.key === detailKey)
   const typeLabel = billTypeLabels[type]
+  const viewAction = showTrend ? '切换到五维状态图' : '切换到趋势折线图'
+  const openCategory = (row: CategoryBreakdown) => setDetailKey(row.key)
 
   useLayoutEffect(() => {
     const strip = rail.current
@@ -47,59 +80,123 @@ export default function Statistics({ data, today, editBill }: {
     <header className="stats-header">
       <div className="stats-headline">
         <h1 className="stats-type">
-          <select aria-label="收支类型" value={type} onChange={event => setType(event.currentTarget.value as BillType)}>
-            {billTypes.map(value => <option key={value} value={value}>{billTypeLabels[value]}</option>)}
-          </select>
-          <Icon name="caret-down" size={15} />
+          <button type="button" data-type={type} aria-label={`当前${typeLabel}，切换到${type === 'expense' ? '收入' : '支出'}`}
+            onClick={() => setType(current => current === 'expense' ? 'income' : 'expense')}>
+            {typeLabel}<Icon name="transfer" size={17} />
+          </button>
         </h1>
-        <button type="button" className="icon-button" aria-label="分类占比环形图" aria-pressed={showDonut}
-          title={showDonut ? '查看趋势' : '查看分类占比'}
-          onClick={() => setShowDonut(value => !value)}><Icon name={showDonut ? 'chart' : 'pie'} size={23} /></button>
+        <button type="button" className="icon-button stats-view-toggle" aria-label={viewAction} title={viewAction}
+          onClick={() => setShowTrend(value => !value)}>
+          {showTrend ? <svg viewBox="0 0 48 48" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3">
+            <polygon points="24,4 43,18 36,40 12,40 5,18" /><polygon points="24,12 33,20 29,34 16,31 13,21" fill="currentColor" />
+          </svg> : <Icon name="chart" size={23} />}
+        </button>
       </div>
-      <div className="stats-granularity" role="group" aria-label="统计周期">
+      <LayoutGroup id="stats-granularity"><div className="stats-granularity" role="group" aria-label="统计周期">
         {(Object.keys(granularities) as StatsGranularity[]).map(value => <button key={value} type="button"
-          aria-pressed={value === granularity} onClick={() => setGranularity(value)}>{granularities[value]}</button>)}
+          aria-pressed={value === granularity} onClick={() => setGranularity(value)}>
+          {value === granularity && <m.span className="stats-granularity-active" aria-hidden="true"
+            layoutId={reduced ? undefined : 'active'} transition={motionSpring} />}
+          {granularities[value]}
+        </button>)}
+      </div></LayoutGroup>
+      <div className="stats-periods" role="group" aria-label="选择周期" ref={rail}>
+        {periods.map(option => {
+          const date = granularity === 'week' ? shortDate(option.start) + '至' + shortDate(option.end)
+            : granularity === 'month' ? monthLabel(option.key) : Number(option.key) + '年'
+          return <button type="button" key={option.key} aria-pressed={option.key === period.key}
+            title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>{option.label}</button>
+        })}
       </div>
+      <StatisticsSummary stats={stats} typeLabel={typeLabel} />
     </header>
-    <div className="stats-periods" role="group" aria-label="选择周期" ref={rail}>
-      {periods.map(option => {
-        const date = granularity === 'week' ? shortDate(option.start) + '至' + shortDate(option.end)
-          : granularity === 'month' ? monthLabel(option.key) : Number(option.key) + '年'
-        return <button type="button" key={option.key} aria-pressed={option.key === period.key}
-          title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>{option.label}</button>
-      })}
-    </div>
-    <m.section key={showDonut ? 'donut' : 'trend'} className="stats-visual"
+    <m.section key={showTrend ? 'trend' : 'radar'} className="stats-visual"
       initial={reduced ? false : { opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
-      {showDonut ? <CategoryDonut stats={stats} type={type} /> : <>
-        <div className="stats-overview">
-          <dl>
-            <div><dt>总{typeLabel}</dt><dd>{money(stats.totalFen)}</dd></div>
-            <div><dt>平均值</dt><dd>{money(stats.averageFen)}</dd></div>
-          </dl>
-          <span className="stats-peak"><span>峰值</span> {money(stats.maxPointFen)}</span>
-        </div>
+      <div className="stats-visual-heading">
+        <h2 className="stats-section-title">{showTrend ? typeLabel + '趋势' : '五维' + typeLabel + '状态图'}</h2>
+        {!showTrend && <p className="stats-radar-status">{status}</p>}
+      </div>
+      {showTrend ?
         <Trend key={granularity + period.key + type} stats={stats} yearly={granularity === 'year'}
           type={type} categories={categories} editBill={editBill} />
-      </>}
+        : <Radar key={granularity + period.key + type} rows={radar} total={stats.totalFen} open={openCategory} />}
     </m.section>
     <section className="stats-ranking" aria-label={typeLabel + '排行榜'}>
-      <h2>{typeLabel}排行榜</h2>
-      {stats.ranking.length ? stats.ranking.map(row => <button className="stats-rank-row"
-        type="button" key={row.categoryId} onClick={() => setCategoryId(row.categoryId)}>
+      <h2 className="stats-section-title">{typeLabel}排行榜</h2>
+      {stats.ranking.length ? stats.ranking.map((row, index) => <button className="stats-rank-row"
+        type="button" key={row.key} onClick={() => openCategory(row)}>
+        <span className="stats-rank-index" aria-hidden="true">{index + 1}</span>
         <CategoryBadge category={row.category} type={type} />
         <span className="stats-rank-detail">
           <span className="stats-rank-line">
-            <span className="stats-rank-name"><strong>{row.name}</strong><small>{row.percentage.toFixed(1)}%</small></span>
-            <strong className="row-money">{money(row.amountFen)}</strong>
+            <span className="stats-rank-name"><strong>{row.name}</strong><small>{shareLabel(row, stats.totalFen)}</small></span>
+            <strong className="stats-rank-amount">{money(row.amountFen)}</strong>
           </span>
           <span className="stats-rank-track"><span style={{ width: row.shareOfTop + '%' }} /></span>
         </span>
       </button>) : <Empty icon={<Icon name="chart" />} title={'这段时间还没有' + typeLabel} />}
     </section>
-    <DialogPresence>{category && <CategoryBills key={category.categoryId} category={category} type={type} close={() => setCategoryId(undefined)}
-      editBill={bill => { setCategoryId(undefined); editBill(bill) }} />}</DialogPresence>
+    <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories} type={type}
+      close={() => setDetailKey(undefined)} editBill={bill => { setDetailKey(undefined); editBill(bill) }} />}</DialogPresence>
+  </div>
+}
+
+function StatisticsSummary({ stats, typeLabel }: { stats: StatisticsData; typeLabel: string }) {
+  const average = money(stats.averageFen)
+  const total = money(stats.totalFen)
+  const peak = money(stats.maxPointFen)
+  return <div className="stats-summary">
+    <dl className="stats-average">
+      <div><dt>平均值</dt><dd data-size={amountSize(average)}>{average}</dd></div>
+      <div><dt>本期笔数</dt><dd>{stats.count} 笔</dd></div>
+    </dl>
+    <dl className="stats-total">
+      <div className="stats-total-main">
+        <dt>总{typeLabel}</dt>
+        <dd data-size={amountSize(total)}><Impact className="stats-total-impact" /><strong>{total}</strong></dd>
+      </div>
+      <div className="stats-peak"><dt>峰值</dt><dd data-size={amountSize(peak)}>{peak}</dd></div>
+    </dl>
+  </div>
+}
+
+function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
+  const { reduced } = useAnimationPreference()
+  const plotted = rows.map((row, index) => {
+    const share = total ? Number(row.amountFen) / Number(total) : 0
+    return radarPoint(index, radarFloor + (1 - radarFloor) * Math.pow(share, .55))
+  })
+  const transition = { duration: reduced ? 0 : motionTime.data, ease: motionEase }
+  return <div className="stats-radar">
+    <svg className="stats-radar-web" viewBox="0 0 350 278" preserveAspectRatio="none" aria-hidden="true">
+      <polygon className="stats-radar-halo" points={outerWeb} />
+      <polygon className="stats-radar-outline" points={outerWeb} />
+      {webLevels.map(level => <polygon className="stats-radar-grid" key={level} points={level} />)}
+      {vertices.map(({ x, y }, index) => <line className="stats-radar-axis" key={index} x1={radarCenter.x} y1={radarCenter.y} x2={x} y2={y} />)}
+      <circle className="stats-radar-grid" cx={radarCenter.x} cy={radarCenter.y} r={radarRadius * radarFloor} />
+      <m.polygon className="stats-radar-area" initial={reduced ? false : { points: baseWeb }}
+        animate={{ points: polygon(plotted) }} transition={transition} />
+      {plotted.map(({ x, y }, index) => {
+        const base = radarPoint(index, radarFloor)
+        return <m.circle className="stats-radar-dot" data-zero={rows[index].amountFen === 0n} key={index} r="3.5"
+          initial={reduced ? false : { cx: base.x, cy: base.y }} animate={{ cx: x, cy: y }} transition={transition} />
+      })}
+      {rows.map((row, index) => row.amountFen > 0n && <polygon className="stats-radar-hit"
+        key={row.key} points={radarAreas[index]} onClick={() => open(row)} />)}
+    </svg>
+    {rows.map((row, index) => {
+      const amount = row.amountFen ? money(row.amountFen) : '¥0'
+      const share = shareLabel(row, total)
+      const label = <>
+        <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={16} /><strong>{row.name}</strong></span>
+        <span className="stats-radar-values" data-long={amount.length > 11}>{share} · {amount}</span>
+      </>
+      return row.amountFen > 0n
+        ? <button className="stats-radar-label" data-axis={index} key={row.key} type="button"
+          aria-label={`${row.name} ${share} ${amount}`} onClick={() => open(row)}>{label}</button>
+        : <div className="stats-radar-label" data-axis={index} key={row.key}>{label}</div>
+    })}
   </div>
 }
 
@@ -107,32 +204,57 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   stats: StatisticsData; yearly: boolean; type: BillType
   categories: Map<string, Category>; editBill: (bill: Bill) => void
 }) {
+  const { points, maxPointFen } = stats
+  const firstPoint = points.findIndex(point => point.amountFen === maxPointFen)
   const [active, setActive] = useState<number>()
-  const [focusIndex, setFocusIndex] = useState(0)
+  const [focusIndex, setFocusIndex] = useState(firstPoint)
+  const [anchorX, setAnchorX] = useState<number | null>(0)
+  const trend = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
-  const { points, maxPointFen } = stats
   const coordinates = points.map((point, index) => ({
     x: (index + .5) / points.length * 100,
     y: 93 - (maxPointFen ? Number(point.amountFen) / Number(maxPointFen) : 0) * 86,
   }))
   const selected = active === undefined ? undefined : points[active]
   const point = active === undefined ? undefined : coordinates[active]
-  const labelCount = yearly ? 12 : Math.min(points.length, 8)
-  const labels = Array.from({ length: labelCount }, (_, index) => Math.round(index * (points.length - 1) / (labelCount - 1)))
+  const pointX = point?.x
+  const visible = anchorX !== null
   const typeLabel = billTypeLabels[type]
+
+  useLayoutEffect(() => {
+    const strip = scroller.current
+    const graph = plot.current
+    if (strip && graph) strip.scrollLeft = (firstPoint + .5) * graph.clientWidth / points.length - strip.clientWidth / 2
+  }, [firstPoint, points.length])
+
+  useLayoutEffect(() => {
+    const strip = scroller.current
+    const graph = plot.current
+    if (pointX === undefined || !strip || !graph) return
+    const updateAnchor = () => {
+      const x = pointX / 100 * graph.clientWidth - strip.scrollLeft
+      setAnchorX(x < 0 || x > strip.clientWidth ? null : x)
+    }
+    updateAnchor()
+    strip.addEventListener('scroll', updateAnchor, { passive: true })
+    const observer = new ResizeObserver(updateAnchor)
+    observer.observe(strip)
+    return () => { observer.disconnect(); strip.removeEventListener('scroll', updateAnchor) }
+  }, [pointX])
 
   useLayoutEffect(() => {
     const card = popup.current
     if (!card) return
     card.removeAttribute('data-below')
-    card.toggleAttribute('data-below', card.getBoundingClientRect().top < 115)
-  }, [selected])
+    card.toggleAttribute('data-below', card.getBoundingClientRect().top < 70)
+  }, [selected, visible])
 
   useEffect(() => {
     if (!selected) return
     const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !plot.current?.contains(event.target)) setActive(undefined)
+      if (event.target instanceof Node && !trend.current?.contains(event.target)) setActive(undefined)
     }
     const closeWithEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setActive(undefined)
@@ -145,30 +267,38 @@ function Trend({ stats, yearly, type, categories, editBill }: {
     }
   }, [selected])
 
-  return <div className="stats-trend">
-    <div className="stats-plot" ref={plot} role="group" aria-label={typeLabel + '趋势'}>
-      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-        <path className="stats-gridline" d="M0 7H1000 M0 93H1000" />
-        <path className="stats-gridline stats-gridline-mid" d="M0 50H1000" />
-        <polyline className="stats-line" points={coordinates.map(({ x, y }) => `${x * 10},${y}`).join(' ')} />
-      </svg>
-      <div className="stats-node-controls" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}>
-        {points.map((row, index) => <button key={row.key} type="button" className="stats-node"
-          aria-label={row.label + ' ' + money(row.amountFen)} aria-pressed={index === active}
-          tabIndex={index === focusIndex ? 0 : -1} onFocus={() => setFocusIndex(index)}
-          onClick={() => { setFocusIndex(index); setActive(current => current === index ? undefined : index) }}
-          onKeyDown={event => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-            event.preventDefault()
-            const next = Math.min(points.length - 1, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1)))
-            event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
-            setActive(next)
-          }}>
-          <span className="stats-dot" style={{ top: coordinates[index].y + '%' }} />
-        </button>)}
+  return <div className="stats-trend" ref={trend} style={{ '--point-count': points.length } as CSSProperties}>
+    <div className="stats-chart-scroll" ref={scroller}>
+      <div className="stats-chart-track">
+        <div className="stats-plot" ref={plot} role="group" aria-label={typeLabel + '趋势'}>
+          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+            <path className="stats-gridline" d="M0 7H1000 M0 93H1000" />
+            <path className="stats-gridline stats-gridline-mid" d="M0 50H1000" />
+            <polyline className="stats-line" points={coordinates.map(({ x, y }) => `${x * 10},${y}`).join(' ')} />
+          </svg>
+          <div className="stats-node-controls">
+            {points.map((row, index) => <button key={row.key} type="button" className="stats-node"
+              aria-label={row.label + ' ' + money(row.amountFen)} aria-pressed={index === active}
+              tabIndex={index === focusIndex ? 0 : -1} onFocus={() => setFocusIndex(index)}
+              onClick={() => { setFocusIndex(index); setActive(current => current === index ? undefined : index) }}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                event.preventDefault()
+                const next = Math.min(points.length - 1, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1)))
+                event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+                setActive(next)
+              }}>
+              <span className="stats-dot" style={{ top: coordinates[index].y + '%' }} />
+            </button>)}
+          </div>
+        </div>
+        <div className="stats-axis" aria-hidden="true">
+          {points.map(row => <span key={row.key}>{row.shortLabel}</span>)}
+        </div>
       </div>
-      {point && selected && <div className="stats-popup-anchor"
-        style={{ '--point-x': point.x + '%', '--point-y': point.y + '%' } as CSSProperties}>
+    </div>
+      {point && selected && visible && <div className="stats-popup-anchor"
+        style={{ '--point-x': anchorX + 'px', '--point-y': point.y + '%' } as CSSProperties}>
         <div className="stats-popup" ref={popup} role="group" aria-label={selected.label + '交易'}>
           {selected.count > 0 ? <>
             <div className="stats-popup-heading"><strong>最大 {selected.topBills.length} 笔交易</strong>
@@ -191,35 +321,11 @@ function Trend({ stats, yearly, type, categories, editBill }: {
         </div>
         <span className="stats-popup-tip" aria-hidden="true" />
       </div>}
-    </div>
-    <div className="stats-axis" aria-hidden="true">
-      {labels.map(index => <span key={index} style={{ left: coordinates[index].x + '%' }}>{points[index].shortLabel}</span>)}
-    </div>
   </div>
 }
 
-function CategoryDonut({ stats, type }: { stats: StatisticsData; type: BillType }) {
-  const { ranking, totalFen } = stats
-  let accumulated = 0n
-  const stops = totalFen ? ranking.map(({ color, amountFen }) => {
-    const start = Number(accumulated) / Number(totalFen) * 100
-    accumulated += amountFen
-    const end = Number(accumulated) / Number(totalFen) * 100
-    const gap = ranking.length > 1 ? Math.min(.35, (end - start) / 3) : 0
-    return `${color} ${start}% ${end - gap}%, var(--surface) ${end - gap}% ${end}%`
-  }) : []
-  return <div className="stats-donut" aria-label={billTypeLabels[type] + '分类占比'}
-    style={{ background: stops.length ? `conic-gradient(${stops.join(', ')})` : undefined }}>
-    <div>
-      <span>总{billTypeLabels[type]}</span>
-      <strong>{money(totalFen)}</strong>
-      <span>{ranking.length} 个分类</span>
-    </div>
-  </div>
-}
-
-function CategoryBills({ category, type, close, editBill }: {
-  category: Ranking; type: BillType; close: () => void; editBill: (bill: Bill) => void
+function CategoryBills({ category, categories, type, close, editBill }: {
+  category: CategoryBreakdown; categories: Map<string, Category>; type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
   const [sort, setSort] = useState<'amount' | 'date'>('amount')
   const rows = [...category.bills].sort((a, b) => (sort === 'amount' ? b.amountFen - a.amountFen : 0)
@@ -234,8 +340,9 @@ function CategoryBills({ category, type, close, editBill }: {
     </div>
     <div className="sheet-scroll stats-detail-list">
       {rows.map(bill => <button type="button" className="record-row" key={bill.id} onClick={() => editBill(bill)}>
-        <CategoryBadge category={category.category} type={type} />
-        <span className="row-copy"><strong>{bill.note || category.name}</strong><small><time dateTime={bill.date}>{bill.date.replaceAll('-', '/')}</time></small></span>
+        <CategoryBadge category={categories.get(bill.categoryId)} type={type} />
+        <span className="row-copy"><strong>{bill.note || categories.get(bill.categoryId)?.name || category.name}</strong>
+          <small><time dateTime={bill.date}>{bill.date.replaceAll('-', '/')}</time></small></span>
         <strong className="row-money">{money(bill.amountFen)}</strong>
       </button>)}
     </div>

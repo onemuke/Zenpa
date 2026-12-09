@@ -1,8 +1,18 @@
-import { daysBetween, daysInMonth, monthLabel, shiftDate, shiftMonth, shortDate } from './format'
-import { categoryIconFallback, resolveIcon } from './icon-catalog'
+import { daysBetween, daysInMonth, money, monthLabel, shiftDate, shiftMonth, shortDate } from './format'
+import { defaultCategories } from './model'
 import type { Bill, BillType, Category } from './model'
+import { orderQuickCategories } from './quick-entry'
 
 export type StatsGranularity = 'week' | 'month' | 'year'
+
+export interface CategoryBreakdown {
+  key: string
+  name: string
+  category?: Category
+  amountFen: bigint
+  bills: Bill[]
+  percentage: number
+}
 
 const firstDate = '0001-01-01'
 const lastDate = '9999-12-31'
@@ -58,11 +68,13 @@ export function periodStatistics(
   const byPoint = new Map<string, Bill[]>()
   const byCategory = new Map<string, { amountFen: bigint; bills: Bill[] }>()
   let totalFen = 0n
+  let count = 0
 
   for (const bill of bills) {
     if (bill.type !== type || bill.date < start || bill.date > end) continue
     const amount = BigInt(bill.amountFen)
     totalFen += amount
+    count++
     const key = yearly ? bill.date.slice(0, 7) : bill.date
     const point = byPoint.get(key)
     if (point) point.push(bill)
@@ -85,7 +97,7 @@ export function periodStatistics(
     const shortLabel = weekly ? weekdays[index] : yearly ? `${index + 1}月` : unit
     const label = weekly ? `${shortLabel} ${shortDate(key.slice(-10))}` : yearly ? shortLabel : shortDate(key)
     const topBills = rows.sort((a, b) => b.amountFen - a.amountFen || b.date.localeCompare(a.date)).slice(0, 3)
-    return { key, label, shortLabel, amountFen, yuan: Number(amountFen) / 100, topBills, count: rows.length }
+    return { key, label, shortLabel, amountFen, topBills, count: rows.length }
   })
 
   const categoryById = new Map(categories.map(category => [category.id, category]))
@@ -94,13 +106,63 @@ export function periodStatistics(
   const ranking = ranked.map(([categoryId, { amountFen, bills }]) => {
     const category = categoryById.get(categoryId)
     return {
-      categoryId, name: category?.name ?? '其他', category, amountFen, yuan: Number(amountFen) / 100,
-      percentage: totalFen ? Number((amountFen * 1000n + totalFen / 2n) / totalFen) / 10 : 0,
+      key: 'category:' + categoryId, name: category?.name ?? '其他', category, amountFen, bills,
+      percentage: percentageOf(amountFen, totalFen),
       shareOfTop: topFen ? Number(amountFen) / Number(topFen) * 100 : 0,
-      color: resolveIcon(category, categoryIconFallback(type)).palette.chart, bills,
     }
   })
 
   const divisor = BigInt(!weekly && !yearly && today >= start && today <= end ? Number(today.slice(8)) : pointCount)
-  return { totalFen, averageFen: (totalFen + divisor / 2n) / divisor, maxPointFen, points, ranking }
+  return { totalFen, averageFen: (totalFen + divisor / 2n) / divisor, maxPointFen, count, points, ranking }
+}
+
+function percentageOf(amountFen: bigint, totalFen: bigint) {
+  return totalFen ? Number((amountFen * 1000n + totalFen / 2n) / totalFen) / 10 : 0
+}
+
+export function radarCategories(stats: ReturnType<typeof periodStatistics>, type: BillType,
+  categories: readonly Category[], history: readonly Bill[]): CategoryBreakdown[] {
+  const { ranking, totalFen } = stats
+  if (ranking.length > 5) {
+    const remainder = ranking.slice(4)
+    const amountFen = remainder.reduce((sum, row) => sum + row.amountFen, 0n)
+    return [...ranking.slice(0, 4), {
+      key: 'remaining', name: '其他', amountFen, bills: remainder.flatMap(row => row.bills),
+      percentage: percentageOf(amountFen, totalFen),
+    }]
+  }
+  if (ranking.length === 5) return ranking
+
+  const rows: CategoryBreakdown[] = [...ranking]
+  const names = new Set(ranking.map(row => row.name))
+  const common = orderQuickCategories(categories.filter(row => row.type === type), [...history])
+  for (const category of [...common, ...defaultCategories.filter(row => row.type === type)]) {
+    if (rows.length === 5) break
+    if (names.has(category.name)) continue
+    names.add(category.name)
+    rows.push({
+      key: 'empty:' + rows.length, name: category.name, category, amountFen: 0n, bills: [], percentage: 0,
+    })
+  }
+  return rows
+}
+
+export function radarStatus(stats: ReturnType<typeof periodStatistics>, granularity: StatsGranularity, key: string,
+  type: BillType, bills: readonly Bill[]) {
+  const { totalFen, ranking } = stats
+  const top = ranking[0]
+  if (top && top.amountFen * 100n >= totalFen * 65n) return top.name + ' 破表！'
+
+  const { start } = periodRange(granularity, key)
+  if (totalFen && start > firstDate) {
+    const previousKey = periodKeyFor(granularity, shiftDate(start, -1))
+    const previous = periodRange(granularity, previousKey)
+    const priorFen = bills.reduce((sum, bill) => bill.type === type && bill.date >= previous.start && bill.date <= previous.end
+      ? sum + BigInt(bill.amountFen) : sum, 0n)
+    if (priorFen && totalFen !== priorFen) {
+      if (type === 'expense' && priorFen > totalFen) return '比上期省了 ' + money(priorFen - totalFen)
+      if (type === 'income' && priorFen < totalFen) return '比上期多了 ' + money(totalFen - priorFen)
+    }
+  }
+  return '风平浪静…'
 }
