@@ -71,7 +71,7 @@ export function evaluateAmountExpression(expr: string): number | null {
   return total > 0n && total <= BigInt(MAX_AMOUNT) ? Number(total) : null
 }
 
-export function orderTemplates(templates: Template[], bills: Bill[]) {
+export function orderTemplates<T extends Template>(templates: T[], bills: Bill[]) {
   const usage = new Map<string, { count: number; latest: string }>()
   for (const bill of bills) {
     if (!bill.templateId) continue

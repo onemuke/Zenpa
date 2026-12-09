@@ -5,11 +5,11 @@ import { entryHistory } from '../data/entry-history'
 import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
-import type { Bill, Snapshot } from '../data/model'
-import { evaluateAmountExpression, orderQuickCategories, suggestEntryTemplates } from '../data/quick-entry'
+import type { Bill, Snapshot, Template } from '../data/model'
+import { entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryTemplates } from '../data/quick-entry'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
-import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
+import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { GearEditor } from './Gear'
@@ -49,6 +49,14 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
   const type = category?.type ?? bill?.type ?? 'expense'
   const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
   const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
+  const quickTemplates = useMemo(() => {
+    if (bill) return []
+    return orderTemplates(data.templates.filter((row): row is Template & { amountFen: number } =>
+      row.amountFen !== undefined && row.amountFen > 0
+      && data.accounts.some(account => account.id === row.accountId && !account.disabled)
+      && data.categories.some(category => category.id === row.categoryId && category.type === row.type),
+    ), data.bills)
+  }, [bill, data.templates, data.accounts, data.categories, data.bills])
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
     ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
   const amount = evaluateAmountExpression(expression)
@@ -114,6 +122,14 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
       const result = await repository.saveBillWithUndo({
         type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
       }, bill, templateId)
+      saved(result.bill, result.undo.id)
+    })
+  }
+
+  function saveQuickTemplate(template: Template & { amountFen: number }) {
+    if (task.busy || imageTask.busy) return
+    void task.run(async () => {
+      const result = await repository.saveBillWithUndo({ ...entryFrom(template, date), amountFen: template.amountFen }, undefined, template.id)
       saved(result.bill, result.undo.id)
     })
   }
@@ -229,7 +245,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
         </header>
         <div className="editor-category-scroll" ref={categoryList}>
           {sections.map(section => <section className="editor-category-section" key={section.type}>
-            {section.type === 'income' && <h3 className="editor-income-title"><span>收入</span></h3>}
+            {section.type === 'income' && <h3 className="editor-section-title editor-income-title"><span>收入</span></h3>}
             <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
               {categories.filter(row => row.type === section.type).map(row => {
                 const active = row.id === selectedId
@@ -244,6 +260,22 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
               })}
             </div>
           </section>)}
+          {quickTemplates.length > 0 && <section aria-labelledby="editor-template-title">
+            <h3 className="editor-section-title" id="editor-template-title"><span>模板</span></h3>
+            <div className="editor-template-list">
+              {quickTemplates.map(row => <m.button type="button" key={row.id} title={row.name} data-type={row.type}
+                whileTap={reduced ? undefined : { scale: .98 }} transition={pressSpring}
+                disabled={task.busy || imageTask.busy} onClick={() => saveQuickTemplate(row)}>
+                {row.icon ? <IconBadge appearance={row} className="editor-template-icon" size={25} />
+                  : <CategoryBadge category={categories.find(item => item.id === row.categoryId)} className="editor-template-icon" size={25} />}
+                <strong>{row.name}</strong>
+                <span className="editor-template-amount">
+                  {row.type === 'income' ? '+' : '−'}{money(row.amountFen)}
+                </span>
+              </m.button>)}
+            </div>
+            {!category && task.error && <p className="form-error" role="alert">{task.error}</p>}
+          </section>}
         </div>
         <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
           initial={reduced ? false : { opacity: 0, y: 14 }}

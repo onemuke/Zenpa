@@ -1391,18 +1391,51 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
 .editor-category-grid[data-type="income"] .editor-category-label { background-color: var(--editor-income); }
 .category-spark { position: absolute; top: -5px; right: 0; color: #fff8bf; pointer-events: none; }
 .category-spark svg { width: 18px; height: 18px; }
-.editor-income-title {
+.editor-section-title {
+  --section-accent: var(--ink);
   display: flex; align-items: center; gap: 8px; margin: 10px 0 7px; padding-left: 2px;
   font-size: .82rem; font-weight: 900;
 }
-.editor-income-title span {
+.editor-income-title { --section-accent: var(--editor-income); }
+.editor-section-title span {
   display: block; transform: skewX(-10deg); padding: 2px 11px; border: 2px solid var(--ink);
-  background: var(--editor-income); color: white; box-shadow: 2px 2px var(--ink);
+  background: var(--yellow); color: var(--ink); box-shadow: 2px 2px var(--ink);
 }
-.editor-income-title::after {
+.editor-income-title span { background: var(--section-accent); color: white; }
+.editor-section-title::after {
   content: ""; flex: 1; height: 8px; transform: skewX(-21deg);
-  background: repeating-linear-gradient(128deg, var(--editor-income) 0 5px, transparent 5px 9px) left / 45px 100% no-repeat,
-    linear-gradient(var(--editor-income), var(--editor-income)) right / calc(100% - 50px) 2px no-repeat;
+  background: repeating-linear-gradient(128deg, var(--section-accent) 0 5px, transparent 5px 9px) left / 45px 100% no-repeat,
+    linear-gradient(var(--section-accent), var(--section-accent)) right / calc(100% - 50px) 2px no-repeat;
+}
+.editor-template-list { display: grid; gap: 9px; padding: 2px 4px 4px 0; }
+.editor-template-list button {
+  --template-accent: var(--yellow);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  min-width: 0; min-height: 59px; padding: 3px; border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--ink) 25%, transparent 85%),
+    radial-gradient(circle, #ffffff24 1px, transparent 1.3px) 0 0 / 5px 5px,
+    linear-gradient(105deg, var(--ink) 52%, #33332d);
+  color: var(--surface); text-align: left; box-shadow: 3px 4px var(--template-accent);
+}
+.editor-template-list button[data-type="income"] { --template-accent: #b6ed9e; }
+.editor-template-list button:is(:active, [data-pressing]):not(:disabled) {
+  translate: var(--press-offset); box-shadow: 1px 2px var(--template-accent);
+}
+.editor-template-icon {
+  align-self: stretch; width: 49px; padding-right: 5px;
+  clip-path: polygon(0 0, 100% 0, 80% 100%, 0 100%);
+}
+.editor-template-list strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; line-height: 1.15; font-weight: 900;
+  font-size: clamp(.84rem, 4.2vw, 1.08rem);
+}
+.editor-template-amount {
+  display: grid; align-items: center; align-self: stretch; padding: 0 7px 0 15px;
+  clip-path: polygon(11px 0, 100% 0, 100% 100%, 0 100%);
+  background: var(--p4-dots) 0 0 / 6px 6px, var(--template-accent); color: var(--ink);
+  font: italic 900 clamp(.9rem, 4.9vw, 1.35rem)/1 var(--font-display);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 
 .editor-amount-panel {
