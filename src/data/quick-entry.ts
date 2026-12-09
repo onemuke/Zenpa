@@ -5,25 +5,18 @@ import type { Bill, BillInput, BillType, Category, Template } from './model'
 interface EntrySuggestion {
   id: string
   label: string
-  type: BillType
-  categoryId: string
-  accountId: string
-  amountFen?: number
   note: string
-  fromTemplate: boolean
+  amountFen?: number
   templateId?: string
 }
 
 export function suggestEntryTemplates(templates: Template[], bills: Bill[], query: {
-  type: BillType; categoryId?: string; amountFen?: number; note?: string
+  type: BillType; categoryId: string; note: string
 }): EntrySuggestion[] {
-  const amount = query.amountFen && query.amountFen > 0 ? query.amountFen : undefined
-  const note = searchKey(query.note ?? '')
-  if (amount === undefined && !query.categoryId && !note) return []
+  const note = searchKey(query.note)
 
   function matches(row: Template | Bill) {
-    return row.type === query.type && (amount !== undefined ? row.amountFen === amount
-      : !query.categoryId || row.categoryId === query.categoryId)
+    return row.type === query.type && row.categoryId === query.categoryId
   }
 
   function noteRank(...values: string[]) {
@@ -34,44 +27,35 @@ export function suggestEntryTemplates(templates: Template[], bills: Bill[], quer
     }))
   }
 
-  const keyFor = (row: Template | Bill) => JSON.stringify([row.type, row.categoryId, row.amountFen, row.note.trim()])
   const saved = orderTemplates(templates.filter(matches), bills).flatMap(row => {
-    const rank = noteRank(row.note, row.name)
-    return rank < 0 ? [] : [{ row, rank }]
-  }).sort((a, b) => b.rank - a.rank
-    || Number(b.row.categoryId === query.categoryId) - Number(a.row.categoryId === query.categoryId))
-  const savedKeys = new Set(saved.map(({ row }) => keyFor(row)))
-  const history = new Map<string, { row: Bill; count: number; latest: string; rank: number }>()
+    const text = row.note.trim() || row.name
+    const rank = noteRank(text, row.name)
+    return rank < 0 ? [] : [{ row, rank, text }]
+  }).sort((a, b) => b.rank - a.rank)
+  const savedKeys = new Set(saved.map(({ text }) => searchKey(text)))
+  const history = new Map<string, { text: string; count: number; latest: string; rank: number }>()
   for (const bill of bills) {
-    if (!bill.note.trim() || !matches(bill)) continue
-    const rank = noteRank(bill.note)
+    if (!matches(bill)) continue
+    const text = bill.note.trim()
+    const key = searchKey(text)
+    if (!key || savedKeys.has(key)) continue
+    const rank = noteRank(text)
     if (rank < 0) continue
-    const key = keyFor(bill)
-    if (savedKeys.has(key)) continue
     const previous = history.get(key)
     const latest = bill.source === 'import' ? bill.date : bill.createdAt
     history.set(key, {
-      row: previous && previous.latest >= latest ? previous.row : bill,
-      latest: previous && previous.latest >= latest ? previous.latest : latest,
-      count: (previous?.count ?? 0) + 1, rank,
+      text: previous && previous.latest > latest ? previous.text : text,
+      latest: previous && previous.latest > latest ? previous.latest : latest,
+      count: (previous?.count ?? 0) + 1,
+      rank,
     })
   }
 
-  function candidate(row: Template | Bill, label: string, templateId?: string): EntrySuggestion {
-    return {
-      id: row.id, label, type: row.type, categoryId: row.categoryId, accountId: row.accountId,
-      amountFen: row.amountFen, note: row.note, fromTemplate: templateId !== undefined,
-      ...(templateId !== undefined ? { templateId } : {}),
-    }
-  }
-
   return [
-    ...saved.map(({ row }) => candidate(row, row.name, row.id)),
-    ...[...history.values()].filter(({ count }) => amount !== undefined || count >= 2)
-      .sort((a, b) => b.rank - a.rank
-        || Number(b.row.categoryId === query.categoryId) - Number(a.row.categoryId === query.categoryId)
-        || b.count - a.count || b.latest.localeCompare(a.latest))
-      .map(({ row }) => candidate(row, row.note.trim())),
+    ...saved.map(({ row, text }) => ({ id: 'template:' + row.id, label: row.name, note: text, amountFen: row.amountFen, templateId: row.id })),
+    ...[...history].filter(([, row]) => row.count >= 2)
+      .sort(([, a], [, b]) => b.rank - a.rank || b.count - a.count || b.latest.localeCompare(a.latest))
+      .map(([key, row]) => ({ id: 'note:' + key, label: row.text, note: row.text })),
   ].slice(0, 6)
 }
 

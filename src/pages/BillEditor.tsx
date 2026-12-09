@@ -15,6 +15,9 @@ import { useRepository } from '../ui/RepositoryProvider'
 import { GearEditor } from './Gear'
 
 const keys = ['7', '8', '9', 'date', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
+const entryWholeDigits = 5
+const maxEntryAmountFen = 10 ** (entryWholeDigits + 2) - 1
+const entryAmountLimit = '单笔金额最高 ' + money(maxEntryAmountFen)
 const categorySections = [
   { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
 ] as const
@@ -30,6 +33,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
   const [accountId, setAccountId] = useState(bill?.accountId ?? history.recentAccount?.id ?? data.settings.defaultAccountId)
   const [date, setDate] = useState(bill?.date ?? initialDate)
   const [note, setNote] = useState(bill?.note ?? '')
+  const [noteFocused, setNoteFocused] = useState(false)
   const [imageData, setImageData] = useState(bill?.imageData)
   const [templateId, setTemplateId] = useState<string>()
   const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear'>()
@@ -48,6 +52,8 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
     ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
   const amount = evaluateAmountExpression(expression)
+  const exceedsEntryLimit = amount !== null && amount > maxEntryAmountFen && amount !== bill?.amountFen
+  const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
   const quickDates = ['今天', '昨天', '前天'].map((label, index) => ({ label, date: shiftDate(today, -index) }))
@@ -58,14 +64,9 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
   const collected = gearKind && data.gear.some(item => item.billId === bill?.id)
   const selectedId = category?.id
   const suggestions = useMemo(() => {
-    if (!data.settings.suggestionsEnabled || !selectedId || (expression && amount === null)) return []
-    const allowed = new Set(data.accounts.filter(row => !row.disabled || row.id === bill?.accountId).map(row => row.id))
-    return suggestEntryTemplates(
-      data.templates.filter(row => allowed.has(row.accountId)),
-      data.bills.filter(row => row.id !== bill?.id && allowed.has(row.accountId)),
-      { type, categoryId: selectedId, amountFen: amount ?? undefined, note },
-    )
-  }, [data.settings.suggestionsEnabled, data.accounts, data.templates, data.bills, bill?.id, bill?.accountId, selectedId, expression, amount, type, note])
+    if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
+    return suggestEntryTemplates(data.templates, data.bills.filter(row => row.id !== bill?.id), { type, categoryId: selectedId, note })
+  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, type, note])
   const hasSuggestions = suggestions.length > 0
 
   useEffect(() => {
@@ -82,12 +83,8 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  useEffect(() => {
-    const field = amountField.current
-    if (field) field.scrollLeft = field.scrollWidth
-  }, [expression])
-
   function focusAmount() {
+    setNoteFocused(false)
     requestAnimationFrame(() => amountField.current?.focus({ preventScroll: true }))
   }
 
@@ -104,13 +101,14 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
 
   function save() {
     if (task.busy || imageTask.busy || !category) return
-    if (needsCalculation && amount !== null) {
+    if (needsCalculation && amount !== null && !exceedsEntryLimit) {
       setExpression(inputAmount(amount))
       focusAmount()
       return
     }
     void task.run(async () => {
       if (amount === null) throw new Error(needsCalculation ? '请检查金额算式' : '请输入大于 0 的金额')
+      if (exceedsEntryLimit) throw new Error(entryAmountLimit)
       if (!chosenAccount) throw new Error('请选择账户')
       if (!validDate(date)) throw new Error('请选择日期')
       const result = await repository.saveBillWithUndo({
@@ -122,6 +120,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
 
   function press(key: string) {
     if (task.busy) return
+    setNoteFocused(false)
     if (key === 'date') {
       setPanel('date')
       return
@@ -138,7 +137,8 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
       const term = value.split(/[+-]/).at(-1) ?? ''
       if (key === '.') return term.includes('.') ? value : value + (term ? '.' : '0.')
       if (term === '0') return value.slice(0, -1) + key
-      if (/^\d{8}$|\.\d{2}$/.test(term)) return value
+      const [whole, decimals] = term.split('.')
+      if (decimals === undefined ? whole.length >= entryWholeDigits : decimals.length >= 2) return value
       return value + key
     })
   }
@@ -156,12 +156,9 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
 
   function fill(row: (typeof suggestions)[number]) {
     task.clearError()
-    setCategoryId(row.categoryId)
-    setAccountId(row.accountId)
-    setExpression(row.amountFen === undefined ? '' : inputAmount(row.amountFen))
+    if (row.amountFen !== undefined && row.amountFen <= maxEntryAmountFen && expression === '') setExpression(inputAmount(row.amountFen))
     setNote(row.note)
     setTemplateId(row.templateId)
-    focusAmount()
   }
 
   function saveTemplate() {
@@ -169,6 +166,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
     const trimmed = note.trim()
     void task.run(async () => {
       if (amount === null) throw new Error('请输入大于 0 的金额')
+      if (amount > maxEntryAmountFen) throw new Error(entryAmountLimit)
       const existing = data.templates.some(row => row.type === type && row.categoryId === category.id
         && row.accountId === chosenAccount.id && row.amountFen === amount && row.note === trimmed)
       if (existing) {
@@ -251,38 +249,48 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
           initial={reduced ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
           transition={{ duration: reduced ? 0 : .18 }}>
-          {hasSuggestions && <div className="editor-suggestions" role="group" aria-label="智能模板">
-            {suggestions.map(row => <button type="button" key={row.id} title={row.label} onClick={() => fill(row)}>
-              <span>{row.label}</span>{row.amountFen !== undefined && <strong>{money(row.amountFen)}</strong>}
-            </button>)}
-          </div>}
-          <div className="editor-inputs">
-            <div className="editor-note-strip">
-              <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200}
-                autoComplete="off" onChange={event => setNote(event.currentTarget.value)} />
+          <div className="editor-amount-row">
+            <div className="editor-context">
+              <Select aria-label="支付账户" value={chosenAccount?.id ?? ''} onChange={event => setAccountId(event.currentTarget.value)}>
+                {!chosenAccount && <option value="">选择账户</option>}
+                {availableAccounts.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </Select>
+              {gearKind && !changed && (collected ? <small>已收入装备库</small>
+                : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
+                  onClick={() => setPanel('gear')}>收入装备库</button>)}
+              {changed && <small className="editor-dirty" role="status" aria-label="有未保存的修改">未保存</small>}
             </div>
-            <button type="button" className="icon-button editor-image-button" disabled={imageTask.busy}
+            <div className="editor-amount" data-type={type}>
+              <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
+              <div className="editor-amount-field">
+                <div className="editor-amount-display" aria-hidden="true">
+                  <span>{displayAmount}</span>
+                </div>
+                <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill}
+                  value={expression} placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+          <div className="editor-note-strip">
+            <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200} autoComplete="off"
+              onFocus={() => setNoteFocused(true)} onBlur={() => setNoteFocused(false)}
+              onChange={event => setNote(event.currentTarget.value)} />
+            <button type="button" className="editor-image-button" disabled={imageTask.busy}
               aria-label={imageData ? '查看图片备注' : '添加图片备注'}
               onClick={() => setPanel(imageData ? 'image-preview' : 'image-source')}>
               {imageData ? <img src={imageData} alt="" /> : <RecordIcon name="camera" size={22} />}
             </button>
-            <div className="editor-amount" data-type={type}
-              data-length={expression.length > 9 ? 'long' : expression.length > 6 ? 'medium' : undefined}>
-              <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
-              <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill}
-                value={expression} placeholder="0.00" />
-            </div>
           </div>
-          <div className="editor-context">
-            <Select aria-label="支付账户" value={chosenAccount?.id ?? ''} onChange={event => setAccountId(event.currentTarget.value)}>
-              {!chosenAccount && <option value="">选择账户</option>}
-              {availableAccounts.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-            </Select>
-            {gearKind && !changed && (collected ? <small>已收入装备库</small>
-              : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
-                onClick={() => setPanel('gear')}><Icon name="plus" size={16} />收入装备库</button>)}
-            {changed && <small className="editor-dirty" role="status">有未保存的修改</small>}
-          </div>
+          {hasSuggestions && <m.div className="editor-suggestions" role="group" aria-label="备注推荐"
+            initial={reduced ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduced ? 0 : .15 }}>
+            {suggestions.map(row => <button type="button" key={row.id} title={row.label} tabIndex={-1}
+              onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}
+              onClick={() => fill(row)}>
+              <span>{row.label}</span>{!expression && row.amountFen !== undefined && row.amountFen <= maxEntryAmountFen &&
+                <strong>{money(row.amountFen)}</strong>}
+            </button>)}
+          </m.div>}
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
           <div className="editor-keypad" role="group" aria-label="金额键盘">
             {keys.map(key => <button type="button" key={key} onClick={() => press(key)}
@@ -293,7 +301,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
               {key === 'date' ? <><Icon name="calendar" size={16} />{dateLabel}</>
                 : key === 'Backspace' ? <Icon name="backspace" size={21} />
                 : key === 'Enter' ? <><span>{needsCalculation ? '=' : '完成'}</span><Spark className="editor-complete-spark" /></>
-                : <span>{key === '-' ? '−' : key}</span>}
+                : <span className={/^\d$/.test(key) ? 'editor-digit' : undefined}>{key === '-' ? '−' : key}</span>}
             </button>)}
           </div>
         </m.section>}</AnimatePresence>
