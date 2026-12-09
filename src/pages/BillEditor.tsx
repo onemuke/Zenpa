@@ -5,24 +5,26 @@ import { entryHistory } from '../data/entry-history'
 import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
-import type { Bill, BillType, Snapshot } from '../data/model'
+import type { Bill, Snapshot } from '../data/model'
 import { evaluateAmountExpression, orderQuickCategories, suggestEntryTemplates } from '../data/quick-entry'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
-import { Confirm, Select, Sheet, TypeSwitch, useAction } from '../ui/controls'
+import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { GearEditor } from './Gear'
 
 const keys = ['7', '8', '9', 'date', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
+const categorySections = [
+  { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
+] as const
 
 export function BillEditor({ bookId, data, bill, date: initialDate, close, saved, notify }: {
   bookId: string; data: Snapshot; bill?: Bill; date: string; close: () => void
   saved: (bill: Bill, undoId: string) => void; notify: (text: string, undoId?: string) => void
 }) {
   const repository = useRepository()
-  const [type, setType] = useState<BillType>(bill?.type ?? 'expense')
-  const [categoryIds, setCategoryIds] = useState<Partial<Record<BillType, string>>>(bill ? { [bill.type]: bill.categoryId } : {})
+  const [categoryId, setCategoryId] = useState(bill?.categoryId)
   const [expression, setExpression] = useState(bill ? inputAmount(bill.amountFen) : '')
   const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
   const [accountId, setAccountId] = useState(bill?.accountId ?? history.recentAccount?.id ?? data.settings.defaultAccountId)
@@ -33,12 +35,15 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
   const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear'>()
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
+  const categoryList = useRef<HTMLDivElement>(null)
   const task = useAction()
   const imageTask = useAction()
   const { reduced } = useAnimationPreference()
 
-  const categories = useMemo(() => orderQuickCategories(data.categories.filter(row => row.type === type), []), [data.categories, type])
-  const category = categories.find(row => row.id === categoryIds[type])
+  const categories = useMemo(() => orderQuickCategories(data.categories, []), [data.categories])
+  const category = categories.find(row => row.id === categoryId)
+  const type = category?.type ?? bill?.type ?? 'expense'
+  const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
   const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
     ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
@@ -61,6 +66,15 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
       { type, categoryId: selectedId, amountFen: amount ?? undefined, note },
     )
   }, [data.settings.suggestionsEnabled, data.accounts, data.templates, data.bills, bill?.id, bill?.accountId, selectedId, expression, amount, type, note])
+  const hasSuggestions = suggestions.length > 0
+
+  useEffect(() => {
+    if (!selectedId) return
+    const frame = requestAnimationFrame(() => {
+      categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selectedId, hasSuggestions])
 
   useEffect(() => {
     if (!toast) return
@@ -77,17 +91,15 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
     requestAnimationFrame(() => amountField.current?.focus({ preventScroll: true }))
   }
 
-  function selectCategory(id: string) {
-    if (selectedId !== id) setTemplateId(undefined)
-    setCategoryIds(current => ({ ...current, [type]: id }))
+  function selectCategory(id: string, button: HTMLButtonElement) {
+    if (selectedId === id) {
+      button.scrollIntoView({ block: 'nearest' })
+    } else {
+      task.clearError()
+      setTemplateId(undefined)
+      setCategoryId(id)
+    }
     focusAmount()
-  }
-
-  function changeType(value: BillType | 'all') {
-    if (value === 'all' || value === type) return
-    setType(value)
-    setTemplateId(undefined)
-    if (categoryIds[value]) focusAmount()
   }
 
   function save() {
@@ -144,8 +156,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
 
   function fill(row: (typeof suggestions)[number]) {
     task.clearError()
-    setType(row.type)
-    setCategoryIds(current => ({ ...current, [row.type]: row.categoryId }))
+    setCategoryId(row.categoryId)
     setAccountId(row.accountId)
     setExpression(row.amountFen === undefined ? '' : inputAmount(row.amountFen))
     setNote(row.note)
@@ -206,52 +217,58 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
           attachImage(files.find(file => file.type.startsWith('image/')) ?? files[0])
         }}>
         <header className="editor-header">
-          <div className="editor-actions">
-            {bill && <>
-              <button type="button" className="icon-button danger-text" aria-label="删除账单"
-                disabled={task.busy || imageTask.busy} onClick={() => setPanel('delete')}><Icon name="delete" size={21} /></button>
-              <button type="button" className="icon-button" aria-label="存为模板" title="存为模板"
-                disabled={task.busy || !category || !chosenAccount} onClick={saveTemplate}><Icon name="bookmark-add" size={21} /></button>
-            </>}
-          </div>
-          <TypeSwitch value={type} onChange={changeType} locked={bill?.source === 'subscription'} />
-          <button type="button" className="icon-button editor-close" aria-label="关闭"
-            disabled={task.busy || imageTask.busy} onClick={close}><Icon name="close" size={23} /></button>
+          {bill ? <div className="editor-actions">
+            <button type="button" className="icon-button danger-text" aria-label="删除账单"
+              disabled={task.busy || imageTask.busy} onClick={() => setPanel('delete')}><Icon name="delete" size={21} /></button>
+            <button type="button" className="icon-button" aria-label="存为模板" title="存为模板"
+              disabled={task.busy || !category || !chosenAccount} onClick={saveTemplate}><Icon name="bookmark-add" size={21} /></button>
+          </div> : <h2 className="editor-title">记一笔<Spark className="editor-title-spark" /></h2>}
+          <m.button type="button" className="editor-burst editor-close" aria-label="关闭"
+            whileTap={reduced ? undefined : { scale: .9 }} transition={pressSpring}
+            disabled={task.busy || imageTask.busy} onClick={close}>
+            <Icon name="close" size={25} /><Spark className="editor-close-spark" />
+          </m.button>
         </header>
-        <div className="editor-category-scroll">
-          <div className="editor-category-grid" role="group" aria-label="账单分类">
-            {categories.map(row => {
-              const active = row.id === selectedId
-              return <m.button type="button" key={row.id} aria-pressed={active}
-                whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
-                onClick={() => selectCategory(row.id)}>
-                <CategoryBadge category={row} className="editor-category-icon" size={29} active={active} />
-                {active && <m.span className="category-spark" initial={reduced ? false : { scale: .55 }}
-                  animate={{ scale: 1 }} transition={pressSpring}><Spark /></m.span>}
-                <span className="sticker-label">{row.name}</span>
-              </m.button>
-            })}
-          </div>
+        <div className="editor-category-scroll" ref={categoryList}>
+          {sections.map(section => <section className="editor-category-section" key={section.type}>
+            {section.type === 'income' && <h3 className="editor-income-title"><span>收入</span></h3>}
+            <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
+              {categories.filter(row => row.type === section.type).map(row => {
+                const active = row.id === selectedId
+                return <m.button type="button" key={row.id} aria-pressed={active}
+                  whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
+                  onClick={event => selectCategory(row.id, event.currentTarget)}>
+                  <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
+                  {active && <m.span className="category-spark" initial={reduced ? false : { scale: .55 }}
+                    animate={{ scale: 1 }} transition={pressSpring}><Spark /></m.span>}
+                  <span className="editor-category-label">{row.name}</span>
+                </m.button>
+              })}
+            </div>
+          </section>)}
         </div>
         <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
           initial={reduced ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
           transition={{ duration: reduced ? 0 : .18 }}>
-          {!!suggestions.length && <div className="editor-suggestions" role="group" aria-label="智能模板">
+          {hasSuggestions && <div className="editor-suggestions" role="group" aria-label="智能模板">
             {suggestions.map(row => <button type="button" key={row.id} title={row.label} onClick={() => fill(row)}>
               <span>{row.label}</span>{row.amountFen !== undefined && <strong>{money(row.amountFen)}</strong>}
             </button>)}
           </div>}
           <div className="editor-inputs">
-            <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200}
-              autoComplete="off" onChange={event => setNote(event.currentTarget.value)} />
+            <div className="editor-note-strip">
+              <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200}
+                autoComplete="off" onChange={event => setNote(event.currentTarget.value)} />
+            </div>
             <button type="button" className="icon-button editor-image-button" disabled={imageTask.busy}
               aria-label={imageData ? '查看图片备注' : '添加图片备注'}
               onClick={() => setPanel(imageData ? 'image-preview' : 'image-source')}>
               {imageData ? <img src={imageData} alt="" /> : <RecordIcon name="camera" size={22} />}
             </button>
-            <div className="editor-amount" data-long={expression.length > 11}>
-              <span aria-hidden="true">¥</span>
+            <div className="editor-amount" data-type={type}
+              data-length={expression.length > 9 ? 'long' : expression.length > 6 ? 'medium' : undefined}>
+              <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
               <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill}
                 value={expression} placeholder="0.00" />
             </div>
@@ -264,18 +281,19 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
             {gearKind && !changed && (collected ? <small>已收入装备库</small>
               : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
                 onClick={() => setPanel('gear')}><Icon name="plus" size={16} />收入装备库</button>)}
-            {changed && <small role="status">有未保存的修改</small>}
+            {changed && <small className="editor-dirty" role="status">有未保存的修改</small>}
           </div>
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
           <div className="editor-keypad" role="group" aria-label="金额键盘">
             {keys.map(key => <button type="button" key={key} onClick={() => press(key)}
-              className={key === 'Enter' ? 'editor-complete' : ['date', '+', '-'].includes(key) ? 'editor-function' : undefined}
+              className={key === 'Enter' ? 'editor-key editor-complete' : key === '+' || key === '-' ? 'editor-key editor-burst editor-operator'
+                : key === 'date' || key === 'Backspace' ? 'editor-key editor-function' : 'editor-key'}
               disabled={task.busy || (key === 'Enter' && (imageTask.busy || !expression))}
               aria-label={key === 'date' ? '账单日期，' + dateLabel : key === 'Backspace' ? '退格' : key === '.' ? '小数点' : undefined}>
               {key === 'date' ? <><Icon name="calendar" size={16} />{dateLabel}</>
                 : key === 'Backspace' ? <Icon name="backspace" size={21} />
-                : key === 'Enter' ? (needsCalculation ? '=' : '完成')
-                : key === '-' ? '−' : key}
+                : key === 'Enter' ? <><span>{needsCalculation ? '=' : '完成'}</span><Spark className="editor-complete-spark" /></>
+                : <span>{key === '-' ? '−' : key}</span>}
             </button>)}
           </div>
         </m.section>}</AnimatePresence>
@@ -326,7 +344,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
     <DialogPresence>{bill && panel === 'delete' && <Confirm key="bill-delete" title="删除这笔账单？"
       description={<>
         <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, money(bill.amountFen)].filter(Boolean).join(' · ')}</strong>
-        {data.renewals.some(row => row.id === bill.id) && <p>续费记录会保留。</p>}
+        {data.renewals.some(row => row.id === bill.id) && <span className="editor-renewal-note">续费记录会保留。</span>}
       </>}
       actionLabel="删除账单" close={() => setPanel(undefined)}
       action={async () => {
