@@ -52,10 +52,10 @@ export function Subscriptions({ data, today, jump, recorded }: {
   const focusJump = useRef(0)
   useEffect(() => {
     if (!jump || focusJump.current === jump) return
-    focusJump.current = jump
     setView('overview')
     setTicketId(attentionId ?? '')
     const frame = requestAnimationFrame(() => {
+      focusJump.current = jump
       stage.current?.focus({ preventScroll: true })
       stage.current?.scrollIntoView({ block: 'nearest' })
     })

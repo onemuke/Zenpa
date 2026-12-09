@@ -5,15 +5,15 @@ import { amountText, monthLabel, summarize } from '../data/format'
 import type { Bill, Snapshot } from '../data/model'
 import { BillDay } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
-import { Icon, RecordIcon } from '../ui/icons'
+import { FeatureIcon, Icon } from '../ui/icons'
 import { Impact, Spark, Television } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
 const shortcuts = [
-  { id: 'statements', label: '账单', icon: 'receipt' },
-  { id: 'budgets', label: '预算', icon: 'gauge' },
-  { id: 'assets', label: '资产', icon: 'wallet' },
-  { id: 'subscriptions', label: '订阅', icon: 'repeat' },
+  { id: 'statements', label: '账单' },
+  { id: 'statistics', label: '图表' },
+  { id: 'budgets', label: '预算' },
+  { id: 'calendar', label: '日历' },
 ] as const
 
 const summaryCards = [
@@ -38,10 +38,10 @@ function LedgerDays({ bills, data, today, editBill, mask }: {
   </div>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, noticeCount, search, calendar }: {
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: () => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id']) => void
-  noticeCount: number; search: () => void; calendar: () => void
+  search: () => void
 }) {
   const repository = useRepository()
   const maskTask = useAction()
@@ -64,7 +64,6 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
           </button>} />
         <div className="ledger-tools">
           <button type="button" className="icon-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={22} /></button>
-          <button type="button" className="icon-button" aria-label="记账日历" onClick={calendar}><Icon name="calendar" size={22} /></button>
           <button type="button" className="icon-button" aria-label={maskAmounts ? '显示金额' : '隐藏金额'}
             disabled={maskTask.busy} onClick={() => void maskTask.run(() => repository.saveHome({ maskAmounts: !maskAmounts }))}>
             <Icon name={maskAmounts ? 'hide' : 'show'} size={22} />
@@ -82,13 +81,12 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         })}
       </dl>
       <nav className="ledger-shortcuts" aria-label="快捷入口">
-        {shortcuts.map(({ id, label, icon }) =>
+        {shortcuts.map(({ id, label }) =>
           <button type="button" key={id} onClick={() => shortcut(id)}
-            aria-label={id === 'budgets' && overBudget ? '预算，有超支' : id === 'subscriptions' && noticeCount ? '订阅，' + noticeCount + ' 项提醒' : undefined}>
+            aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
             <span className="ledger-shortcut-icon">
-              {icon === 'gauge' ? <Icon name={icon} size={29} /> : <RecordIcon name={icon} size={29} />}
+              <FeatureIcon name={id} size={29} />
               {id === 'budgets' && overBudget && <i className="ledger-budget-dot" aria-hidden="true" />}
-              {id === 'subscriptions' && noticeCount > 0 && <i className="ledger-notice" aria-hidden="true">{noticeCount}</i>}
             </span>
             <span className="sticker-label">{label}</span>
           </button>)}

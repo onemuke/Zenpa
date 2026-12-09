@@ -103,6 +103,7 @@ const functions = {
   'wallet': WalletIcon,
   'bank': BankIcon,
   'chart': ChartLineUpIcon,
+  'game': GameControllerIcon,
   'pie': ChartPieSliceIcon,
   'caret-down': CaretDownIcon,
   'caret-left': CaretLeftIcon,
@@ -176,6 +177,12 @@ const records = {
 } satisfies Record<Exclude<RecordIconId, BrandIconId>, typeof DotsThreeIcon>
 
 const customIcons = import.meta.glob<string>('../assets/icons/*.{png,webp,svg}', { eager: true, import: 'default' })
+const features = {
+  statements: 'receipt',
+  statistics: 'chart',
+  budgets: 'gauge',
+  calendar: 'calendar',
+} as const
 
 export type FunctionIcon = keyof typeof functions
 type GlyphProps = Pick<IconProps, 'size' | 'className' | 'style'>
@@ -185,6 +192,14 @@ export function Icon({ name, size = 20, active = false, ...props }: GlyphProps &
   const weight = active ? 'fill' : 'bold'
   return <Glyph size={size} weight={weight} aria-hidden="true" focusable="false"
     data-icon={name} data-weight={weight} {...props} />
+}
+
+export function FeatureIcon({ name, size = 20 }: { name: keyof typeof features; size?: number }) {
+  const path = `../assets/icons/feature-${name}`
+  const asset = customIcons[`${path}.png`] ?? customIcons[`${path}.webp`] ?? customIcons[`${path}.svg`]
+  if (asset) return <img className="feature-icon-image" width={size} height={size} src={asset}
+    alt="" draggable={false} />
+  return <Icon name={features[name]} size={size} />
 }
 
 export function RecordIcon({ name, size = 20, active = false }: { name?: string; size?: number; active?: boolean }) {

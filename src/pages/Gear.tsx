@@ -11,8 +11,8 @@ import { Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
-export function Gear({ data, today, back, notify }: {
-  data: Snapshot; today: string; back: () => void; notify: (message: string) => void
+export function Gear({ data, today, notify }: {
+  data: Snapshot; today: string; notify: (message: string) => void
 }) {
   const [kind, setKind] = useState<GearKind | 'all'>('all')
   const [status, setStatus] = useState<GearStatus | 'all'>('all')
@@ -28,7 +28,6 @@ export function Gear({ data, today, back, notify }: {
 
   return <div className="gear-page">
     <header className="gear-header">
-      <button className="icon-button" type="button" aria-label="返回我的" onClick={back}><Icon name="arrow-left" size={22} /></button>
       <h1>装备库</h1>
       <button className="primary-button gear-add" type="button" onClick={() => setEditing('new')}>
         <Icon name="plus" size={19} />新增装备

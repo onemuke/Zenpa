@@ -227,6 +227,12 @@ svg { flex: none; vertical-align: middle; }
 .bottom-nav button:is(:active, [data-pressing]) { color: var(--yellow); }
 .nav-icon { position: relative; isolation: isolate; width: 42px; height: 29px; display: grid; place-items: center; }
 .bottom-nav button[aria-current="page"] .nav-icon { color: var(--ink); }
+.nav-notice {
+  position: absolute; z-index: 1; top: -6px; left: 27px; display: grid; place-items: center;
+  min-width: 20px; min-height: 19px; padding: 0 3px; border: 2px solid var(--ink); border-radius: 99px;
+  background: #af241b; color: #fff; box-shadow: 1px 1px 0 var(--ink);
+  font-size: .7rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums;
+}
 .nav-indicator { position: absolute; inset: 0; z-index: -1; }
 .nav-indicator::before {
   content: ""; position: absolute; inset: 1px; background: var(--yellow);
@@ -818,7 +824,9 @@ span.subscription-side-ticket { height: 66px; box-shadow: none; background: var(
   font-size: 1.22rem; font-weight: 950;
 }
 .stats-type button[data-type="income"] { background: #125237; }
-.stats-view-toggle { grid-column: 3; justify-self: end; rotate: 6deg; border-width: 2.5px; border-radius: 2px; background: var(--yellow-soft); }
+.stats-back, .stats-view-toggle { border-width: 2.5px; border-radius: 2px; background: var(--yellow-soft); }
+.stats-back { grid-column: 1; justify-self: start; rotate: -6deg; }
+.stats-view-toggle { grid-column: 3; justify-self: end; rotate: 6deg; }
 .stats-type button:is(:active, [data-pressing]) { translate: var(--press-offset); box-shadow: 1px 1px var(--ink); }
 
 .stats-granularity {
@@ -1200,14 +1208,11 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
 }
 .ledger-shortcut-icon { position: relative; display: grid; place-items: center; width: 100%; min-height: 39px; }
 .ledger-shortcut-icon > [data-icon] { rotate: -5deg; filter: drop-shadow(1px 1px 0 #cbb578); }
-.ledger-budget-dot, .ledger-notice {
+.feature-icon-image { display: block; object-fit: contain; }
+.ledger-budget-dot {
   position: absolute; top: -7px; right: -4px; z-index: 1; border: 2px solid var(--ink);
   background: #af241b; box-shadow: 1px 1px 0 var(--ink); border-radius: 50%; rotate: 9deg;
-}
-.ledger-budget-dot { width: 13px; height: 13px; }
-.ledger-notice {
-  min-width: 20px; min-height: 19px; padding: 1px 4px; color: var(--surface);
-  font-size: .7rem; font-style: normal; font-weight: 850; line-height: 1.2; font-variant-numeric: tabular-nums;
+  width: 13px; height: 13px;
 }
 .ledger-page > .form-error { margin: 8px 12px 0; }
 .ledger-page > .empty { padding-top: 38px; }
@@ -1608,16 +1613,10 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
 .full-sheet[data-keyboard] .editor-keypad { display: none; }
 :root[data-reduced-motion="true"] .add-icon { transition: none; }
 
-.app-shell[data-profile-section="gear"] {
+.app-shell[data-page="gear"] {
   background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
   min-height: 100dvh;
 }
-.profile-card.profile-gear {
-  border-color: var(--ink); padding-top: 15px;
-  background: var(--p4-bars) top / 100% 4px no-repeat, linear-gradient(110deg, var(--yellow-soft), var(--surface) 44%);
-}
-.profile-card.profile-gear:hover { background-color: var(--yellow-soft); }
-.profile-gear .profile-asset-values { grid-template-columns: .65fr 1fr 1fr; }
 .gear-page, .gear-list { display: grid; gap: 14px; min-width: 0; font-variant-numeric: tabular-nums; }
 .gear-header { display: flex; align-items: center; gap: 11px; }
 .gear-header h1 { flex: 1; font-size: clamp(1.55rem, 7vw, 2.25rem); letter-spacing: -.045em; }
@@ -1708,6 +1707,6 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
 .gear-form-error { margin: 0 clamp(15px, 4vw, 24px) 6px; }
 
 :is(.editor-digit, .ledger-total dd, .stats-total-main strong, .stats-average dd, .stats-peak dd,
-  .gear-summary dd, .profile-gear .profile-asset-values strong, .balance-value, .subscription-month-total strong) {
+  .gear-summary dd, .balance-value, .subscription-month-total strong) {
   font-family: var(--font-display); font-style: italic; font-weight: 900; font-variant-numeric: tabular-nums;
 }

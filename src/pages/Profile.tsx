@@ -7,7 +7,6 @@ import { createBackup, createCsv, readBackup } from '../data/backup'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
 import { localDate, money } from '../data/format'
-import { gearTotals } from '../data/gear'
 import { workspaceRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
 import type { BillType, Category, Snapshot, WorkspaceBackup } from '../data/model'
@@ -21,7 +20,7 @@ import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
 
 const Assets = lazy(() => import('./Assets'))
 
-export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'assets' | 'import' | 'gear'
+export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'assets' | 'import'
 const sections = [
   { id: 'accounts', name: '账户管理', icon: 'wallet' },
   { id: 'categories', name: '分类管理', icon: 'categories' },
@@ -44,7 +43,6 @@ export function Profile({ data, today, section, navigate, notify }: {
   if (section === 'settings') return <Settings data={data} back={() => navigate()} notify={notify} />
 
   const { net, totalAssets, totalLiabilities } = assetPositions(data, today)
-  const gear = gearTotals(data.gear)
 
   return (
     <>
@@ -55,14 +53,6 @@ export function Profile({ data, today, section, navigate, notify }: {
           <div><dt>记账总笔数</dt><dd>{data.bills.length}</dd></div>
         </dl>
       </header>
-      <button type="button" className="card profile-card profile-gear" onClick={() => navigate('gear')}>
-        <span className="profile-card-title"><strong>装备库</strong><Icon name="caret-right" size={17} /></span>
-        <span className="profile-asset-values">
-          <span><small>装备</small><strong>{data.gear.length} 件</strong></span>
-          <span><small>总投入</small><strong>{money(gear.invested)}</strong></span>
-          <span><small>净花费</small><strong>{money(gear.net)}</strong></span>
-        </span>
-      </button>
       <MonthlyBudget data={data} month={today.slice(0, 7)} open={() => navigate('budgets')} />
       <button type="button" className="card profile-card" onClick={() => navigate('assets')}>
         <span className="profile-card-title"><strong>资产管家</strong><Icon name="caret-right" size={17} /></span>

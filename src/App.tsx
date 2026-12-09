@@ -25,11 +25,12 @@ import { RepositoryContext } from './ui/RepositoryProvider'
 const Statistics = lazy(() => import('./pages/Statistics'))
 const destinations = [
   { id: 'ledger', label: '明细', icon: 'receipt' },
-  { id: 'statistics', label: '图表', icon: 'chart' },
   { id: 'subscriptions', label: '订阅', icon: 'repeat' },
+  { id: 'gear', label: '装备', icon: 'game' },
   { id: 'profile', label: '我的', icon: 'user' },
 ] as const
-type Page = typeof destinations[number]['id'] | 'budgets' | 'calendar' | 'statements'
+type LedgerSubpage = 'budgets' | 'calendar' | 'statements' | 'statistics'
+type Page = typeof destinations[number]['id'] | LedgerSubpage
 type EditorSelection = { bill?: Bill; date?: string }
 
 export default function App() {
@@ -170,11 +171,15 @@ function BookApp({ workspace }: { workspace: Workspace }) {
 
   function tab(index: number) {
     const { id, label, icon } = destinations[index]
-    const active = page === id || (id === 'ledger' && (page === 'budgets' || page === 'calendar' || page === 'statements'))
-    return <button type="button" key={id} aria-current={active ? 'page' : undefined} onClick={() => navigate(id)}>
+    const active = page === id || (id === 'ledger' && !destinations.some(tab => tab.id === page))
+    const hasNotices = id === 'subscriptions' && notices > 0
+    return <button type="button" key={id} aria-current={active ? 'page' : undefined}
+      aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
+      onClick={() => navigate(id, undefined, hasNotices)}>
       <span className="nav-icon">
         {active && <m.span className="nav-indicator" layoutId={reduced ? undefined : 'current-nav'} transition={motionSpring} aria-hidden="true" />}
         <Icon name={icon} size={22} active={active} />
+        {hasNotices && <span className="nav-notice" aria-hidden="true">{notices}</span>}
       </span><span>{label}</span>
     </button>
   }
@@ -189,10 +194,9 @@ function BookApp({ workspace }: { workspace: Workspace }) {
             <>
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
                 {...(!reduced && pageMotion(pageDirection))}>
-              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth} noticeCount={notices}
-                search={() => setSearchOpen(true)} calendar={() => navigate('calendar')}
-                newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
-                shortcut={target => target === 'assets' ? navigate('profile', 'assets') : navigate(target, undefined, target === 'subscriptions' && !!notices)} />}
+              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth}
+                search={() => setSearchOpen(true)} newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
+                shortcut={navigate} />}
               {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
                 openMonth={value => { selectMonth(value); navigate('ledger') }} />}
               {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
@@ -200,12 +204,12 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
                 onMonth={profileBudgetMonth ? setProfileBudgetMonth : selectMonth} back={() => navigate('ledger')} notify={notify} />}
               {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
-                <Statistics data={data} today={today} editBill={bill => openEditor({ bill })} />
+                <Statistics data={data} today={today} back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />
               </Suspense>}
               {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump}
                 recorded={bill => { refreshBill(bill); notify('扣款已记入账单') }} />}
-              {page === 'profile' && profile === 'gear' && <Gear data={data} today={today} back={() => navigate('profile')} notify={notify} />}
-              {page === 'profile' && profile !== 'gear' && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
+              {page === 'gear' && <Gear data={data} today={today} notify={notify} />}
+              {page === 'profile' && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
                 if (value === 'budgets') {
                   navigate('budgets')
                   setProfileBudgetMonth(today.slice(0, 7))

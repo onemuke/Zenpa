@@ -43,8 +43,8 @@ function amountSize(text: string) {
   return text.length > 14 ? 'long' : text.length > 10 ? 'medium' : undefined
 }
 
-export default function Statistics({ data, today, editBill }: {
-  data: Snapshot; today: string; editBill: (bill: Bill) => void
+export default function Statistics({ data, today, back, editBill }: {
+  data: Snapshot; today: string; back: () => void; editBill: (bill: Bill) => void
 }) {
   const [type, setType] = useState<BillType>('expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
@@ -79,6 +79,9 @@ export default function Statistics({ data, today, editBill }: {
   return <div className="stats-page">
     <header className="stats-header">
       <div className="stats-headline">
+        <button type="button" className="icon-button stats-back" aria-label="返回明细" onClick={back}>
+          <Icon name="arrow-left" size={20} />
+        </button>
         <h1 className="stats-type">
           <button type="button" data-type={type} aria-label={`当前${typeLabel}，切换到${type === 'expense' ? '收入' : '支出'}`}
             onClick={() => setType(current => current === 'expense' ? 'income' : 'expense')}>
