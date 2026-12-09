@@ -194,18 +194,21 @@ export function Icon({ name, size = 20, active = false, ...props }: GlyphProps &
     data-icon={name} data-weight={weight} {...props} />
 }
 
+function customIcon(id: string) {
+  const path = `../assets/icons/${id}`
+  return customIcons[`${path}.png`] ?? customIcons[`${path}.webp`] ?? customIcons[`${path}.svg`]
+}
+
 export function FeatureIcon({ name, size = 20 }: { name: keyof typeof features; size?: number }) {
-  const path = `../assets/icons/feature-${name}`
-  const asset = customIcons[`${path}.png`] ?? customIcons[`${path}.webp`] ?? customIcons[`${path}.svg`]
+  const asset = customIcon('feature-' + name)
   if (asset) return <img className="feature-icon-image" width={size} height={size} src={asset}
-    alt="" draggable={false} />
+    alt="" aria-hidden="true" draggable={false} data-icon={'feature-' + name} />
   return <Icon name={features[name]} size={size} />
 }
 
 export function RecordIcon({ name, size = 20, active = false }: { name?: string; size?: number; active?: boolean }) {
   const { id } = resolveIcon({ icon: name })
-  const asset = customIcons['../assets/icons/' + id + '.png'] ?? customIcons['../assets/icons/' + id + '.webp']
-    ?? customIcons['../assets/icons/' + id + '.svg']
+  const asset = customIcon(id)
   if (asset) return <img className="record-icon-image" width={size} height={size} src={asset}
     alt="" aria-hidden="true" draggable={false} data-icon={id} />
   if (isBrandIcon(id)) return <BrandIcon name={id} size={size} />
@@ -219,7 +222,9 @@ export function IconBadge({ appearance, fallback, size = 20, className = 'record
   appearance?: IconAppearance; fallback?: RecordIconId; size?: number; className?: string; active?: boolean
 }) {
   const { id, palette, color } = resolveIcon(appearance, fallback)
-  return <span className={className + ' icon-badge'} data-tone={color} style={{ color: palette.ink, backgroundColor: palette.tint }}>
+  const hasCustom = !!customIcon(id)
+  return <span className={className + ' icon-badge'} data-tone={color} data-custom={hasCustom || undefined}
+    style={{ color: palette.ink, backgroundColor: hasCustom ? undefined : palette.tint }}>
     <RecordIcon name={id} size={size} active={active} />
   </span>
 }
