@@ -13,6 +13,16 @@ npm run dev
 
 打开终端显示的本地网址。
 
+## 手机预览
+
+让手机和电脑连上同一个 Wi-Fi，在项目目录运行：
+
+```sh
+npm run dev -- --host
+```
+
+在手机浏览器打开终端 `Network` 一行显示的地址。
+
 | 命令 | 用途 |
 | --- | --- |
 | `npm run typecheck` | 检查 TypeScript 类型 |
