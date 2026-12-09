@@ -1,12 +1,12 @@
 import { Icon } from './icons'
-import { m, usePresence } from 'motion/react'
+import { LayoutGroup, m, usePresence } from 'motion/react'
 import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { billTypes, billTypeLabels } from '../data/model'
 import type { BillType } from '../data/model'
 import { monthLabel, shiftMonth } from '../data/format'
 
-import { DialogPresence, motionEase, motionTime, sheetMotion, useAnimationPreference } from './animation'
+import { DialogPresence, motionSpring, sheetMotion, useAnimationPreference } from './animation'
 
 export function useAction() {
   const pending = useRef(false)
@@ -98,14 +98,20 @@ export function MonthControl({ month, onChange, trigger }: {
 export function TypeSwitch({ value, onChange, all = false, locked = false }: {
   value: BillType | 'all'; onChange: (value: BillType | 'all') => void; all?: boolean; locked?: boolean
 }) {
+  const groupId = useId()
+  const { reduced } = useAnimationPreference()
   const options = all ? (['all', ...billTypes] as const) : billTypes
   return (
-    <div className="segmented" role="group" aria-label="收支类型">
+    <LayoutGroup id={groupId}><div className="segmented type-switch" role="group" aria-label="收支类型">
       {options.map(type => (
         <button type="button" key={type} aria-pressed={type === value} disabled={locked && type !== value}
-          onClick={() => onChange(type)}>{type === 'all' ? '全部' : billTypeLabels[type]}</button>
+          onClick={() => onChange(type)}>
+          {type === value && <m.span className="segmented-indicator" layoutId={reduced ? undefined : 'selected'}
+            transition={motionSpring} aria-hidden="true" />}
+          <span>{type === 'all' ? '全部' : billTypeLabels[type]}</span>
+        </button>
       ))}
-    </div>
+    </div></LayoutGroup>
   )
 }
 
@@ -165,7 +171,7 @@ export function Sheet({ title, close, children, busy, compact = false, fullHeigh
       aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
       data-sheet-state={present ? 'open' : 'closing'} variants={sheetMotion} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : 'closing'}
-      transition={{ duration: reduced ? 0 : motionTime.sheet, ease: motionEase }}
+      transition={reduced ? { duration: 0 } : motionSpring}
       onAnimationComplete={state => { if (!present && state === 'closing') finishExit() }}
       onCancel={event => { event.preventDefault(); if (present && !busy) close() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>

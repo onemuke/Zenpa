@@ -79,9 +79,10 @@ import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, resolveIcon } from '../data/icon-catalog'
-import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
+import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, isBrandIcon, resolveIcon } from '../data/icon-catalog'
+import type { BrandIconId, IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
+import { BrandIcon } from './brand-icons'
 
 const functions = {
   'arrow-down-left': ArrowDownLeftIcon,
@@ -172,34 +173,45 @@ const records = {
   camera: CameraIcon,
   zap: LightningIcon,
   more: DotsThreeIcon,
-} satisfies Record<RecordIconId, typeof DotsThreeIcon>
+} satisfies Record<Exclude<RecordIconId, BrandIconId>, typeof DotsThreeIcon>
+
+const customIcons = import.meta.glob<string>('../assets/icons/*.{png,webp,svg}', { eager: true, import: 'default' })
 
 export type FunctionIcon = keyof typeof functions
 type GlyphProps = Pick<IconProps, 'size' | 'className' | 'style'>
 
 export function Icon({ name, size = 20, active = false, ...props }: GlyphProps & { name: FunctionIcon; active?: boolean }) {
   const Glyph = functions[name]
-  return <Glyph size={size} weight={active ? 'fill' : 'regular'} aria-hidden="true" focusable="false"
-    data-icon={name} data-weight={active ? 'fill' : 'regular'} {...props} />
+  const weight = active ? 'fill' : 'bold'
+  return <Glyph size={size} weight={weight} aria-hidden="true" focusable="false"
+    data-icon={name} data-weight={weight} {...props} />
 }
 
 export function RecordIcon({ name, size = 20, active = false }: { name?: string; size?: number; active?: boolean }) {
   const { id } = resolveIcon({ icon: name })
+  const asset = customIcons['../assets/icons/' + id + '.png'] ?? customIcons['../assets/icons/' + id + '.webp']
+    ?? customIcons['../assets/icons/' + id + '.svg']
+  if (asset) return <img className="record-icon-image" width={size} height={size} src={asset}
+    alt="" aria-hidden="true" draggable={false} data-icon={id} />
+  if (isBrandIcon(id)) return <BrandIcon name={id} size={size} />
   const Glyph = records[id]
-  return <Glyph size={size} weight={active ? 'fill' : 'duotone'} aria-hidden="true" focusable="false"
-    data-icon={id} data-weight={active ? 'fill' : 'duotone'} />
+  const weight = active ? 'fill' : 'bold'
+  return <Glyph size={size} weight={weight} aria-hidden="true" focusable="false"
+    data-icon={id} data-weight={weight} />
 }
 
-export function IconBadge({ appearance, fallback, size = 20, className = 'record-icon' }: {
-  appearance?: IconAppearance; fallback?: RecordIconId; size?: number; className?: string
+export function IconBadge({ appearance, fallback, size = 20, className = 'record-icon', active }: {
+  appearance?: IconAppearance; fallback?: RecordIconId; size?: number; className?: string; active?: boolean
 }) {
   const { id, palette, color } = resolveIcon(appearance, fallback)
   return <span className={className + ' icon-badge'} data-tone={color} style={{ color: palette.ink, backgroundColor: palette.tint }}>
-    <RecordIcon name={id} size={size} />
+    <RecordIcon name={id} size={size} active={active} />
   </span>
 }
 
-export function CategoryBadge({ category, type, ...props }: { category?: Category; type?: BillType; size?: number; className?: string }) {
+export function CategoryBadge({ category, type, ...props }: {
+  category?: Category; type?: BillType; size?: number; className?: string; active?: boolean
+}) {
   return <IconBadge appearance={category} fallback={categoryIconFallback(category?.type ?? type)} {...props} />
 }
 

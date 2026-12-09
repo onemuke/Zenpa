@@ -3,7 +3,7 @@ import type { HomePreferences } from './home-preferences'
 import type { IconAppearance } from './icon-catalog'
 
 export const APP_VERSION = '0.3.0'
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export const billTypes = ['expense', 'income'] as const
 export type BillType = typeof billTypes[number]
@@ -41,6 +41,28 @@ export interface Bill {
   imageData?: string
 }
 export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData'>
+
+export const gearKinds = ['game', 'device'] as const
+export type GearKind = typeof gearKinds[number]
+export const gearStatuses = ['using', 'idle', 'sold'] as const
+export type GearStatus = typeof gearStatuses[number]
+
+export interface GearItem extends Pick<IconAppearance, 'icon' | 'color'> {
+  id: string
+  name: string
+  kind: GearKind
+  priceFen: number
+  purchaseDate: string
+  status: GearStatus
+  soldFen?: number
+  soldDate?: string
+  note: string
+  imageData?: string
+  billId?: string
+  soldBillId?: string
+  createdAt: string
+}
+export type GearInput = Omit<GearItem, 'id' | 'createdAt' | 'billId' | 'soldBillId'>
 
 export interface Category extends IconAppearance {
   id: string
@@ -151,6 +173,7 @@ export interface BookSettings {
 
 export interface Snapshot {
   bills: Bill[]
+  gear: GearItem[]
   transfers: Transfer[]
   budgets: Budget[]
   tags: Tag[]

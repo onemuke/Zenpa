@@ -1,21 +1,21 @@
 export const ICON_LIBRARY = 'phosphor' as const
 
 export const iconGroups = {
-  daily: '生活', travel: '出行', leisure: '娱乐', finance: '收支', work: '工作',
+  daily: '生活', travel: '出行', leisure: '娱乐', finance: '收支', work: '工作', brand: '品牌',
 } as const
 export type IconGroup = keyof typeof iconGroups
 
 export const iconColors = {
-  amber: { label: '琥珀', ink: '#805717', tint: '#fbf0d4', chart: '#c79b45' },
-  blue: { label: '雾蓝', ink: '#365d87', tint: '#eaf1fa', chart: '#7295bf' },
-  teal: { label: '青瓷', ink: '#25666a', tint: '#e1f1f0', chart: '#639b9a' },
-  plum: { label: '浅紫', ink: '#64508d', tint: '#f0eafa', chart: '#9c87bd' },
-  rose: { label: '豆沙', ink: '#8c485f', tint: '#faeaf0', chart: '#bc7f94' },
-  clay: { label: '陶土', ink: '#8f4e35', tint: '#f9eae1', chart: '#c28268' },
-  olive: { label: '橄榄', ink: '#58662d', tint: '#eff3df', chart: '#8c9b58' },
-  jade: { label: '松绿', ink: '#2b664c', tint: '#e5f2e9', chart: '#649b7f' },
-  slate: { label: '石灰', ink: '#525968', tint: '#eef0f4', chart: '#8f99ab' },
-  cocoa: { label: '可可', ink: '#72533e', tint: '#f4ebe4', chart: '#aa8971' },
+  amber: { label: '琥珀', ink: '#683b04', tint: '#ffe6a3', chart: '#dc9f29' },
+  blue: { label: '雾蓝', ink: '#124270', tint: '#c6e9ff', chart: '#498ce2' },
+  teal: { label: '青瓷', ink: '#0d5356', tint: '#bdeee6', chart: '#3b9e9b' },
+  plum: { label: '浅紫', ink: '#4d2e76', tint: '#ead9ff', chart: '#946bce' },
+  rose: { label: '豆沙', ink: '#76284a', tint: '#ffd5e3', chart: '#ce6995' },
+  clay: { label: '陶土', ink: '#772f18', tint: '#ffdac1', chart: '#d17a50' },
+  olive: { label: '橄榄', ink: '#455411', tint: '#ebf1b6', chart: '#8d9e3a' },
+  jade: { label: '松绿', ink: '#125235', tint: '#c9f0d4', chart: '#479c6d' },
+  slate: { label: '石灰', ink: '#343d4e', tint: '#dee6f0', chart: '#7b8aa8' },
+  cocoa: { label: '可可', ink: '#60391f', tint: '#f5ddc8', chart: '#b78058' },
 } as const
 export type IconColor = keyof typeof iconColors
 
@@ -62,10 +62,36 @@ export const iconCatalog = {
   camera: ['相机', 'work', 'plum', '拍摄 摄影 camera photo'],
   zap: ['闪电', 'work', 'amber', '能量 水电 电费 lightning energy'],
   more: ['其他', 'work', 'slate', '通用 更多 未分类 other misc'],
+  'brand-chatgpt': ['ChatGPT', 'brand', 'jade', 'chatgpt|chat gpt|gpt|openai'],
+  'brand-gemini': ['Gemini', 'brand', 'blue', 'gemini|google ai|google one'],
+  'brand-claude': ['Claude', 'brand', 'clay', 'claude|anthropic'],
+  'brand-cursor': ['Cursor', 'brand', 'slate', 'cursor'],
+  'brand-perplexity': ['Perplexity', 'brand', 'teal', 'perplexity'],
+  'brand-youtube': ['YouTube', 'brand', 'rose', 'youtube|you tube|yt premium|油管'],
+  'brand-netflix': ['Netflix', 'brand', 'rose', 'netflix|奈飞|网飞'],
+  'brand-spotify': ['Spotify', 'brand', 'jade', 'spotify'],
+  'brand-bilibili': ['B站', 'brand', 'rose', 'b站|bilibili|哔哩哔哩'],
+  'brand-qqmusic': ['QQ音乐', 'brand', 'olive', 'qq音乐|qq music|绿钻'],
+  'brand-netease': ['网易云音乐', 'brand', 'rose', '网易云|netease cloud music|云音乐'],
+  'brand-tencentvideo': ['腾讯视频', 'brand', 'amber', '腾讯视频|tencent video|wetv'],
+  'brand-iqiyi': ['爱奇艺', 'brand', 'jade', '爱奇艺|iqiyi'],
+  'brand-weread': ['微信读书', 'brand', 'blue', '微信读书|weread|we read'],
+  'brand-playstation': ['PlayStation', 'brand', 'blue', 'playstation|play station|ps plus|ps+|psn'],
+  'brand-nintendo': ['Nintendo Switch', 'brand', 'rose', 'nintendo|任天堂|switch online|nso'],
+  'brand-steam': ['Steam', 'brand', 'blue', 'steam'],
+  'brand-apple': ['Apple / iCloud', 'brand', 'blue', 'apple|icloud|苹果'],
+  'brand-github': ['GitHub', 'brand', 'slate', 'github|git hub'],
+  'brand-x': ['X', 'brand', 'slate', 'x premium|x pro|x会员|x 会员|twitter|推特'],
+  'brand-notion': ['Notion', 'brand', 'slate', 'notion'],
 } as const satisfies Record<string, IconEntry>
 
 export type RecordIconId = keyof typeof iconCatalog
+export type BrandIconId = Extract<RecordIconId, `brand-${string}`>
 export const iconKeys = Object.keys(iconCatalog) as RecordIconId[]
+
+export function isBrandIcon(id: RecordIconId): id is BrandIconId {
+  return iconCatalog[id][1] === 'brand'
+}
 
 export interface IconAppearance {
   icon?: string

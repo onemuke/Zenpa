@@ -1,6 +1,7 @@
 import { accountBalances, creditPosition } from './balances'
 import { daysBetween, daysInMonth, toCnyFen } from './format'
-import type { IconColor, RecordIconId } from './icon-catalog'
+import { iconCatalog, iconKeys, isBrandIcon } from './icon-catalog'
+import type { RecordIconId } from './icon-catalog'
 import type { Account, Bill, Currency, Period, Renewal, Subscription, Transfer } from './model'
 
 export function trialNotice(item: Subscription, renewals: Renewal[], today: string) {
@@ -99,19 +100,40 @@ export function accountSubscriptionCoverage(subscriptions: Subscription[], accou
   })
 }
 
-export const subscriptionPresets = [
-  { name: 'Claude', icon: 'sparkles', color: 'clay', currency: 'USD', period: 1 },
-  { name: 'ChatGPT', icon: 'sparkles', color: 'jade', currency: 'USD', period: 1 },
-  { name: 'Apple iCloud', icon: 'cloud', color: 'blue', currency: 'CNY', period: 1 },
-  { name: 'YouTube', icon: 'film', color: 'rose', currency: 'USD', period: 1 },
-  { name: 'Spotify', icon: 'music', color: 'jade', currency: 'USD', period: 1 },
-  { name: 'GitHub', icon: 'laptop', color: 'slate', currency: 'USD', period: 1 },
-  { name: 'X', icon: 'zap', color: 'slate', currency: 'USD', period: 1 },
-  { name: 'Netflix', icon: 'film', color: 'rose', currency: 'USD', period: 1 },
-  { name: 'B站大会员', icon: 'film', color: 'rose', currency: 'CNY', period: 1 },
-  { name: 'QQ音乐', icon: 'music', color: 'olive', currency: 'CNY', period: 1 },
-  { name: '微信读书', icon: 'book', color: 'teal', currency: 'CNY', period: 1 },
-  { name: '夸克网盘', icon: 'cloud', color: 'plum', currency: 'CNY', period: 1 },
-  { name: '宽带话费', icon: 'phone', color: 'blue', currency: 'CNY', period: 1 },
-  { name: '腾讯视频', icon: 'film', color: 'amber', currency: 'CNY', period: 1 },
-] satisfies { name: string; icon: RecordIconId; color: IconColor; currency: Currency; period: Period }[]
+const presetServices = [
+  ['Claude', 'brand-claude', 'USD', 1],
+  ['ChatGPT', 'brand-chatgpt', 'USD', 1],
+  ['Google AI Pro', 'brand-gemini', 'USD', 1],
+  ['PlayStation Plus', 'brand-playstation', 'USD', 12],
+  ['Nintendo Switch Online', 'brand-nintendo', 'USD', 12],
+  ['YouTube', 'brand-youtube', 'USD', 1],
+  ['Spotify', 'brand-spotify', 'USD', 1],
+  ['GitHub', 'brand-github', 'USD', 1],
+  ['X', 'brand-x', 'USD', 1],
+  ['Netflix', 'brand-netflix', 'USD', 1],
+  ['Apple iCloud', 'brand-apple', 'CNY', 1],
+  ['B站大会员', 'brand-bilibili', 'CNY', 1],
+  ['QQ音乐', 'brand-qqmusic', 'CNY', 1],
+  ['微信读书', 'brand-weread', 'CNY', 1],
+  ['宽带话费', 'phone', 'CNY', 1],
+  ['腾讯视频', 'brand-tencentvideo', 'CNY', 1],
+] as const satisfies readonly (readonly [string, RecordIconId, Currency, Period])[]
+
+export const subscriptionPresets = presetServices.map(([name, icon, currency, period]) => ({
+  name, icon, color: icon === 'phone' ? 'blue' as const : iconCatalog[icon][2], currency, period,
+}))
+
+const brandAliases = iconKeys.filter(isBrandIcon).map(icon => ({
+  icon,
+  color: iconCatalog[icon][2],
+  aliases: iconCatalog[icon][3].split('|').map(alias =>
+    /^[a-z0-9 ]+$/.test(alias) ? new RegExp(`(^|[^a-z0-9])${alias}($|[^a-z0-9])`) : alias),
+}))
+
+export function subscriptionAppearance(name: string) {
+  const normalized = name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
+  const preset = subscriptionPresets.find(row => row.name.toLowerCase() === normalized)
+  if (preset) return { icon: preset.icon, color: preset.color }
+  const brand = brandAliases.find(row => row.aliases.some(alias => typeof alias === 'string' ? normalized.includes(alias) : alias.test(normalized)))
+  return brand ? { icon: brand.icon, color: brand.color } : { icon: 'repeat' as const, color: undefined }
+}

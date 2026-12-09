@@ -1,9 +1,9 @@
 import { defaultHome, isHomePreferences } from './home-preferences'
 import {
   APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
-  currencies, periods, statuses, tagsFromBills, upgradeAccount,
+  currencies, gearKinds, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
 } from './model'
-import type { Account, Bill, Budget, Category, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
+import type { Account, Bill, Budget, Category, GearItem, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { defaultReminder, validReminderTime } from './reminders'
@@ -86,6 +86,19 @@ function isBill(row: unknown): row is Bill {
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
 }
 
+function isGearItem(row: unknown): row is GearItem {
+  return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
+    && member(gearKinds, row.kind) && member(gearStatuses, row.status)
+    && integer(row.priceFen, 0, MAX_AMOUNT) && validDate(row.purchaseDate)
+    && (row.status === 'sold'
+      ? validDate(row.soldDate) && row.soldDate >= row.purchaseDate && (row.soldFen === undefined || integer(row.soldFen, 0, MAX_AMOUNT))
+      : row.soldDate === undefined && row.soldFen === undefined)
+    && typeof row.note === 'string' && timestamp(row.createdAt)
+    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
+    && (row.billId === undefined || nonempty(row.billId))
+    && (row.soldBillId === undefined || nonempty(row.soldBillId))
+}
+
 function isSubscription(row: unknown): row is Subscription {
   return object(row) && nonempty(row.id) && nonempty(row.name) && icon(row.icon) && validAppearance(row) && amount(row.amountMinor)
     && member(currencies, row.currency) && member(periods, row.period) && member(statuses, row.status)
@@ -139,7 +152,7 @@ export function readBackup(json: string): WorkspaceBackup {
   if (!books.some(book => book.id === activeBookId) || new Set(books.map(book => book.id)).size !== books.length) {
     throw new Error('备份中的账本标识有冲突')
   }
-  const tableNames = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates'] as const
+  const tableNames = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates', 'gear'] as const
   for (const table of tableNames) {
     const ids = books.flatMap(book => book.data[table].map(row => row.id))
     if (new Set(ids).size !== ids.length) throw new Error('备份中的账本间存在重复记录')
@@ -151,6 +164,7 @@ export function readBackup(json: string): WorkspaceBackup {
 
 function readSnapshotData(data: Record<string, unknown>, version: number): Snapshot {
   const bills = readRows(data.bills, isBill, '账单')
+  const gear = version < 7 && data.gear === undefined ? [] : readRows(data.gear, isGearItem, '装备')
   const categories = readRows(data.categories, isCategory, '分类')
   const accounts = version === 1
     ? readRows(data.accounts, isLegacyAccount, '账户').map(upgradeAccount)
@@ -240,7 +254,7 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
   }
   const home = settings.home ?? defaultHome
   if (!isHomePreferences(home)) throw new Error('备份中的首页设置无效')
-  return { bills, transfers, budgets, tags, templates, categories, accounts, subscriptions, renewals, settings: {
+  return { bills, gear, transfers, budgets, tags, templates, categories, accounts, subscriptions, renewals, settings: {
     defaultAccountId: settings.defaultAccountId, suggestionsEnabled: settings.suggestionsEnabled ?? true,
     quickAmountsFen: [...new Set<number>(quickAmounts)], reminder, home,
   } }

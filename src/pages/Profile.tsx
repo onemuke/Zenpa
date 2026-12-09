@@ -2,59 +2,78 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
+import { assetPositions } from '../data/assets'
 import { createBackup, createCsv, readBackup } from '../data/backup'
-import { homeModuleLabels } from '../data/home-preferences'
-import type { HomePreferences } from '../data/home-preferences'
+import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
-import { localDate } from '../data/format'
+import { localDate, money } from '../data/format'
+import { gearTotals } from '../data/gear'
 import { workspaceRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
-import type { BillType, Category, Snapshot, Workspace, WorkspaceBackup } from '../data/model'
+import type { BillType, Category, Snapshot, WorkspaceBackup } from '../data/model'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, PageHeader, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
+import { Confirm, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
 import { Accounts } from './Accounts'
 import { Templates } from './Templates'
-import { Tags } from './Presets'
 import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
 
 const Assets = lazy(() => import('./Assets'))
 
-export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'tags' | 'templates' | 'assets' | 'import'
-const hiddenShortcuts = [
-  { id: 'budgets', name: '预算', icon: 'gauge' },
-  { id: 'calendar', name: '记账日历', icon: 'calendar' },
-] as const
+export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'assets' | 'import' | 'gear'
 const sections = [
   { id: 'accounts', name: '账户管理', icon: 'wallet' },
-  { id: 'assets', name: '资产与负债', icon: 'bank' },
   { id: 'categories', name: '分类管理', icon: 'categories' },
-  { id: 'tags', name: '标签管理', icon: 'tag' },
   { id: 'templates', name: '记账模板', icon: 'bookmark' },
   { id: 'backup', name: '数据备份', icon: 'database' },
   { id: 'settings', name: '设置', icon: 'settings' },
 ] as const
 
-export function Profile({ data, workspace, bookName, section, navigate, notify }: {
-  data: Snapshot; workspace: Workspace; bookName: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets' | 'calendar') => void; notify: (value: string) => void
+export function Profile({ data, today, section, navigate, notify }: {
+  data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void; notify: (value: string) => void
 }) {
   if (section === 'accounts') return <Accounts data={data} back={() => navigate()} notify={notify} />
   if (section === 'assets') return <Suspense fallback={<p className="load-state" role="status">正在加载资产…</p>}>
     <Assets data={data} back={() => navigate()} />
   </Suspense>
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
-  if (section === 'tags') return <Tags data={data} back={() => navigate()} notify={notify} />
-  if (section === 'templates') return <Templates data={data} bookName={bookName} back={() => navigate()} notify={notify} />
+  if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
   if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} notify={notify} />
-  if (section === 'settings') return <Settings data={data} workspace={workspace} back={() => navigate()} notify={notify} />
+  if (section === 'settings') return <Settings data={data} back={() => navigate()} notify={notify} />
+
+  const { net, totalAssets, totalLiabilities } = assetPositions(data, today)
+  const gear = gearTotals(data.gear)
 
   return (
     <>
-      <PageHeader title="我的" />
+      <header className="profile-hero">
+        <div className="profile-title"><span className="profile-mark" role="img" aria-label="Bookie">B</span><h1>我的</h1></div>
+        <dl className="profile-totals">
+          <div><dt>记账总天数</dt><dd>{new Set(data.bills.map(row => row.date)).size}</dd></div>
+          <div><dt>记账总笔数</dt><dd>{data.bills.length}</dd></div>
+        </dl>
+      </header>
+      <button type="button" className="card profile-card profile-gear" onClick={() => navigate('gear')}>
+        <span className="profile-card-title"><strong>装备库</strong><Icon name="caret-right" size={17} /></span>
+        <span className="profile-asset-values">
+          <span><small>装备</small><strong>{data.gear.length} 件</strong></span>
+          <span><small>总投入</small><strong>{money(gear.invested)}</strong></span>
+          <span><small>净花费</small><strong>{money(gear.net)}</strong></span>
+        </span>
+      </button>
+      <MonthlyBudget data={data} month={today.slice(0, 7)} open={() => navigate('budgets')} />
+      <button type="button" className="card profile-card" onClick={() => navigate('assets')}>
+        <span className="profile-card-title"><strong>资产管家</strong><Icon name="caret-right" size={17} /></span>
+        <span className="profile-asset-values">
+          <span><small>净资产</small><strong>{money(net)}</strong></span>
+          <span><small>资产</small><strong>{money(totalAssets)}</strong></span>
+          <span><small>负债</small><strong>{money(totalLiabilities)}</strong></span>
+        </span>
+      </button>
       <section className="card profile-menu">
-        {(data.settings.home.hidden.includes('shortcuts') ? [...sections, ...hiddenShortcuts] : sections).map(({ id, name, icon }) => <button className="record-row" key={id}
+        {sections.map(({ id, name, icon }) => <button className="record-row" key={id}
           type="button" onClick={() => navigate(id)}>
           <span className="record-icon"><Icon name={icon} /></span>
           <span className="row-copy"><strong>{name}</strong></span>
@@ -63,6 +82,37 @@ export function Profile({ data, workspace, bookName, section, navigate, notify }
       </section>
     </>
   )
+}
+
+function MonthlyBudget({ data, month, open }: { data: Snapshot; month: string; open: () => void }) {
+  const budgets = data.budgets.filter(row => row.month === month)
+  const budget = budgets.find(row => row.categoryId === '') ?? {
+    id: '', month, categoryId: '', amountFen: budgets.reduce((sum, row) => sum + row.amountFen, 0),
+  }
+  if (!budget.amountFen) return <button type="button" className="card profile-card" onClick={open}>
+    <span className="profile-card-title"><strong>设置本月预算</strong><Icon name="caret-right" size={17} /></span>
+  </button>
+
+  const { limit, used, remaining, over } = budgetUsage(budget, monthlySpending(data.bills, month))
+  const percent = over ? 0 : Number((remaining * 100n + limit / 2n) / limit)
+  return <button type="button" className="card profile-card" onClick={open}>
+    <span className="profile-card-title"><strong>本月总预算</strong><Icon name="caret-right" size={17} /></span>
+    <span className="profile-budget-values" data-over={over}>
+      <span className="profile-budget-ring">
+        <svg viewBox="0 0 104 104" aria-hidden="true">
+          <circle cx="52" cy="52" r="45" />
+          {(over || percent > 0) && <circle cx="52" cy="52" r="45" pathLength="100"
+            strokeDasharray={over ? '100 0' : percent + ' 100'} transform="rotate(-90 52 52)" />}
+        </svg>
+        <span>{over ? <strong>已超支</strong> : <><small>剩余</small><strong>{percent}%</strong></>}</span>
+      </span>
+      <span className="profile-budget-figures">
+        <span><small>{over ? '超支金额' : '剩余预算'}</small><strong>{money(over ? -remaining : remaining)}</strong></span>
+        <span><small>本月预算</small><strong>{money(limit)}</strong></span>
+        <span><small>本月支出</small><strong>{money(used)}</strong></span>
+      </span>
+    </span>
+  </button>
 }
 
 function Categories({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
@@ -163,7 +213,7 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
             notify('已开始下载 JSON 备份')
           })}>
           <span className="record-icon"><Icon name="download" size={20} /></span>
-          <span className="row-copy"><strong>下载 JSON 备份</strong><small>全部账本及其关联数据</small></span>
+          <span className="row-copy"><strong>下载 JSON 备份</strong><small>完整本地数据（JSON）</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={() => fileInput.current?.click()}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
@@ -177,7 +227,7 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
             notify('已开始下载账单 CSV')
           })}>
           <span className="record-icon"><Icon name="csv" size={20} /></span>
-          <span className="row-copy"><strong>导出账单 CSV</strong><small>当前账本全部月份的账单</small></span>
+          <span className="row-copy"><strong>导出账单 CSV</strong><small>账单明细表格（CSV）</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={importCsv}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
@@ -187,8 +237,8 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
       </section>
       {task.busy && <p className="quiet-row" role="status">{operation}</p>}
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
-      <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复账本？"
-        description={'当前设备上的所有账本及其关联数据将被替换。备份包含 ' + restore.books.length + ' 个账本、'
+      <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
+        description={'此设备上的本地数据将被备份替换。备份包含 '
           + restore.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
         action={async () => { await workspaceRepository.restoreWorkspace(restore); notify('账本已恢复') }} />}</DialogPresence>
@@ -196,60 +246,15 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
   )
 }
 
-function Settings({ data, workspace, back, notify }: { data: Snapshot; workspace: Workspace; back: () => void; notify: (value: string) => void }) {
+function Settings({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
   const repository = useRepository()
   const task = useAction()
   const motion = useAnimationPreference()
   const reminder = data.settings.reminder
-  const home = data.settings.home
-  const saveHome = (changes: Partial<HomePreferences>) => void task.run(() => repository.saveHome(changes))
-  function moveHome(index: number, step: number) {
-    const order = [...home.order]
-    const target = index + step
-    if (target < 0 || target >= order.length) return
-    const [item] = order.splice(index, 1)
-    order.splice(target, 0, item)
-    saveHome({ order })
-  }
   return (
     <>
       <SubHeader title="设置" back={back} />
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
-      <section className="card settings-card" aria-label="首页设置">
-        <h2 className="settings-title">首页</h2>
-        <label className="field">启动时打开的账本<Select value={workspace.defaultBookId ?? ''} disabled={task.busy}
-          onChange={event => {
-            const id = event.currentTarget.value
-            void task.run(() => workspaceRepository.setDefaultBook(id || undefined))
-          }}>
-          <option value="">上次使用的账本</option>{workspace.books.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
-        </Select></label>
-        <label className="field">默认统计月份<Select value={home.statsPeriod} disabled={task.busy}
-          onChange={event => saveHome({ statsPeriod: event.currentTarget.value === 'previous' ? 'previous' : 'current' })}>
-          <option value="current">本月</option><option value="previous">上月</option>
-        </Select></label>
-        <div role="group" aria-label="首页模块" className="home-module-settings">
-          {home.order.map((module, index) => {
-            const label = homeModuleLabels[module]
-            const visible = !home.hidden.includes(module)
-            return <div key={module} className="home-module-setting">
-              <label><input type="checkbox" role="switch" checked={visible} disabled={task.busy}
-                aria-label={'显示' + label} onChange={event => saveHome({
-                  hidden: event.currentTarget.checked ? home.hidden.filter(value => value !== module) : [...home.hidden, module],
-                })} />{label}</label>
-              <button type="button" className="icon-button" disabled={task.busy || index === 0}
-                aria-label={'上移' + label} onClick={() => moveHome(index, -1)}><Icon name="arrow-up" size={17} /></button>
-              <button type="button" className="icon-button" disabled={task.busy || index === home.order.length - 1}
-                aria-label={'下移' + label} onClick={() => moveHome(index, 1)}><Icon name="caret-down" size={17} /></button>
-            </div>
-          })}
-        </div>
-        <label className="setting-toggle">
-          <span><strong>隐藏首页金额</strong></span>
-          <input type="checkbox" role="switch" aria-label="隐藏首页金额" checked={home.maskAmounts} disabled={task.busy}
-            onChange={event => saveHome({ maskAmounts: event.currentTarget.checked })} />
-        </label>
-      </section>
       <section className="card settings-card">
         <label className="field">默认记账账户<Select value={data.settings.defaultAccountId} disabled={task.busy}
           onChange={event => {
@@ -257,17 +262,17 @@ function Settings({ data, workspace, back, notify }: { data: Snapshot; workspace
             void task.run(async () => { await repository.saveDefaultAccount(accountId); notify('默认账户已更新') })
           }}>
           {data.accounts.filter(row => !row.disabled).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-        </Select>{data.settings.suggestionsEnabled && <small className="field-hint">首次记账使用默认账户</small>}</label>
+        </Select></label>
         <label className="setting-toggle">
-          <span><strong>历史记账推荐</strong><small>匹配历史备注，优先使用常用分类和最近账户</small></span>
-          <input type="checkbox" role="switch" aria-label="历史记账推荐" checked={data.settings.suggestionsEnabled} disabled={task.busy}
+          <span><strong>智能模板联想</strong></span>
+          <input type="checkbox" role="switch" aria-label="智能模板联想" checked={data.settings.suggestionsEnabled} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked
               void task.run(() => repository.saveSuggestionsEnabled(enabled))
             }} />
         </label>
         <label className="setting-toggle">
-          <span><strong>每日记账提醒</strong><small>打开 Bookie 时检查今日和昨天的记账情况</small></span>
+          <span><strong>每日记账提醒</strong></span>
           <input type="checkbox" role="switch" aria-label="每日记账提醒" checked={reminder.enabledSince !== null} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked

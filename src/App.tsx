@@ -1,8 +1,9 @@
 import { Icon } from './ui/icons'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
-import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, useAnimationPreference } from './ui/animation'
-import { localDate, shiftMonth } from './data/format'
+import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
+import { Impact } from './ui/p4'
+import { localDate } from './data/format'
 import { dailyReminder } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
 import type { Bill, Snapshot, Workspace } from './data/model'
@@ -11,6 +12,7 @@ import { attentionNeeded } from './data/subscriptions'
 import { BillEditor } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
 import { Budgets } from './pages/Budgets'
+import { Gear } from './pages/Gear'
 import { Ledger } from './pages/Ledger'
 import { Statements } from './pages/Statements'
 import { Profile } from './pages/Profile'
@@ -63,11 +65,10 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const [readError, setReadError] = useState('')
   const [page, setPage] = useState<Page>('ledger')
   const [profile, setProfile] = useState<ProfileSection>()
+  const [pageDirection, setPageDirection] = useState<1 | -1>(1)
+  const [tabSweep, setTabSweep] = useState<{ id: number; direction: 1 | -1 }>()
   const [month, setMonth] = useState(() => localDate().slice(0, 7))
-  const statsPeriod = data?.settings.home.statsPeriod
-  const statsMonthDefault = statsPeriod === 'previous' ? shiftMonth(today.slice(0, 7), -1) : today.slice(0, 7)
-  const [statsMonth, setStatsMonth] = useState<{ period?: typeof statsPeriod; month: string }>()
-  const reportMonth = statsMonth?.period === statsPeriod ? statsMonth?.month ?? statsMonthDefault : statsMonthDefault
+  const [profileBudgetMonth, setProfileBudgetMonth] = useState<string>()
   const [editor, setEditor] = useState<(EditorSelection & { session: number }) | null>(null)
   const editorSequence = useRef(0)
   const { reduced } = useAnimationPreference()
@@ -82,6 +83,10 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   useLayoutEffect(() => {
     if (page === 'ledger' && ready) window.scrollTo(0, ledgerScroll.current)
   }, [page, ready])
+
+  useEffect(() => {
+    if (reduced) setTabSweep(undefined)
+  }, [reduced])
 
   useEffect(() => {
     const live = repository.observe(setData, cause => setReadError(errorText(cause)))
@@ -121,9 +126,21 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const notices = data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0
 
   function navigate(target: Page, section?: ProfileSection, reminders = false) {
+    if (page !== target || profile !== section) {
+      const fromTab = destinations.findIndex(tab => tab.id === page)
+      const toTab = destinations.findIndex(tab => tab.id === target)
+      const fromMain = fromTab !== -1 && !profile
+      const toMain = toTab !== -1 && !section
+      const betweenTabs = fromMain && toMain
+      const goingBack = toMain || (profile === 'import' && section === 'backup')
+      const direction = betweenTabs ? (toTab > fromTab ? 1 : -1) : (goingBack ? -1 : 1)
+      setPageDirection(direction)
+      setTabSweep(current => betweenTabs && !reduced ? { id: (current?.id ?? 0) + 1, direction } : undefined)
+    }
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
     setPage(target)
     setProfile(section)
+    setProfileBudgetMonth(undefined)
     setReminderJump(value => reminders ? value + 1 : 0)
     if (target !== 'ledger') window.scrollTo(0, 0)
   }
@@ -171,7 +188,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
           </div> : !data ? <p className="load-state" role="status">正在打开账本…</p> : (
             <>
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
-                {...(!reduced && pageMotion)} transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
+                {...(!reduced && pageMotion(pageDirection))}>
               {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth} noticeCount={notices}
                 search={() => setSearchOpen(true)} calendar={() => navigate('calendar')}
                 newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
@@ -180,13 +197,20 @@ function BookApp({ workspace }: { workspace: Workspace }) {
                 openMonth={value => { selectMonth(value); navigate('ledger') }} />}
               {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
                 onMonth={selectMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
-              {page === 'budgets' && <Budgets data={data} month={month} onMonth={selectMonth} back={() => navigate('ledger')} notify={notify} />}
+              {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
+                onMonth={profileBudgetMonth ? setProfileBudgetMonth : selectMonth} back={() => navigate('ledger')} notify={notify} />}
               {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
-                <Statistics data={data} month={reportMonth} today={today} onMonth={value => setStatsMonth({ period: statsPeriod, month: value })} />
+                <Statistics data={data} today={today} editBill={bill => openEditor({ bill })} />
               </Suspense>}
               {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump}
                 recorded={bill => { refreshBill(bill); notify('扣款已记入账单') }} />}
-              {page === 'profile' && <Profile data={data} workspace={workspace} bookName={book.name} section={profile} navigate={value => value === 'budgets' || value === 'calendar' ? navigate(value) : navigate('profile', value)} notify={notify} />}
+              {page === 'profile' && profile === 'gear' && <Gear data={data} today={today} back={() => navigate('profile')} notify={notify} />}
+              {page === 'profile' && profile !== 'gear' && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
+                if (value === 'budgets') {
+                  navigate('budgets')
+                  setProfileBudgetMonth(today.slice(0, 7))
+                } else navigate('profile', value)
+              }} />}
               </m.div>
               {reminder && <section className="reminder-banner card" aria-label="记账提醒">
                 <span className="record-icon"><Icon name="bell" size={19} /></span>
@@ -211,18 +235,26 @@ function BookApp({ workspace }: { workspace: Workspace }) {
           )}
         </main>
       </div>
+      {!reduced && tabSweep && <div className="page-sweep" aria-hidden="true">
+        <m.span key={tabSweep.id} initial={{ x: tabSweep.direction > 0 ? '-100%' : '100vw' }}
+          animate={{ x: tabSweep.direction > 0 ? '100vw' : '-100%' }}
+          transition={{ duration: .22, ease: [0.3, 0.05, 0.65, 0.98] }}
+          onAnimationComplete={() => setTabSweep(current => current === tabSweep ? undefined : current)} />
+      </div>}
       <LayoutGroup id={book.id}><m.nav layoutRoot className="bottom-nav" aria-label="主导航">
         {tab(0)}{tab(1)}
-        <button type="button" className="nav-entry" disabled={!data || !!readError} onClick={() => openEditor(page === 'calendar' ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})}>
-          <span className="add-icon"><Icon name="plus" size={26} /></span><span>记账</span>
-        </button>
+        <m.button type="button" className="nav-entry" disabled={!data || !!readError}
+          whileTap={reduced || !data || !!readError ? undefined : { scale: .91 }} transition={pressSpring}
+          onClick={() => openEditor(page === 'calendar' ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})}>
+          <span className="add-icon"><Impact className="nav-entry-impact" /><Icon name="plus" size={31} /></span><span>记账</span>
+        </m.button>
         {tab(2)}{tab(3)}
       </m.nav></LayoutGroup>
       <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} openBill={bill => {
         setSearchOpen(false)
         openEditor({ bill })
       }} />}</DialogPresence>
-      <DialogPresence>{data && editor && <BillEditor key={editor.session} data={data} bill={editor.bill} date={editor.date ?? today}
+      <DialogPresence>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
       <AnimatePresence>{toast && <div className="toast-anchor" key="toast">
         <m.div className="toast" {...(!reduced && feedbackMotion)}

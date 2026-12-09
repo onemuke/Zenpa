@@ -3,14 +3,13 @@ import { useState } from 'react'
 import { inputAmount, money, parseAmount } from '../data/format'
 import { orderTemplates } from '../data/quick-entry'
 import { billTypeLabels } from '../data/model'
-import type { BillType, Snapshot, Template, TemplateInput } from '../data/model'
+import type { BillType, Snapshot, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
 import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
-import { TagChoices } from '../ui/TagChoices'
 
-export function Templates({ data, bookName, back, notify }: {
-  data: Snapshot; bookName: string; back: () => void; notify: (value: string) => void
+export function Templates({ data, back, notify }: {
+  data: Snapshot; back: () => void; notify: (value: string) => void
 }) {
   const [editing, setEditing] = useState<Template | 'new' | null>(null)
   return <>
@@ -19,12 +18,12 @@ export function Templates({ data, bookName, back, notify }: {
     <section className="card profile-menu">
       <TemplateList data={data} edit={setEditing} />
     </section>
-    <DialogPresence>{editing && <TemplateEditor key="template" data={data} bookName={bookName} item={editing === 'new' ? undefined : editing}
+    <DialogPresence>{editing && <TemplateEditor key="template" data={data} item={editing === 'new' ? undefined : editing}
       close={() => setEditing(null)} notify={notify} />}</DialogPresence>
   </>
 }
 
-export function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Template) => void }) {
+function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Template) => void }) {
   const repository = useRepository()
   const task = useAction()
   const templates = orderTemplates(data.templates, data.bills)
@@ -55,20 +54,18 @@ export function TemplateList({ data, edit }: { data: Snapshot; edit: (template: 
   </>
 }
 
-export function TemplateEditor({ data, bookName, item, preset, close, notify }: {
-  data: Snapshot; bookName: string; item?: Template; preset?: Partial<TemplateInput>; close: () => void; notify: (value: string) => void
+function TemplateEditor({ data, item, close, notify }: {
+  data: Snapshot; item?: Template; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
-  const initial = item ?? preset
-  const [name, setName] = useState(initial?.name ?? '')
-  const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
-  const [category, setCategory] = useState(initial?.categoryId ?? '')
-  const [account, setAccount] = useState(initial?.accountId ?? data.settings.defaultAccountId)
-  const [amount, setAmount] = useState(initial?.amountFen === undefined ? '' : inputAmount(initial.amountFen))
-  const [fixedAmount, setFixedAmount] = useState(initial?.fixedAmount ?? false)
-  const [note, setNote] = useState(initial?.note ?? '')
-  const [icon, setIcon] = useState(initial?.icon)
-  const [tagIds, setTagIds] = useState(initial?.tagIds ?? [])
+  const [name, setName] = useState(item?.name ?? '')
+  const [type, setType] = useState<BillType>(item?.type ?? 'expense')
+  const [category, setCategory] = useState(item?.categoryId ?? '')
+  const [account, setAccount] = useState(item?.accountId ?? data.settings.defaultAccountId)
+  const [amount, setAmount] = useState(item?.amountFen === undefined ? '' : inputAmount(item.amountFen))
+  const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? false)
+  const [note, setNote] = useState(item?.note ?? '')
+  const [icon, setIcon] = useState(item?.icon)
   const [confirm, setConfirm] = useState(false)
   const task = useAction()
   const categories = data.categories.filter(row => row.type === type)
@@ -86,7 +83,7 @@ export function TemplateEditor({ data, bookName, item, preset, close, notify }: 
           if (!currentCategory) throw new Error('请选择分类')
           await repository.saveTemplate({
             name, type, categoryId: currentCategory.id, accountId, amountFen, fixedAmount, note: note.trim(),
-            icon: icon ?? currentCategory.icon, tagIds: tagIds.filter(id => data.tags.some(tag => tag.id === id)),
+            icon: icon ?? currentCategory.icon,
           }, item?.id)
           close()
           notify('模板已保存')
@@ -95,9 +92,8 @@ export function TemplateEditor({ data, bookName, item, preset, close, notify }: 
         <div className="sheet-scroll field-grid">
           <label className="field full-field">模板名称<input required maxLength={32} value={name}
             onChange={event => setName(event.currentTarget.value)} /></label>
-          <div className="full-field template-context">
+          <div className="full-field">
             <TypeSwitch value={type} onChange={value => { if (value !== 'all') setType(value) }} />
-            <small>所属账本 · {bookName}</small>
           </div>
           <label className="field">分类<Select value={currentCategory?.id ?? ''} onChange={event => setCategory(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
@@ -106,13 +102,12 @@ export function TemplateEditor({ data, bookName, item, preset, close, notify }: 
             {!accountId && <option value="">请选择账户</option>}
             {accounts.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled ? '（已停用）' : ''}</option>)}
           </Select></label>
-          <label className="field">预设金额（元）<input inputMode="decimal" placeholder="选填" required={fixedAmount} value={amount}
+          <label className="field">预设金额<input inputMode="decimal" placeholder="选填" required={fixedAmount} value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <label className="check-field template-fixed"><input type="checkbox" checked={fixedAmount}
             onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额</label>
           <label className="field full-field">默认备注<input maxLength={200} value={note} onChange={event => setNote(event.currentTarget.value)} /></label>
-          <div className="full-field"><TagChoices tags={data.tags} selected={tagIds} onChange={setTagIds} /></div>
-          <details className="bill-tags full-field template-icons">
+          <details className="full-field template-icons">
             <summary><RecordIcon name={icon ?? currentCategory?.icon ?? 'more'} size={18} /> 图标</summary>
             <IconPicker value={icon ?? currentCategory?.icon ?? ''} onChange={setIcon} />
           </details>

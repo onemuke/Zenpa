@@ -2,15 +2,22 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import type { ReactNode } from 'react'
 import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react'
 
-export const motionTime = { micro: 0.13, page: 0.18, sheet: 0.22, close: 0.18, row: 0.16, data: 0.36 }
+export const motionTime = { micro: 0.13, page: 0.195, sheet: 0.22, close: 0.18, row: 0.16, data: 0.36 }
 export const motionEase = [0.2, 0.75, 0.25, 1] as const
 export const motionSpring = { type: 'spring', stiffness: 470, damping: 39, mass: 0.85 } as const
-export const pageMotion = { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 } }
+export const pressSpring = { type: 'spring', stiffness: 630, damping: 23, mass: .55 } as const
+export function pageMotion(direction: 1 | -1) {
+  return {
+    initial: { opacity: .45, x: direction * 36, skewX: direction * -4 },
+    animate: { opacity: 1, x: 0, skewX: 0 },
+    transition: { duration: motionTime.page, ease: [0.15, 0.8, 0.28, 1] as const },
+  }
+}
 export const rowMotion = { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -3 } }
 export const sheetMotion = {
-  enter: { opacity: 0, y: 15 },
-  open: { opacity: 1, y: 0 },
-  closing: { opacity: 0, y: 9, transition: { duration: motionTime.close, ease: motionEase } },
+  enter: { y: '100%' },
+  open: { y: 0 },
+  closing: { y: '100%', transition: { duration: motionTime.close, ease: motionEase } },
 }
 export const feedbackMotion = {
   initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 },
@@ -39,7 +46,6 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
   })
   const reduced = systemReduced || userReduced
   useEffect(() => {
-    if (reduced) return
     let pressed: { button: HTMLButtonElement; pointerId: number } | undefined
     const release = () => {
       pressed?.button.removeAttribute('data-pressing')
@@ -67,7 +73,7 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('blur', release)
       release()
     }
-  }, [reduced])
+  }, [])
   const value = useMemo(() => ({
     reduced, systemReduced,
     setReduced(enabled: boolean) {

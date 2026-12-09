@@ -6,12 +6,13 @@ import { billFingerprint } from './bill-undo'
 import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
+import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates } from './quick-entry'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
-  Account, Bill, Book, BillInput, BillType, Budget, Category, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, SubscriptionStatus, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
+  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, SubscriptionStatus, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
 } from './model'
-import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, tagsFromBills, upgradeAccount } from './model'
+import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, gearKinds, gearStatuses, tagsFromBills, upgradeAccount } from './model'
 import { defaultHome, isHomePreferences } from './home-preferences'
 import type { HomePreferences } from './home-preferences'
 import { searchKey } from './global-search'
@@ -33,7 +34,8 @@ interface BookRow extends Book {
 }
 type Stored<T> = T & { bookId: string }
 
-const ledgerTables = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates'] as const
+const legacyLedgerTables = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates'] as const
+const ledgerTables = [...legacyLedgerTables, 'gear'] as const
 
 class BookieDatabase extends Dexie {
   declare tags: Table<Stored<Tag>, string>
@@ -41,6 +43,7 @@ class BookieDatabase extends Dexie {
   declare budgets: Table<Stored<Budget>, string>
   declare transfers: Table<Stored<Transfer>, string>
   declare bills: Table<Stored<Bill>, string>
+  declare gear: Table<Stored<GearItem>, string>
   declare categories: Table<Stored<Category>, string>
   declare accounts: Table<Stored<Account>, string>
   declare subscriptions: Table<Stored<Subscription>, string>
@@ -86,11 +89,12 @@ class BookieDatabase extends Dexie {
     }).upgrade(async transaction => {
       const settings = await transaction.table<{ id: string; defaultAccountId: string }>('settings').get('app')
       if (!settings) throw new Error('找不到旧账本的默认账户设置')
-      await Promise.all(ledgerTables.map(name => transaction.table(name).toCollection().modify({ bookId: MAIN_BOOK_ID })))
+      await Promise.all(legacyLedgerTables.map(name => transaction.table(name).toCollection().modify({ bookId: MAIN_BOOK_ID })))
       await transaction.table('books').add({ id: MAIN_BOOK_ID, name: MAIN_BOOK_NAME, defaultAccountId: settings.defaultAccountId })
       await transaction.table('settings').put({ id: 'app', activeBookId: MAIN_BOOK_ID })
     })
     this.version(6).stores({ billUndo: 'bookId' })
+    this.version(7).stores({ gear: 'id, bookId, kind, status' })
     this.on('populate', transaction => {
       void transaction.table('categories').bulkAdd(defaultCategories.map(row => ({ ...row, bookId: MAIN_BOOK_ID })))
       void transaction.table('accounts').bulkAdd(defaultAccounts.map(row => ({ ...row, bookId: MAIN_BOOK_ID })))
@@ -147,10 +151,11 @@ export function repositoryForBook(bookId: string) {
 
   async function readSnapshot(): Promise<Snapshot> {
     return db.transaction('r', tables, async () => {
-      const [bills, categories, accounts, subscriptions, renewals, book, transfers, budgets, tags, templates] = await Promise.all([
+      const [bills, categories, accounts, subscriptions, renewals, book, transfers, budgets, tags, templates, gear] = await Promise.all([
         inBook(db.bills).toArray(), inBook(db.categories).toArray(), inBook(db.accounts).toArray(),
         inBook(db.subscriptions).toArray(), inBook(db.renewals).toArray(), db.books.get(bookId),
         inBook(db.transfers).toArray(), inBook(db.budgets).toArray(), inBook(db.tags).toArray(), inBook(db.templates).toArray(),
+        inBook(db.gear).toArray(),
       ])
       if (!book) throw new Error('找不到当前账本')
       categories.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'zh-CN'))
@@ -160,7 +165,7 @@ export function repositoryForBook(bookId: string) {
       return {
         bills: bills.map(withoutBook), categories: categories.map(withoutBook), accounts: accounts.map(withoutBook),
         subscriptions: subscriptions.map(withoutBook), renewals: renewals.map(withoutBook), transfers: transfers.map(withoutBook),
-        budgets: budgets.map(withoutBook), tags: tags.map(withoutBook), templates: templates.map(withoutBook),
+        budgets: budgets.map(withoutBook), tags: tags.map(withoutBook), templates: templates.map(withoutBook), gear: gear.map(withoutBook),
         settings: {
           defaultAccountId: book.defaultAccountId,
           suggestionsEnabled: book.suggestionsEnabled ?? true,
@@ -284,6 +289,65 @@ export function repositoryForBook(bookId: string) {
       await db.bills.put(scoped(updated))
       const undo = await rememberBillChange('save', [withoutBook(current)], [updated])
       return { bill: updated, undo }
+    })
+  }
+
+  async function saveGear(input: GearInput, options: {
+    existingId?: string; billId?: string; syncPurchase?: boolean; syncSale?: boolean
+  } = {}) {
+    const name = checkName(input.name)
+    const { kind, priceFen, purchaseDate, status, soldDate, soldFen } = input
+    if (!gearKinds.includes(kind) || !gearStatuses.includes(status)) throw new Error('请选择装备分类和状态')
+    if (priceFen !== 0) checkAmount(priceFen)
+    if (!validDate(purchaseDate)) throw new Error('请选择有效的购入日期')
+    if (status === 'sold') {
+      if (!validDate(soldDate) || soldDate < purchaseDate) throw new Error('卖出日期须在购入当天或之后')
+      if (soldFen !== undefined && soldFen !== 0) checkAmount(soldFen)
+    }
+    const { icon, color } = savedIcon(input)
+
+    return db.transaction('rw', [db.gear, db.books, db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
+      const book = await db.books.get(bookId)
+      if (!book) throw new Error('找不到当前账本')
+      const { defaultAccountId } = book
+      const current = options.existingId ? await owned(db.gear, options.existingId) : undefined
+      if (options.existingId && !current) throw new Error('这件装备已删除')
+      const categories = await inBook(db.categories).toArray()
+      const item: GearItem = {
+        ...input, name, icon, color, note: input.note.trim(), id: current?.id ?? id(),
+        createdAt: current?.createdAt ?? new Date().toISOString(),
+        soldFen: status === 'sold' ? soldFen : undefined,
+        soldDate: status === 'sold' ? soldDate : undefined,
+        billId: current?.billId, soldBillId: current?.soldBillId,
+      }
+
+      if (!current && options.billId) {
+        const bill = await owned(db.bills, options.billId)
+        if (bill?.type !== 'expense' || !gearKindForCategory(categories.find(row => row.id === bill.categoryId), bookId)) {
+          throw new Error('请选择一笔数码或游戏支出')
+        }
+        if (await inBook(db.gear).filter(row => row.billId === bill.id).first()) throw new Error('这笔账单已收入装备库')
+        item.billId = bill.id
+      }
+
+      async function recordGearBill(type: BillType, amountFen: number, date: string) {
+        const category = gearBillCategory(categories, bookId, kind, type)
+        if (!category) throw new Error(type === 'income' ? '请先在分类管理中添加「其他收入」' : '请先在分类管理中添加对应的支出分类')
+        const { bill } = await saveBillWithUndo({
+          type, amountFen, date, categoryId: category.id, accountId: defaultAccountId,
+          note: type === 'expense' ? name : name + '回血',
+        })
+        return bill.id
+      }
+
+      if (options.syncPurchase && !current && !item.billId) {
+        item.billId = await recordGearBill('expense', priceFen, purchaseDate)
+      }
+      if (options.syncSale && status === 'sold' && soldDate && (!item.soldBillId || !await owned(db.bills, item.soldBillId))) {
+        item.soldBillId = await recordGearBill('income', soldFen ?? 0, soldDate)
+      }
+      await db.gear.put(scoped(item))
+      return item
     })
   }
 
@@ -705,6 +769,7 @@ export function repositoryForBook(bookId: string) {
     observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
       liveQuery(readBillUndo).subscribe({ next, error }),
     readSnapshot, saveBillWithUndo, deleteBills, changeBillCategory, undoBillChange,
+    saveGear, deleteGear: (gearId: string) => deleteOwned(db.gear, gearId),
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,
     saveCategory, moveCategory, setQuickCategory, moveQuickCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,

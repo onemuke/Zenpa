@@ -3,18 +3,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { entryHistory } from '../data/entry-history'
 import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
+import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
 import type { Bill, BillType, Snapshot } from '../data/model'
 import { evaluateAmountExpression, orderQuickCategories, suggestEntryTemplates } from '../data/quick-entry'
-import { DialogPresence, feedbackMotion, useAnimationPreference } from '../ui/animation'
+import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, TypeSwitch, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
+import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
+import { GearEditor } from './Gear'
 
 const keys = ['7', '8', '9', 'date', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
 
-export function BillEditor({ data, bill, date: initialDate, close, saved, notify }: {
-  data: Snapshot; bill?: Bill; date: string; close: () => void
+export function BillEditor({ bookId, data, bill, date: initialDate, close, saved, notify }: {
+  bookId: string; data: Snapshot; bill?: Bill; date: string; close: () => void
   saved: (bill: Bill, undoId: string) => void; notify: (text: string, undoId?: string) => void
 }) {
   const repository = useRepository()
@@ -27,7 +30,7 @@ export function BillEditor({ data, bill, date: initialDate, close, saved, notify
   const [note, setNote] = useState(bill?.note ?? '')
   const [imageData, setImageData] = useState(bill?.imageData)
   const [templateId, setTemplateId] = useState<string>()
-  const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete'>()
+  const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear'>()
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
   const task = useAction()
@@ -46,6 +49,8 @@ export function BillEditor({ data, bill, date: initialDate, close, saved, notify
   const dateLabel = quickDates.find(row => row.date === date)?.label ?? date.slice(5).replace('-', '/')
   const changed = bill && (type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note || imageData !== bill.imageData)
+  const gearKind = bill?.type === 'expense' ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
+  const collected = gearKind && data.gear.some(item => item.billId === bill?.id)
   const selectedId = category?.id
   const suggestions = useMemo(() => {
     if (!data.settings.suggestionsEnabled || !selectedId || (expression && amount === null)) return []
@@ -215,11 +220,17 @@ export function BillEditor({ data, bill, date: initialDate, close, saved, notify
         </header>
         <div className="editor-category-scroll">
           <div className="editor-category-grid" role="group" aria-label="账单分类">
-            {categories.map(row => <button type="button" key={row.id} aria-pressed={row.id === selectedId}
-              onClick={() => selectCategory(row.id)}>
-              <CategoryBadge category={row} className="editor-category-icon" size={25} />
-              <span>{row.name}</span>
-            </button>)}
+            {categories.map(row => {
+              const active = row.id === selectedId
+              return <m.button type="button" key={row.id} aria-pressed={active}
+                whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
+                onClick={() => selectCategory(row.id)}>
+                <CategoryBadge category={row} className="editor-category-icon" size={29} active={active} />
+                {active && <m.span className="category-spark" initial={reduced ? false : { scale: .55 }}
+                  animate={{ scale: 1 }} transition={pressSpring}><Spark /></m.span>}
+                <span className="sticker-label">{row.name}</span>
+              </m.button>
+            })}
           </div>
         </div>
         <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
@@ -250,6 +261,9 @@ export function BillEditor({ data, bill, date: initialDate, close, saved, notify
               {!chosenAccount && <option value="">选择账户</option>}
               {availableAccounts.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
             </Select>
+            {gearKind && !changed && (collected ? <small>已收入装备库</small>
+              : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
+                onClick={() => setPanel('gear')}><Icon name="plus" size={16} />收入装备库</button>)}
             {changed && <small role="status">有未保存的修改</small>}
           </div>
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
@@ -271,6 +285,9 @@ export function BillEditor({ data, bill, date: initialDate, close, saved, notify
         </m.div>}</AnimatePresence>
       </form>
     </Sheet>
+    <DialogPresence>{bill && gearKind && panel === 'gear' && <GearEditor key="bill-gear"
+      data={data} bill={bill} kind={gearKind} today={today} close={() => setPanel(undefined)}
+      notify={text => setToast({ text })} />}</DialogPresence>
     <DialogPresence>{panel === 'date' && <Sheet key="editor-date" title="账单日期" compact close={() => setPanel(undefined)}>
       <div className="sheet-scroll editor-date">
         <div className="editor-date-shortcuts" role="group" aria-label="快捷日期">
