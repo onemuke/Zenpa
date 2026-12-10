@@ -21,7 +21,7 @@ export function P4HeroTitle({ title, children }: { title: string; children?: Rea
   return <div className="p4-page-hero">
     <h1 className="p4-hero-title">
       <span aria-hidden="true" className="p4-title-outline">{title}</span>
-      <span className="p4-title-face">{title}</span>
+      <span className="p4-title-face" data-text={title}>{title}</span>
       <Spark className="p4-title-spark" />
     </h1>
     {children}

@@ -1,4 +1,5 @@
 import { Icon } from './icons'
+import { P4HeroTitle } from './p4'
 import { LayoutGroup, m, usePresence } from 'motion/react'
 import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -51,8 +52,14 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 export function SubHeader({ title, back, action, backLabel = '我的' }: {
   title: string; back: () => void; action?: ReactNode; backLabel?: string
 }) {
-  return <><button type="button" className="back-button" onClick={back}><Icon name="arrow-left" size={17} />{backLabel}</button>
-    <PageHeader title={title} action={action} /></>
+  return <header className="p4-sub-hero">
+    <P4HeroTitle title={title}>
+      <button type="button" className="icon-button ledger-back-button" aria-label={'返回' + backLabel} onClick={back}>
+        <Icon name="arrow-left" size={20} />
+      </button>
+      {action && <div className="p4-sub-action">{action}</div>}
+    </P4HeroTitle>
+  </header>
 }
 
 export function MonthControl({ month, onChange, trigger }: {
