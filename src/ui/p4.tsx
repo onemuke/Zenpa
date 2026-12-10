@@ -59,3 +59,35 @@ export function Impact({ className }: { className: string }) {
     <path className="impact-rays" d="m69 12 3-10 4 1-4 9m7 0 8-7 3 4-10 5" />
   </svg>
 }
+
+export function RecordBurst() {
+  const burst = 'M5 52 25 40 13 24 41 27 51 6 65 19 79 9 84 23 114 15 104 36 123 44 108 56 122 70 98 73 99 89 76 81 62 95 49 81 23 89 29 71 9 68 18 58Z'
+  const plus = 'M60 28h11v11h12v11H71v12H60V50H48V39h12Z'
+  const binding = 'M43 30h-7a4 4 0 0 0 0 8h3m4 5h-7a4 4 0 0 0 0 8h3m4 5h-7a4 4 0 0 0 0 8h3'
+  return <svg className="nav-entry-burst" viewBox="0 0 132 104" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="nav-entry-dots" width="5" height="5" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="#a56800" opacity=".36" />
+      </pattern>
+    </defs>
+    <path d={burst} transform="translate(6 5)" fill="var(--nav-entry-accent)" stroke="var(--ink)" strokeWidth="4" strokeLinejoin="round" />
+    <path d={burst} fill="none" stroke="var(--surface)" strokeWidth="7" strokeLinejoin="round" />
+    <path d={burst} fill="var(--yellow)" />
+    <path d={burst} fill="url(#nav-entry-dots)" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
+    <g transform="rotate(-11 65 50)" stroke="var(--ink)" strokeLinejoin="round">
+      <rect x="43" y="28" width="52" height="50" rx="7" fill="var(--ink)" stroke="var(--surface)" strokeWidth="7" />
+      <rect x="43" y="28" width="52" height="50" rx="7" fill="var(--ink)" strokeWidth="2.5" />
+      <rect x="39" y="25" width="53" height="49" rx="7" fill="var(--surface)" strokeWidth="3" />
+      <rect x="38" y="20" width="51" height="47" rx="6" fill="#ffd020" strokeWidth="3.5" />
+      <path d="M48 25h32" fill="none" stroke="var(--yellow-soft)" strokeWidth="2" strokeLinecap="round" />
+      <path d={plus} transform="translate(2 2)" fill="var(--ink)" strokeWidth="3" />
+      <path d={plus} fill="var(--surface)" strokeWidth="3" />
+      <g fill="none" strokeLinecap="round">
+        <path d={binding} stroke="var(--surface)" strokeWidth="6" />
+        <path d={binding} strokeWidth="3" />
+      </g>
+    </g>
+    <path d="m26 10 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="var(--surface)" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" />
+    <path d="m97 3 5 1-7 12Zm8 7 6-3 2 5-12 6Z" fill="var(--yellow)" stroke="var(--ink)" strokeWidth="1.8" strokeLinejoin="round" />
+  </svg>
+}

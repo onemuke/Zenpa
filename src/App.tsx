@@ -2,7 +2,7 @@ import { Icon } from './ui/icons'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
-import { Impact } from './ui/p4'
+import { RecordBurst } from './ui/p4'
 import { localDate } from './data/format'
 import { dailyReminder } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
@@ -180,7 +180,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         {active && <m.span className="nav-indicator" layoutId={reduced ? undefined : 'current-nav'} transition={motionSpring} aria-hidden="true" />}
         <Icon name={icon} size={22} active={active} />
         {hasNotices && <span className="nav-notice" aria-hidden="true">{notices}</span>}
-      </span><span>{label}</span>
+      </span><span className="nav-label">{label}</span>
     </button>
   }
 
@@ -248,9 +248,10 @@ function BookApp({ workspace }: { workspace: Workspace }) {
       <LayoutGroup id={book.id}><m.nav layoutRoot className="bottom-nav" aria-label="主导航">
         {tab(0)}{tab(1)}
         <m.button type="button" className="nav-entry" disabled={!data || !!readError}
-          whileTap={reduced || !data || !!readError ? undefined : { scale: .91 }} transition={pressSpring}
+          whileTap={reduced || !data || !!readError ? undefined : { scale: .94 }} transition={pressSpring}
           onClick={() => openEditor(page === 'calendar' ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})}>
-          <span className="add-icon"><Impact className="nav-entry-impact" /><Icon name="plus" size={31} /></span><span>记账</span>
+          <RecordBurst />
+          <span className="nav-entry-label">记账</span>
         </m.button>
         {tab(2)}{tab(3)}
       </m.nav></LayoutGroup>
