@@ -2,14 +2,15 @@ import { Icon } from './ui/icons'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
-import { RecordBurst } from './ui/p4'
+import { RecordIcon } from './ui/p4'
 import { localDate } from './data/format'
-import { dailyReminder } from './data/reminders'
+import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
 import type { Bill, Snapshot, Workspace } from './data/model'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { BillEditor } from './pages/BillEditor'
+import type { BillEditorPreset } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
 import { Budgets } from './pages/Budgets'
 import { Gear } from './pages/Gear'
@@ -31,7 +32,7 @@ const destinations = [
 ] as const
 type LedgerSubpage = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type Page = typeof destinations[number]['id'] | LedgerSubpage
-type EditorSelection = { bill?: Bill; date?: string }
+type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 
 export default function App() {
   const [workspace, setWorkspace] = useState<Workspace>()
@@ -112,6 +113,8 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   }, [toast])
 
   const reminder = useMemo(() => data && dailyReminder(data.settings.reminder, data.bills, now), [data, now])
+  const reminderSettings = data?.settings.reminder
+  const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
   const dismissal = useAction()
   const notify = (text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed })
   const undoLast = (undoId: string) => void undoTask.run(async () => {
@@ -196,6 +199,9 @@ function BookApp({ workspace }: { workspace: Workspace }) {
                 {...(!reduced && pageMotion(pageDirection))}>
               {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth}
                 search={() => setSearchOpen(true)} newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
+                reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
+                  preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
+                })}
                 shortcut={navigate} />}
               {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
                 openMonth={value => { selectMonth(value); navigate('ledger') }} />}
@@ -250,7 +256,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         <m.button type="button" className="nav-entry" disabled={!data || !!readError}
           whileTap={reduced || !data || !!readError ? undefined : { scale: .94 }} transition={pressSpring}
           onClick={() => openEditor(page === 'calendar' ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})}>
-          <RecordBurst />
+          <RecordIcon />
           <span className="nav-entry-label">记账</span>
         </m.button>
         {tab(2)}{tab(3)}
@@ -260,7 +266,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         openEditor({ bill })
       }} />}</DialogPresence>
       <DialogPresence>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
-        close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
+        preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
       <AnimatePresence>{toast && <div className="toast-anchor" key="toast">
         <m.div className="toast" {...(!reduced && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>

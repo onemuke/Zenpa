@@ -10,7 +10,7 @@ import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates } from './quick-entry'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
-  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, SubscriptionStatus, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
+  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, SubscriptionStatus, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
 } from './model'
 import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, gearKinds, gearStatuses, tagsFromBills, upgradeAccount } from './model'
 import { defaultHome, isHomePreferences } from './home-preferences'
@@ -255,12 +255,14 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: string) {
+  async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: string, monthlyReminder?: { id: string; month: string }) {
     const { amountFen, type, categoryId, accountId, date, note } = input
     checkAmount(amountFen)
     if (!validDate(date)) throw new Error('请选择有效的账单日期')
 
-    return db.transaction('rw', [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
+    const stores = [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo,
+      ...(monthlyReminder ? [db.books] : [])]
+    return db.transaction('rw', stores, async () => {
       const fields: BillInput = { amountFen, type, categoryId, accountId, date, note }
       if (input.imageData) fields.imageData = input.imageData
       if (input.tagIds !== undefined) {
@@ -270,6 +272,9 @@ export function repositoryForBook(bookId: string) {
       }
       if (!existing) {
         await checkReferences(categoryId, accountId, type)
+        if (monthlyReminder && !await markMonthlyReminderHandled(monthlyReminder.id, monthlyReminder.month)) {
+          throw new Error('这项提醒本月已处理或已删除')
+        }
         const bill: Bill = { ...fields, id: id(), source: 'manual', createdAt: new Date().toISOString() }
         if (templateId && await owned(db.templates, templateId)) bill.templateId = templateId
         await db.bills.add(scoped(bill))
@@ -415,19 +420,21 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function deleteCategory(category: Category) {
-    await db.transaction('rw', db.categories, db.bills, db.subscriptions, db.budgets, db.templates, async () => {
+    await db.transaction('rw', [db.categories, db.bills, db.subscriptions, db.budgets, db.templates, db.books], async () => {
       const current = await owned(db.categories, category.id)
       if (!current) return
-      const [billCount, subscriptionCount, typeCount, budgetCount, templateCount] = await Promise.all([
+      const [billCount, subscriptionCount, typeCount, budgetCount, templateCount, book] = await Promise.all([
         db.bills.where('categoryId').equals(category.id).count(),
         db.subscriptions.where('categoryId').equals(category.id).count(),
         inBook(db.categories).filter(row => row.type === current.type).count(),
         db.budgets.where('categoryId').equals(category.id).count(),
         db.templates.where('categoryId').equals(category.id).count(),
+        db.books.get(bookId),
       ])
       if (billCount || subscriptionCount) throw new Error('请先将使用此分类的账单和订阅改为其他分类')
       if (templateCount) throw new Error('请先修改使用此分类的模板')
       if (budgetCount) throw new Error('请先删除使用此分类的预算')
+      if (book?.reminder?.schedules?.some(row => row.categoryId === category.id)) throw new Error('请先修改使用此分类的固定日程')
       if (typeCount <= 1) throw new Error('收入和支出各需保留至少一个分类')
       await db.categories.delete(category.id)
     })
@@ -476,6 +483,7 @@ export function repositoryForBook(bookId: string) {
       ])
       if (templateCount) throw new Error('请先修改使用此账户的模板')
       if (billCount || subscriptionCount || outgoing || incoming) throw new Error('此账户已有交易或订阅，可通过停用保留历史')
+      if (settings?.reminder?.schedules?.some(row => row.accountId === account.id)) throw new Error('请先修改使用此账户的固定日程')
       const remaining = rows.filter(row => row.id !== account.id && !row.disabled)
       if (!remaining.length) throw new Error('请保留至少一个账户')
       await db.accounts.delete(account.id)
@@ -543,6 +551,57 @@ export function repositoryForBook(bookId: string) {
       if (daily) reminder.dailyDismissedOn = today
       if (missed) reminder.missedDismissedOn = today
       await db.books.update(bookId, { reminder })
+    })
+  }
+
+  function updateMonthlyReminders(change: (rows: MonthlyReminder[]) => MonthlyReminder[]) {
+    return db.transaction('rw', db.books, async () => {
+      const book = await db.books.get(bookId)
+      if (!book) throw new Error('找不到当前账本')
+      const reminder = book.reminder ?? defaultReminder
+      const current = reminder.schedules ?? []
+      const schedules = change(current)
+      if (schedules === current) return false
+      await db.books.update(bookId, { reminder: { ...reminder, schedules } })
+      return true
+    })
+  }
+
+  async function saveMonthlyReminder(input: Omit<MonthlyReminder, 'id' | 'handledMonth'>, existingId?: string) {
+    const { dayOfMonth, type, categoryId, accountId, amountFen, enabled } = input
+    const title = checkName(input.title)
+    if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) throw new Error('请选择每月提醒日期')
+    if (amountFen !== undefined) checkAmount(amountFen)
+    const note = input.note?.trim() || undefined
+
+    return db.transaction('rw', [db.books, db.categories, db.accounts], async () => {
+      if (accountId !== undefined) await checkReferences(categoryId, accountId, type)
+      else if ((await owned(db.categories, categoryId))?.type !== type) throw new Error('请选择对应的分类')
+      return updateMonthlyReminders(rows => {
+        const current = rows.find(row => row.id === existingId)
+        if (existingId && !current) throw new Error('这项提醒已删除')
+        const schedule = { id: current?.id ?? id(), title, dayOfMonth, type, categoryId, accountId, amountFen, note,
+          enabled: current?.enabled ?? enabled, handledMonth: current?.handledMonth }
+        return current ? rows.map(row => row.id === current.id ? schedule : row) : [...rows, schedule]
+      })
+    })
+  }
+
+  function setMonthlyReminderEnabled(reminderId: string, enabled: boolean) {
+    return updateMonthlyReminders(rows => rows.map(row => row.id === reminderId ? { ...row, enabled } : row))
+  }
+
+  function deleteMonthlyReminder(reminderId: string) {
+    return updateMonthlyReminders(rows => rows.filter(row => row.id !== reminderId))
+  }
+
+  function markMonthlyReminderHandled(reminderId: string, month: string) {
+    if (!validDate(month + '-01')) throw new Error('请选择有效的月份')
+    return updateMonthlyReminders(rows => {
+      const schedule = rows.find(row => row.id === reminderId)
+      if (!schedule || schedule.handledMonth === month) return rows
+      if (schedule.handledMonth && schedule.handledMonth > month && month < localDate().slice(0, 7)) return rows
+      return rows.map(row => row === schedule ? { ...row, handledMonth: month } : row)
     })
   }
 
@@ -764,6 +823,7 @@ export function repositoryForBook(bookId: string) {
     observe: (next: (data: Snapshot) => void, error: (cause: unknown) => void) =>
       liveQuery(readSnapshot).subscribe({ next, error }),
     importBills, saveSuggestionsEnabled, saveReminder, dismissReminder, setQuickAmount,
+    saveMonthlyReminder, setMonthlyReminderEnabled, deleteMonthlyReminder, markMonthlyReminderHandled,
     saveTag, deleteTag, saveTemplate, pinTemplate, moveTemplate, deleteTemplate: (templateId: string) => deleteOwned(db.templates, templateId),
     saveBudget, deleteBudget: (budgetId: string) => deleteOwned(db.budgets, budgetId),
     saveTransfer, deleteTransfer: (transferId: string) => deleteOwned(db.transfers, transferId),

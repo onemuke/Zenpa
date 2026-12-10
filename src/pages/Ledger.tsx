@@ -1,8 +1,8 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
-import { amountText, monthLabel, summarize } from '../data/format'
-import type { Bill, Snapshot } from '../data/model'
+import { amountText, money, monthLabel, summarize } from '../data/format'
+import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
 import { BillDay } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
@@ -155,13 +155,14 @@ function LedgerDays({ bills, data, today, editBill, mask }: {
   </div>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search }: {
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: () => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id']) => void
-  search: () => void
+  search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
 }) {
   const repository = useRepository()
   const maskTask = useAction()
+  const reminderTask = useAction()
   const { maskAmounts } = data.settings.home
   const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
   const totals = summarize(monthBills)
@@ -211,6 +212,23 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
       </nav>
     </header>
     {maskTask.error && <p className="form-error" role="alert">{maskTask.error}</p>}
+    {reminders.length > 0 && <section className="monthly-prompts" aria-label="到期日程">
+      {reminders.map(row => <article className="card monthly-prompt" key={row.id} aria-label={row.title}>
+        <div className="monthly-prompt-summary">
+          <span className="monthly-prompt-icon"><Icon name="calendar" size={18} /></span>
+          <div className="monthly-prompt-copy">
+            <h2>{row.title}</h2>
+            <small>每月 {row.dayOfMonth} 日{row.amountFen !== undefined && ` · ${maskAmounts ? '••••' : money(row.amountFen)}`}</small>
+          </div>
+        </div>
+        <div className="monthly-prompt-actions">
+          <button type="button" className="primary-button" disabled={reminderTask.busy} onClick={() => recordReminder(row)}>去记一笔</button>
+          <button type="button" className="monthly-prompt-dismiss" disabled={reminderTask.busy}
+            onClick={() => void reminderTask.run(() => repository.markMonthlyReminderHandled(row.id, today.slice(0, 7)))}>本月忽略</button>
+        </div>
+      </article>)}
+      {reminderTask.error && <p className="form-error" role="alert">{reminderTask.error}</p>}
+    </section>}
     {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} mask={maskAmounts} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={newBill}>记一笔</button>

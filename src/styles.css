@@ -254,7 +254,7 @@ svg { flex: none; vertical-align: middle; }
   --nav-entry-accent: #f82782;
   align-self: end; gap: 0; margin-top: -54px; padding-bottom: 4px; color: var(--surface);
 }
-.nav-entry-burst { display: block; width: 100%; height: auto; }
+.nav-entry-icon { display: block; width: 100%; height: auto; }
 .nav-entry-label {
   position: relative; isolation: isolate; margin-top: -25%; padding: 3px 12px 6px;
   font-size: clamp(1.2rem, 5.5vw, 1.45rem); letter-spacing: .04em;
@@ -622,6 +622,40 @@ svg { flex: none; vertical-align: middle; }
 .reminder-copy small { color: var(--muted); font-size: .8125rem; }
 .reminder-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .reminder-actions button { min-height: 38px; padding-inline: 8px; }
+
+.monthly-settings {
+  margin-right: 3px; border-width: 2.5px; font-variant-numeric: tabular-nums;
+}
+.monthly-settings > .section-heading {
+  padding: 6px 9px 7px 11px;
+  background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
+}
+.monthly-settings > .section-heading h3 { font-size: .9375rem; font-weight: 850; }
+.monthly-settings > .section-heading .icon-button { background: var(--surface); }
+.monthly-settings-list { margin: 0; padding: 0; list-style: none; }
+.monthly-settings-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center;
+  border-top: 1px solid var(--border); padding-inline: 4px;
+}
+.monthly-settings-list li:first-child { border-top: var(--outline); }
+.monthly-settings-edit {
+  display: flex; align-items: center; gap: 8px; min-height: 54px; min-width: 0; padding: 6px;
+  border: 0; background: none; text-align: left;
+}
+.monthly-settings-edit .record-icon { width: 32px; height: 32px; border-radius: var(--radius); }
+.monthly-settings-edit small { white-space: normal; }
+.monthly-settings-switch { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.monthly-settings-switch input {
+  appearance: none; display: grid; place-items: center start; width: 34px; height: 22px; margin: 0; padding: 2px;
+  border: var(--outline); border-radius: 3px; background: var(--soft); box-shadow: 1px 1px var(--ink); cursor: pointer;
+}
+.monthly-settings-switch input::before { content: ""; width: 12px; height: 12px; background: var(--ink); }
+.monthly-settings-switch input:checked { background: var(--yellow); justify-items: end; }
+.monthly-settings-switch input:disabled { opacity: .55; }
+.monthly-settings > .form-error { margin: 8px; }
+.monthly-reminder-form :is(.field > input, .select-field select) {
+  background: var(--yellow-soft); border: var(--outline); border-radius: var(--radius); font-variant-numeric: tabular-nums;
+}
 
 .quick-manager-row .record-row { padding-inline: 6px; }
 .quick-manager-row .icon-button[aria-pressed="true"] { color: #865c05; background: var(--yellow-soft); }
@@ -1540,6 +1574,23 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
   width: 13px; height: 13px;
 }
 .ledger-page > .form-error { margin: 8px 12px 0; }
+.monthly-prompts { display: grid; gap: 8px; margin: 8px calc(var(--page-gutter) + 3px) 10px var(--page-gutter); }
+.monthly-prompt {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 8px;
+  border-width: 2.5px; padding: 6px 8px; background: var(--yellow-soft); font-variant-numeric: tabular-nums;
+}
+.monthly-prompt-summary { display: flex; align-items: center; gap: 8px; flex: 1 1 145px; min-width: 0; }
+.monthly-prompt-icon {
+  display: grid; flex: none; place-items: center; width: 32px; height: 32px; background: var(--yellow);
+  border: var(--outline); border-radius: var(--radius); box-shadow: 2px 2px var(--ink); rotate: -5deg;
+}
+.monthly-prompt-copy { min-width: 0; overflow-wrap: anywhere; }
+.monthly-prompt-copy h2 { font-size: .9375rem; font-weight: 850; }
+.monthly-prompt-copy small { color: var(--muted); font-size: .8125rem; }
+.monthly-prompt-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.monthly-prompt-actions button { min-height: 44px; padding-inline: 8px; font-size: .8125rem; white-space: nowrap; }
+.monthly-prompt-actions .primary-button { box-shadow: 2px 2px var(--ink); }
+.monthly-prompt-dismiss { border: 0; background: none; color: var(--muted); font-weight: 700; }
 .ledger-page > .empty { padding-top: 38px; }
 .ledger-page > .empty .empty-icon {
   background: var(--yellow-soft); border: var(--outline); border-radius: var(--radius); box-shadow: var(--hard-shadow); color: var(--ink);

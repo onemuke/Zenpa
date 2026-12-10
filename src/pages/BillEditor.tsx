@@ -5,7 +5,7 @@ import { entryHistory } from '../data/entry-history'
 import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
-import type { Bill, Snapshot, Template } from '../data/model'
+import type { Bill, MonthlyReminder, Snapshot, Template } from '../data/model'
 import { entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryTemplates } from '../data/quick-entry'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
@@ -22,17 +22,22 @@ const categorySections = [
   { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
 ] as const
 
-export function BillEditor({ bookId, data, bill, date: initialDate, close, saved, notify }: {
-  bookId: string; data: Snapshot; bill?: Bill; date: string; close: () => void
+export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'accountId' | 'amountFen' | 'note'> & {
+  date: string; scheduleId: string
+}
+
+export function BillEditor({ bookId, data, bill, preset, date: initialDate, close, saved, notify }: {
+  bookId: string; data: Snapshot; bill?: Bill; preset?: BillEditorPreset; date: string; close: () => void
   saved: (bill: Bill, undoId: string) => void; notify: (text: string, undoId?: string) => void
 }) {
   const repository = useRepository()
-  const [categoryId, setCategoryId] = useState(bill?.categoryId)
-  const [expression, setExpression] = useState(bill ? inputAmount(bill.amountFen) : '')
+  const initialAmount = bill?.amountFen ?? preset?.amountFen
+  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId)
+  const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
-  const [accountId, setAccountId] = useState(bill?.accountId ?? history.recentAccount?.id ?? data.settings.defaultAccountId)
-  const [date, setDate] = useState(bill?.date ?? initialDate)
-  const [note, setNote] = useState(bill?.note ?? '')
+  const [accountId, setAccountId] = useState(bill?.accountId ?? (preset ? preset.accountId : history.recentAccount?.id) ?? data.settings.defaultAccountId)
+  const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
+  const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageData, setImageData] = useState(bill?.imageData)
   const [templateId, setTemplateId] = useState<string>()
@@ -46,21 +51,21 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
 
   const categories = useMemo(() => orderQuickCategories(data.categories, []), [data.categories])
   const category = categories.find(row => row.id === categoryId)
-  const type = category?.type ?? bill?.type ?? 'expense'
+  const type = category?.type ?? bill?.type ?? preset?.type ?? 'expense'
   const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
   const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
   const quickTemplates = useMemo(() => {
-    if (bill) return []
+    if (bill || preset) return []
     return orderTemplates(data.templates.filter((row): row is Template & { amountFen: number } =>
       row.amountFen !== undefined && row.amountFen > 0
       && data.accounts.some(account => account.id === row.accountId && !account.disabled)
       && data.categories.some(category => category.id === row.categoryId && category.type === row.type),
     ), data.bills)
-  }, [bill, data.templates, data.accounts, data.categories, data.bills])
+  }, [bill, preset, data.templates, data.accounts, data.categories, data.bills])
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
     ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
   const amount = evaluateAmountExpression(expression)
-  const exceedsEntryLimit = amount !== null && amount > maxEntryAmountFen && amount !== bill?.amountFen
+  const exceedsEntryLimit = amount !== null && amount > maxEntryAmountFen && amount !== initialAmount
   const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
@@ -121,7 +126,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
       if (!validDate(date)) throw new Error('请选择日期')
       const result = await repository.saveBillWithUndo({
         type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
-      }, bill, templateId)
+      }, bill, templateId, preset && { id: preset.scheduleId, month: preset.date.slice(0, 7) })
       saved(result.bill, result.undo.id)
     })
   }
@@ -298,7 +303,7 @@ export function BillEditor({ bookId, data, bill, date: initialDate, close, saved
                 <div className="editor-amount-display" aria-hidden="true">
                   <span>{displayAmount}</span>
                 </div>
-                <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill}
+                <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill || !!preset}
                   value={expression} placeholder="0.00" />
               </div>
             </div>

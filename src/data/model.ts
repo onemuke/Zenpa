@@ -157,11 +157,25 @@ export interface Renewal {
   amountFen: number
 }
 
+export interface MonthlyReminder {
+  id: string
+  title: string
+  dayOfMonth: number
+  type: BillType
+  categoryId: string
+  accountId?: string
+  amountFen?: number
+  note?: string
+  enabled: boolean
+  handledMonth?: string
+}
+
 export interface ReminderSettings {
   time: string
   enabledSince: string | null
   dailyDismissedOn?: string
   missedDismissedOn?: string
+  schedules?: MonthlyReminder[]
 }
 
 export interface BookSettings {

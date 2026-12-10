@@ -1,4 +1,4 @@
-import { localDate } from './format'
+import { daysInMonth, localDate } from './format'
 import type { Bill, ReminderSettings } from './model'
 
 export const defaultReminder: ReminderSettings = { time: '21:00', enabledSince: null }
@@ -20,4 +20,17 @@ export function dailyReminder(settings: ReminderSettings, bills: Bill[], now: Da
     && !bills.some(bill => bill.date === missedDate)
   if (!dueToday && !dueMissed) return undefined
   return { today, dueToday, missedDate: dueMissed ? missedDate : undefined }
+}
+
+export function monthlyReminderDate(month: string, dayOfMonth: number) {
+  const day = Math.min(dayOfMonth, daysInMonth(month))
+  return month + '-' + String(day).padStart(2, '0')
+}
+
+export function dueMonthlyReminders(settings: ReminderSettings, now: Date) {
+  const today = localDate(now)
+  const month = today.slice(0, 7)
+  return (settings.schedules ?? [])
+    .filter(row => row.enabled === true && row.handledMonth !== month && monthlyReminderDate(month, row.dayOfMonth) <= today)
+    .sort((a, b) => a.dayOfMonth - b.dayOfMonth)
 }

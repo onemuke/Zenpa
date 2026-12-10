@@ -3,7 +3,7 @@ import {
   APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
   currencies, gearKinds, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
 } from './model'
-import type { Account, Bill, Budget, Category, GearItem, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
+import type { Account, Bill, Budget, Category, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { defaultReminder, validReminderTime } from './reminders'
@@ -114,6 +114,14 @@ function isRenewal(row: unknown): row is Renewal {
     && validDate(row.dueDate) && validDate(row.paidDate) && amount(row.amountFen)
 }
 
+function isMonthlyReminder(row: unknown): row is MonthlyReminder {
+  return object(row) && nonempty(row.id) && nonempty(row.title) && integer(row.dayOfMonth, 1, 31)
+    && member(billTypes, row.type) && nonempty(row.categoryId) && typeof row.enabled === 'boolean'
+    && (row.accountId === undefined || nonempty(row.accountId)) && (row.amountFen === undefined || amount(row.amountFen))
+    && (row.note === undefined || typeof row.note === 'string')
+    && (row.handledMonth === undefined || (typeof row.handledMonth === 'string' && validDate(row.handledMonth + '-01')))
+}
+
 function readRows<T extends { id: string }>(
   value: unknown, guard: (row: unknown) => row is T, label: string,
 ): T[] {
@@ -199,8 +207,13 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
       || (row.missedDismissedOn !== undefined && !validDate(row.missedDismissedOn))) {
       throw new Error('备份中的提醒设置无效')
     }
+    const schedules = row.schedules === undefined ? undefined : readRows(row.schedules, isMonthlyReminder, '固定日程提醒')
+    if (schedules?.some(schedule => byCategory.get(schedule.categoryId)?.type !== schedule.type
+      || (schedule.accountId !== undefined && !accountIds.has(schedule.accountId)))) {
+      throw new Error('备份中的固定日程关联了无效分类或账户')
+    }
     reminder = { time: row.time, enabledSince: row.enabledSince,
-      dailyDismissedOn: row.dailyDismissedOn, missedDismissedOn: row.missedDismissedOn }
+      dailyDismissedOn: row.dailyDismissedOn, missedDismissedOn: row.missedDismissedOn, ...(schedules ? { schedules } : {}) }
   }
   if (!billTypes.every(type => categories.some(category => category.type === type))) {
     throw new Error('备份需要至少一个收入分类和一个支出分类')
