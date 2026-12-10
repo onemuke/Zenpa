@@ -1,14 +1,24 @@
 import { m } from 'motion/react'
+import { useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
 import { dayLabel, money, summarize } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
-import { CategoryBadge } from './icons'
+import { CategoryBadge, Icon } from './icons'
 import { motionTime, useAnimationPreference } from './animation'
 import { Spark } from './p4'
+import { triggerFeedback } from '../native/feedback'
 
-export function BillDay({ date, bills, data, editBill, today, mask = false, entrances }: {
+export type LedgerActions = {
+  add: (date: string) => void; edit: (bill: Bill, field: 'category' | 'amount') => void
+  repeat: (bill: Bill) => void; remove: (bill: Bill) => void; busy: boolean
+  openId?: string; setOpen: (id?: string) => void; highlight?: string
+}
+
+export function BillDay({ date, bills, data, editBill, today, mask = false, entrances, actions }: {
   date: string; bills: Bill[]; data: Snapshot; editBill: (bill: Bill) => void; today?: string; mask?: boolean
   entrances?: ReadonlyMap<string, number>
+  actions?: LedgerActions
 }) {
   const { reduced } = useAnimationPreference()
   const day = summarize(bills)
@@ -23,6 +33,8 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
         {day.income > 0n && <span>收入 {mask ? '••••' : money(day.income)}</span>}
         {day.expense > 0n && <span>支出 {mask ? '••••' : money(day.expense)}</span>}
       </div>
+      {actions && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
+        onClick={() => actions.add(date)}><Icon name="plus" size={18} /></button>}
     </header>
     {bills.map(bill => {
       const category = categories.get(bill.categoryId)
@@ -31,6 +43,8 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
       const description = [bill.note && name, account].filter(Boolean).join(' · ')
       const amount = mask ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)
       const index = reduced ? undefined : entrances?.get(bill.id)
+      if (actions) return <LedgerBillRow key={bill.id} bill={bill} actions={actions} category={category} title={bill.note || name}
+        description={description} amount={amount} mask={mask} index={index} editBill={editBill} />
       return <m.button className="record-row" type="button" key={bill.id} data-bill-id={bill.id} onClick={() => editBill(bill)}
         initial={index === undefined ? false : { opacity: 0, x: -12 }}
         animate={{ opacity: 1, x: 0 }} transition={{ duration: reduced ? 0 : motionTime.row, delay: (index ?? 0) * .017 }}
@@ -42,4 +56,74 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
       </m.button>
     })}
   </section>
+}
+
+const actionWidth = 148
+
+function LedgerBillRow({ bill, actions, category, title, description, amount, mask, index, editBill }: {
+  bill: Bill; actions: LedgerActions; category: Snapshot['categories'][number] | undefined
+  title: string; description: string; amount: string; mask: boolean; index?: number; editBill: (bill: Bill) => void
+}) {
+  const open = actions.openId === bill.id
+  const [drag, setDrag] = useState<number>()
+  const pointer = useRef<{ id: number; x: number; y: number; offset: number; shift: number; locked: boolean }>(undefined)
+  const suppress = useRef(false)
+  const shift = drag ?? (open ? -actionWidth : 0)
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const start = pointer.current
+    if (!start || start.id !== event.pointerId) return
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    if (!start.locked) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { pointer.current = undefined; return }
+      if (Math.abs(dx) <= 12 || Math.abs(dx) < Math.abs(dy) * 1.25 || (dx > 0 && !open)) return
+      start.locked = true
+      suppress.current = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+      actions.setOpen(bill.id)
+      if (!open) triggerFeedback('select')
+    }
+    start.shift = Math.min(0, Math.max(-actionWidth, start.offset + dx))
+    setDrag(start.shift)
+  }
+  function finish(event: PointerEvent<HTMLDivElement>) {
+    const start = pointer.current
+    pointer.current = undefined
+    setDrag(undefined)
+    if (start?.locked) actions.setOpen(event.type === 'pointerup' && start.shift <= -actionWidth / 3 ? bill.id : undefined)
+  }
+  function activate(action: () => void) {
+    if (open) actions.setOpen(undefined)
+    else action()
+  }
+
+  return <m.div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
+    data-bill-highlight={actions.highlight === bill.id ? '' : undefined}
+    initial={index === undefined ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
+    transition={{ duration: motionTime.row, delay: (index ?? 0) * .017 }}>
+    <div className="ledger-swipe-actions" inert={!open}>
+      <button type="button" disabled={actions.busy} onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}>再记一笔</button>
+      <button type="button" disabled={actions.busy} aria-label={'删除账单 ' + title}
+        onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}>删除</button>
+    </div>
+    <div className="record-row ledger-swipe-face" data-dragging={drag !== undefined ? '' : undefined}
+      style={{ translate: `${shift}px 0` }}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return
+        suppress.current = false
+        pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: shift, shift, locked: false }
+      }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
+      onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
+      <button className="ledger-row-category" type="button" aria-label={'修改分类 ' + title}
+        onClick={() => activate(() => actions.edit(bill, 'category'))}><CategoryBadge category={category} type={bill.type} /></button>
+      <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title}
+        onClick={() => activate(() => editBill(bill))}>
+        <span className="row-copy"><strong>{title}</strong>{description && <small>{description}</small>}</span>
+        {bill.imageData && <img className="bill-thumbnail" src={bill.imageData} alt="" loading="lazy" />}
+      </button>
+      <button className={'row-money ' + bill.type} type="button" aria-label={'修改金额 ' + title + ' ' + amount}
+        onClick={() => activate(() => mask ? editBill(bill) : actions.edit(bill, 'amount'))}>{amount}</button>
+    </div>
+  </m.div>
 }

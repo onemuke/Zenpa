@@ -1,4 +1,6 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
+import { lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
@@ -10,6 +12,8 @@ import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import { workspaceRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
 import type { BillType, Category, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
+import { getAutoBackupState, observeAutoBackup, writeAutoBackup } from '../native/auto-backup'
+import { requestBookieNotifications } from '../native/notifications'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
@@ -193,6 +197,8 @@ function download(filename: string, content: string, mime: string) {
 
 function Backup({ back, notify, importCsv }: { back: () => void; notify: (value: string) => void; importCsv: () => void }) {
   const repository = useRepository()
+  const backup = useSyncExternalStore(observeAutoBackup, getAutoBackupState)
+  const autoTask = useAction()
   const [restore, setRestore] = useState<WorkspaceBackup | null>(null)
   const [operation, setOperation] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -239,6 +245,18 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>
       </section>
+      {Capacitor.isNativePlatform() && <section className="card settings-card auto-backup">
+        <div className="row-copy">
+          <strong>自动备份</strong>
+          <small>Documents/Bookie/</small>
+          <small>{backup.at ? '上次备份 ' + new Date(backup.at).toLocaleString('zh-CN') : '尚未备份'}
+            {backup.failed && ' · 待重试'}</small>
+        </div>
+        <button type="button" className="secondary-button" disabled={autoTask.busy}
+          onClick={() => void autoTask.run(async () => notify(await writeAutoBackup(true) ? '备份已保存' : '备份未完成'))}>
+          {autoTask.busy ? '备份中…' : '立即备份'}
+        </button>
+      </section>}
       {task.busy && <p className="quiet-row" role="status">{operation}</p>}
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
@@ -251,6 +269,8 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
 }
 
 function Settings({ data, today, back, notify }: { data: Snapshot; today: string; back: () => void; notify: (value: string) => void }) {
+  const [sound, setSound] = useState(soundEnabled)
+  const [haptics, setHaptics] = useState(hapticsEnabled)
   const repository = useRepository()
   const task = useAction()
   const motion = useAnimationPreference()
@@ -280,7 +300,10 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           <input type="checkbox" role="switch" aria-label="每日记账提醒" checked={reminder.enabledSince !== null} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked
-              void task.run(() => repository.saveReminder({ enabled }))
+              void task.run(async () => {
+                await repository.saveReminder({ enabled })
+                if (enabled) void requestBookieNotifications(notify)
+              })
             }} />
         </label>
         {reminder.enabledSince !== null && <label className="field reminder-time">提醒时间
@@ -295,6 +318,16 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           <input type="checkbox" role="switch" checked={motion.reduced} disabled={motion.systemReduced}
             aria-label="减少动态效果" onChange={event => motion.setReduced(event.currentTarget.checked)} />
         </label>
+        <label className="setting-toggle">
+          <span><strong>按键音效</strong></span>
+          <input type="checkbox" role="switch" checked={sound}
+            onChange={event => { setSound(event.currentTarget.checked); setSoundEnabled(event.currentTarget.checked) }} />
+        </label>
+        {Capacitor.isNativePlatform() && <label className="setting-toggle">
+          <span><strong>触觉震动</strong></span>
+          <input type="checkbox" role="switch" checked={haptics}
+            onChange={event => { setHaptics(event.currentTarget.checked); setHapticsEnabled(event.currentTarget.checked) }} />
+        </label>}
         <div className="version-row"><span>应用版本</span><span>{APP_VERSION}</span></div>
       </section>
     </>
@@ -329,7 +362,10 @@ function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: stri
             <input type="checkbox" role="switch" aria-label={`启用${row.title}`} checked={row.enabled} disabled={task.busy}
               onChange={event => {
                 const enabled = event.currentTarget.checked
-                void task.run(() => repository.setMonthlyReminderEnabled(row.id, enabled))
+                void task.run(async () => {
+                  await repository.setMonthlyReminderEnabled(row.id, enabled)
+                  if (enabled) void requestBookieNotifications(notify)
+                })
               }} />
           </label>
         </li>
@@ -372,6 +408,7 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
             accountId: account?.id, amountFen, note, enabled: item?.enabled ?? true }, item?.id)
           close()
           notify('日程已保存')
+          if (item?.enabled !== false) void requestBookieNotifications(notify)
         })
       }}>
         <div className="sheet-scroll field-grid monthly-reminder-form">

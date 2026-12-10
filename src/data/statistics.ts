@@ -33,7 +33,7 @@ function periodRange(granularity: StatsGranularity, key: string) {
   return { start: key, end: shiftDate(key, Math.min(6, daysBetween(key, lastDate))) }
 }
 
-export function periodOptions(granularity: StatsGranularity, bills: readonly Bill[], today: string) {
+export function periodOptions(granularity: StatsGranularity, bills: readonly Bill[], today: string, selectedMonth?: string) {
   const current = periodKeyFor(granularity, today)
   const year = Number(today.slice(0, 4))
   const month = Number(today.slice(5, 7))
@@ -43,6 +43,7 @@ export function periodOptions(granularity: StatsGranularity, bills: readonly Bil
       ? Array.from({ length: Math.min(12, (year - 1) * 12 + month) }, (_, index) => shiftMonth(current, -index))
       : Array.from({ length: Math.min(2, year) }, (_, index) => String(year - index).padStart(4, '0'))
   const keys = new Set(recent)
+  if (granularity === 'month' && selectedMonth) keys.add(selectedMonth)
   for (const bill of bills) keys.add(periodKeyFor(granularity, bill.date))
   return [...keys].sort().map(key => {
     const { start, end } = periodRange(granularity, key)

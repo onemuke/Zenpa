@@ -6,7 +6,9 @@ import { inputAmount, localDate, money, shiftDate, validDate } from '../data/for
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
 import type { Bill, MonthlyReminder, Snapshot, Template } from '../data/model'
-import { entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryTemplates } from '../data/quick-entry'
+import { appendAmountKey, entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryTemplates } from '../data/quick-entry'
+import { triggerFeedback } from '../native/feedback'
+import { AmountKeys } from '../ui/AmountKeys'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
@@ -14,7 +16,6 @@ import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { GearEditor } from './Gear'
 
-const keys = ['7', '8', '9', 'date', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
 const entryWholeDigits = 5
 const maxEntryAmountFen = 10 ** (entryWholeDigits + 2) - 1
 const entryAmountLimit = '单笔金额最高 ' + money(maxEntryAmountFen)
@@ -23,7 +24,7 @@ const categorySections = [
 ] as const
 
 export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'accountId' | 'amountFen' | 'note'> & {
-  date: string; scheduleId: string
+  date: string; scheduleId?: string; templateId?: string
 }
 
 export function BillEditor({ bookId, data, bill, preset, date: initialDate, close, saved, notify }: {
@@ -40,7 +41,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageData, setImageData] = useState(bill?.imageData)
-  const [templateId, setTemplateId] = useState<string>()
+  const [templateId, setTemplateId] = useState(preset?.templateId)
   const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear'>()
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
@@ -102,6 +103,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   function selectCategory(id: string, button: HTMLButtonElement) {
+    triggerFeedback('select')
     if (selectedId === id) {
       button.scrollIntoView({ block: 'nearest' })
     } else {
@@ -115,6 +117,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   function save() {
     if (task.busy || imageTask.busy || !category) return
     if (needsCalculation && amount !== null && !exceedsEntryLimit) {
+      triggerFeedback('key')
       setExpression(inputAmount(amount))
       focusAmount()
       return
@@ -126,7 +129,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (!validDate(date)) throw new Error('请选择日期')
       const result = await repository.saveBillWithUndo({
         type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
-      }, bill, templateId, preset && { id: preset.scheduleId, month: preset.date.slice(0, 7) })
+      }, bill, templateId, preset?.scheduleId ? { id: preset.scheduleId, month: preset.date.slice(0, 7) } : undefined)
       saved(result.bill, result.undo.id)
     })
   }
@@ -150,18 +153,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       save()
       return
     }
+    triggerFeedback('key')
     task.clearError()
     focusAmount()
-    setExpression(value => {
-      if (key === 'Backspace') return value.slice(0, -1)
-      if (key === '+' || key === '-') return value ? value.replace(/[+-]$/, '') + key : ''
-      const term = value.split(/[+-]/).at(-1) ?? ''
-      if (key === '.') return term.includes('.') ? value : value + (term ? '.' : '0.')
-      if (term === '0') return value.slice(0, -1) + key
-      const [whole, decimals] = term.split('.')
-      if (decimals === undefined ? whole.length >= entryWholeDigits : decimals.length >= 2) return value
-      return value + key
-    })
+    setExpression(value => appendAmountKey(value, key, entryWholeDigits))
   }
 
   function keyboard(event: KeyboardEvent<HTMLFormElement>) {
@@ -329,18 +324,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             </button>)}
           </m.div>}
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
-          <div className="editor-keypad" role="group" aria-label="金额键盘">
-            {keys.map(key => <button type="button" key={key} onClick={() => press(key)}
-              className={key === 'Enter' ? 'editor-key editor-complete' : key === '+' || key === '-' ? 'editor-key editor-burst editor-operator'
-                : key === 'date' || key === 'Backspace' ? 'editor-key editor-function' : 'editor-key'}
-              disabled={task.busy || (key === 'Enter' && (imageTask.busy || !expression))}
-              aria-label={key === 'date' ? '账单日期，' + dateLabel : key === 'Backspace' ? '退格' : key === '.' ? '小数点' : undefined}>
-              {key === 'date' ? <><Icon name="calendar" size={16} />{dateLabel}</>
-                : key === 'Backspace' ? <Icon name="backspace" size={21} />
-                : key === 'Enter' ? <><span>{needsCalculation ? '=' : '完成'}</span><Spark className="editor-complete-spark" /></>
-                : <span className={/^\d$/.test(key) ? 'editor-digit' : undefined}>{key === '-' ? '−' : key}</span>}
-            </button>)}
-          </div>
+          <AmountKeys press={press} busy={task.busy} date={dateLabel} calculate={needsCalculation}
+            canComplete={!imageTask.busy && !!expression} />
         </m.section>}</AnimatePresence>
         {!category && imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
         <AnimatePresence>{toast && <m.div className="toast editor-toast" {...(!reduced && feedbackMotion)}>
@@ -394,6 +379,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       actionLabel="删除账单" close={() => setPanel(undefined)}
       action={async () => {
         const change = await repository.deleteBills([bill.id])
+        triggerFeedback('danger')
         close()
         notify('账单已删除', change?.id)
       }} />}</DialogPresence>

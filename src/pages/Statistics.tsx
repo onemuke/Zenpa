@@ -44,18 +44,19 @@ function amountSize(text: string) {
   return text.length > 14 ? 'long' : text.length > 10 ? 'medium' : undefined
 }
 
-export default function Statistics({ data, today, back, editBill }: {
+export default function Statistics({ data, today, back, editBill, initial }: {
   data: Snapshot; today: string; back: () => void; editBill: (bill: Bill) => void
+  initial?: { month: string; type: BillType }
 }) {
-  const [type, setType] = useState<BillType>('expense')
+  const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
-  const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({})
+  const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({ month: initial?.month })
   const [showTrend, setShowTrend] = useState(false)
   const [detailKey, setDetailKey] = useState<string>()
   const { reduced } = useAnimationPreference()
   const rail = useRef<HTMLDivElement>(null)
   const lastGranularity = useRef<StatsGranularity>(undefined)
-  const periods = useMemo(() => periodOptions(granularity, data.bills, today), [granularity, data.bills, today])
+  const periods = useMemo(() => periodOptions(granularity, data.bills, today, initial?.month), [granularity, data.bills, today, initial?.month])
   const period = periods.find(option => option.key === selectedPeriods[granularity])
     ?? periods.find(option => option.start <= today && option.end >= today)!
   const stats = useMemo(() => periodStatistics(granularity, period.key, type, data.bills, data.categories, today),

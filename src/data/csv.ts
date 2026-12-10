@@ -16,8 +16,15 @@ export interface CsvMapping {
 }
 interface CsvRow { line: number; cells: string[] }
 export interface CsvDocument { headers: string[]; rows: CsvRow[] }
-export interface CsvEntry { line: number; bill: BillInput; duplicate: boolean; note: string }
-export interface BillImport { bill: Omit<BillInput, 'tagIds'>; duplicateAccepted: boolean }
+export interface CsvSource { filename: string; document: CsvDocument; mapping: CsvMapping }
+export type CsvCategoryChoice = { categoryId: string } | { newName: string }
+export interface CsvCategory {
+  key: string; type: BillType; name: string; count: number; matchedId?: string
+  choice: CsvCategoryChoice; error?: string
+}
+export interface BillImport { bill: Omit<BillInput, 'tagIds'>; newCategory?: string; existingCount: number }
+interface CsvEntry extends BillImport { filename: string; line: number; categoryName: string; duplicate: boolean }
+interface CsvError { filename: string; line: number; error: string }
 
 const delimiters = [',', '\t', ';']
 const normalize = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase()
@@ -151,59 +158,111 @@ function csvAmount(value: string) {
   return parseAmount(sign + (digits.startsWith('.') ? '0' : '') + digits.replaceAll(',', ''), 2, true)
 }
 
-export function duplicateBillKey(bill: BillInput) {
-  return JSON.stringify([bill.date, bill.type, bill.accountId, bill.amountFen])
+export function csvCategoryKey(type: BillType, name: string) {
+  return JSON.stringify([type, normalize(name)])
 }
 
-export function reviewCsv(document: CsvDocument, mapping: CsvMapping, data: Snapshot) {
+export function duplicateBillKey(bill: Pick<BillInput, 'date' | 'type' | 'amountFen' | 'note'>, categoryName: string) {
+  return JSON.stringify([bill.date, bill.type, normalize(categoryName), bill.amountFen, normalize(bill.note).replace(/\s+/g, ' ')])
+}
+
+export function csvMissingFields(mapping: CsvMapping) {
+  return mapping.columns.date === null || mapping.columns.amount === null || (mapping.typeMode === 'column' && mapping.columns.type === null)
+}
+
+const categoryAliases: Partial<Record<string, string>> = { 居家: '居住' }
+
+export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Readonly<Record<string, CsvCategoryChoice>> = {}) {
+  const mapped = new Map<string, CsvCategory>()
+  const errors: CsvError[] = []
   const entries: CsvEntry[] = []
-  const errors: { line: number; error: string }[] = []
-  const { columns, typeMode } = mapping
-  if (columns.date === null || columns.amount === null || (typeMode === 'column' && columns.type === null)) {
-    return { entries, errors, missing: true }
-  }
-  const known = new Set(data.bills.map(duplicateBillKey))
-  const categories = new Map(data.categories.map(row => [row.type + ':' + normalize(row.name), row]))
+  const missing = sources.some(({ mapping }) => csvMissingFields(mapping))
+  const byId = new Map(data.categories.map(row => [row.id, row]))
+  const byName = new Map(data.categories.map(row => [csvCategoryKey(row.type, row.name), row]))
   const accounts = new Map(data.accounts.filter(row => !row.disabled).map(row => [normalize(row.name), row]))
-  const categoryIds = new Map(data.categories.map(row => [row.id, row.type]))
-  const fallbackAccount = data.accounts.find(row => row.id === mapping.defaultAccountId && !row.disabled)
+  const localCounts = new Map<string, number>()
+  const mergedCounts = new Map<string, number>()
+  let crossFileDuplicates = 0
+  let sameFileRepeats = 0
+  let validCount = 0
 
-  for (const row of document.rows) {
-    const value = (column: Column) => columns[column] === null ? '' : row.cells[columns[column]]?.trim() ?? ''
-    if (row.cells.length !== document.headers.length) {
-      errors.push({ line: row.line, error: '列数与表头不同' })
-      continue
-    }
-    const date = csvDate(value('date'), mapping.dateOrder)
-    const amount = csvAmount(value('amount'))
-    const label = normalize(value('type'))
-    let type: BillType | undefined
-    if (typeMode === 'column') {
-      const income = normalize(mapping.incomeValue)
-      const expense = normalize(mapping.expenseValue)
-      if (label && ((income && label === income) || (!income && incomeValues.includes(label)))) type = 'income'
-      if (label && ((expense && label === expense) || (!expense && expenseValues.includes(label)))) type = 'expense'
-    } else if (typeMode === 'signed') {
-      type = amount !== null && amount < 0 ? 'expense' : 'income'
-    } else type = typeMode
-
-    const accountName = value('account')
-    const categoryName = value('category')
-    const matchedAccount = accounts.get(normalize(accountName))
-    const accountId = matchedAccount?.id ?? fallbackAccount?.id
-    const matchedCategory = type && categories.get(type + ':' + normalize(categoryName))
-    const categoryId = (matchedCategory && matchedCategory.id) || (type === 'income' ? mapping.incomeCategory : mapping.expenseCategory)
-    const error = !date ? '日期无效' : !amount ? '金额须为非零且最多两位小数' : !type ? '无法识别收支类型'
-      : !accountId ? '请选择备用账户' : categoryIds.get(categoryId) !== type ? '请选择对应的备用分类' : ''
-
-    if (error || !type || !amount || !accountId) { errors.push({ line: row.line, error }); continue }
-
-    const bill: BillInput = { date, type, accountId, categoryId, amountFen: Math.abs(amount), note: value('note') }
-    const key = duplicateBillKey(bill)
-    const note = [accountName && !matchedAccount && '账户已匹配到备用账户', categoryName && !matchedCategory && '分类已匹配到备用分类']
-      .filter(Boolean).join(' · ')
-    entries.push({ line: row.line, bill, duplicate: known.has(key), note })
-    known.add(key)
+  for (const bill of data.bills) {
+    const key = duplicateBillKey(bill, byId.get(bill.categoryId)?.name ?? bill.categoryId)
+    localCounts.set(key, (localCounts.get(key) ?? 0) + 1)
   }
-  return { entries, errors, missing: false }
+
+  function getCategory(type: BillType, name: string, fallback: string): CsvCategory {
+    const key = csvCategoryKey(type, name || fallback)
+    const existing = mapped.get(key)
+    if (existing) return existing
+    const normalized = normalize(name)
+    const alias = normalized === '其它' || normalized === '其他'
+      ? type === 'income' ? '其他收入' : '其他支出' : categoryAliases[normalized]
+    const matched = name ? byName.get(key) ?? (alias ? byName.get(csvCategoryKey(type, alias)) : undefined) : byId.get(fallback)
+    const choice = choices[key] ?? (matched ? { categoryId: matched.id } : { newName: name })
+    const category: CsvCategory = { key, type, name, count: 0, matchedId: matched?.id, choice }
+    if ('categoryId' in choice) {
+      if (byId.get(choice.categoryId)?.type !== type) category.error = '请选择同类型的分类'
+    } else if (!choice.newName.trim()) category.error = '请输入新分类名称'
+    else if (byName.has(csvCategoryKey(type, choice.newName))) category.error = '此名称已存在，请归并或改名'
+    mapped.set(key, category)
+    return category
+  }
+
+  for (const { filename, document, mapping } of sources) {
+    if (csvMissingFields(mapping)) continue
+    const fileCounts = new Map<string, number>()
+    const { columns, typeMode } = mapping
+    const fallbackAccount = data.accounts.find(row => row.id === mapping.defaultAccountId && !row.disabled)
+    const recognizedIncome = normalize(mapping.incomeValue)
+    const recognizedExpense = normalize(mapping.expenseValue)
+
+    for (const row of document.rows) {
+      const value = (column: Column) => columns[column] === null ? '' : row.cells[columns[column]]?.trim() ?? ''
+      if (row.cells.length !== document.headers.length) {
+        errors.push({ filename, line: row.line, error: '列数与表头不同' })
+        continue
+      }
+      const date = csvDate(value('date'), mapping.dateOrder)
+      const amount = csvAmount(value('amount'))
+      let type: BillType | undefined
+      if (typeMode === 'column') {
+        const label = normalize(value('type'))
+        if (recognizedIncome ? label === recognizedIncome : incomeValues.includes(label)) type = 'income'
+        if (recognizedExpense ? label === recognizedExpense : expenseValues.includes(label)) type = 'expense'
+      } else if (typeMode === 'signed') type = amount !== null && amount < 0 ? 'expense' : 'income'
+      else type = typeMode
+      const accountName = normalize(value('account'))
+      const accountId = (accountName === '未关联' ? undefined : accounts.get(accountName)?.id) ?? fallbackAccount?.id
+      if (!date || !amount || !type || !accountId) {
+        const error = !date ? '日期无效' : !amount ? '金额须为非零且最多两位小数' : !type ? '无法识别收支类型' : '请选择默认账户'
+        errors.push({ filename, line: row.line, error })
+        continue
+      }
+      validCount++
+      const name = value('category')
+      const category = getCategory(type, name, type === 'income' ? mapping.incomeCategory : mapping.expenseCategory)
+      category.count++
+      if (category.error) continue
+      const categoryId = 'categoryId' in category.choice ? category.choice.categoryId : ''
+      const newCategory = 'newName' in category.choice ? category.choice.newName.trim() : undefined
+      const categoryName = newCategory ?? byId.get(categoryId)!.name
+      const bill: BillInput = { date, type, accountId, categoryId, amountFen: Math.abs(amount), note: value('note') }
+      const key = duplicateBillKey(bill, categoryName)
+      const occurrence = (fileCounts.get(key) ?? 0) + 1
+      fileCounts.set(key, occurrence)
+      if (occurrence > 1) sameFileRepeats++
+      if (occurrence <= (mergedCounts.get(key) ?? 0)) {
+        crossFileDuplicates++
+        continue
+      }
+      const existingCount = localCounts.get(key) ?? 0
+      entries.push({ filename, line: row.line, bill, newCategory, categoryName, existingCount, duplicate: occurrence <= existingCount })
+    }
+
+    for (const [key, count] of fileCounts) {
+      if (count > (mergedCounts.get(key) ?? 0)) mergedCounts.set(key, count)
+    }
+  }
+  return { entries, errors, missing, categories: [...mapped.values()], crossFileDuplicates, sameFileRepeats, validCount }
 }

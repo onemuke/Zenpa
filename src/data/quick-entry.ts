@@ -71,6 +71,17 @@ export function evaluateAmountExpression(expr: string): number | null {
   return total > 0n && total <= BigInt(MAX_AMOUNT) ? Number(total) : null
 }
 
+export function appendAmountKey(value: string, key: string, wholeDigits: number) {
+  if (key === 'Backspace') return value.slice(0, -1)
+  if (key === '+' || key === '-') return value ? value.replace(/[+-]$/, '') + key : ''
+  const term = value.split(/[+-]/).at(-1) ?? ''
+  if (key === '.') return term.includes('.') ? value : value + (term ? '.' : '0.')
+  if (term === '0') return value.slice(0, -1) + key
+  const [whole, decimals] = term.split('.')
+  if (decimals === undefined ? whole.length >= wholeDigits : decimals.length >= 2) return value
+  return value + key
+}
+
 export function orderTemplates<T extends Template>(templates: T[], bills: Bill[]) {
   const usage = new Map<string, { count: number; latest: string }>()
   for (const bill of bills) {

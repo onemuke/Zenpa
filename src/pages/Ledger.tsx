@@ -1,12 +1,13 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, money, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
-import { BillDay } from '../ui/BillDay'
+import { BillDay, type LedgerActions } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
 import { P4HeroTitle, Television } from '../ui/p4'
+import { useMonthPull } from '../ui/use-month-pull'
 import { useRepository } from '../ui/RepositoryProvider'
 
 const shortcuts = [
@@ -138,9 +139,20 @@ function LedgerSummaryArt() {
   </svg>
 }
 
-function LedgerDays({ bills, data, today, editBill, mask }: {
-  bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; mask: boolean
+function LedgerDays({ bills, data, today, editBill, mask, actions }: {
+  bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; mask: boolean; actions: Omit<LedgerActions, 'openId' | 'setOpen'>
 }) {
+  const [openId, setOpen] = useState<string>()
+  useEffect(() => {
+    if (!openId) return
+    const close = () => setOpen(undefined)
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('[data-swipe-open]')) close()
+    }
+    window.addEventListener('scroll', close, { passive: true })
+    document.addEventListener('pointerdown', outside)
+    return () => { window.removeEventListener('scroll', close); document.removeEventListener('pointerdown', outside) }
+  }, [openId])
   const [entrances] = useState(() => new Map(bills.slice(0, 8).map((bill, index) => [bill.id, index])))
   const days = new Map<string, Bill[]>()
   for (const bill of bills) {
@@ -151,15 +163,21 @@ function LedgerDays({ bills, data, today, editBill, mask }: {
   return <div className="ledger-days" aria-label="流水明细">
     {[...days].map(([date, records]) =>
       <BillDay key={date} date={date} bills={records} data={data} today={today} editBill={editBill}
-        mask={mask} entrances={entrances} />)}
+        mask={mask} entrances={entrances} actions={{ ...actions, openId, setOpen }} />)}
   </div>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder }: {
-  data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: () => void
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, actions, chart, highlight }: {
+  data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id']) => void
+  actions: Omit<LedgerActions, 'openId' | 'setOpen'>; chart: (type: Bill['type']) => void
+  highlight?: { id: string; sequence: number }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
 }) {
+  const page = useRef<HTMLDivElement>(null)
+  const current = today.slice(0, 7)
+  const latest = useMemo(() => data.bills.reduce((last, bill) => bill.date.slice(0, 7) > last ? bill.date.slice(0, 7) : last, current), [data.bills, current])
+  const pull = useMonthPull(page, month, latest, onMonth)
   const repository = useRepository()
   const maskTask = useAction()
   const reminderTask = useAction()
@@ -169,7 +187,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const spending = monthlySpending(monthBills, month)
   const overBudget = data.budgets.some(row => row.month === month && budgetUsage(row, spending).over)
 
-  return <div className="ledger-page">
+  return <div className="ledger-page" ref={page}>
     <header className="ledger-hero">
       <P4HeroTitle title="明细">
         <MonthControl month={month} onChange={onMonth} trigger={open =>
@@ -179,6 +197,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               <strong>{Number(month.slice(5))}月 <Icon name="caret-down" size={11} /></strong>
             </Television>
           </button>} />
+        {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => onMonth(current)}>今</button>}
         <div className="ledger-tools">
           <button type="button" className="icon-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={22} /></button>
           <button type="button" className="icon-button" aria-label={maskAmounts ? '显示金额' : '隐藏金额'}
@@ -187,18 +206,20 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
           </button>
         </div>
       </P4HeroTitle>
-      <dl className="ledger-summary">
+      <div className="ledger-summary">
         <LedgerSummaryArt />
         {summaryCards.map(({ type, label }) => {
           const amount = maskAmounts ? '••••' : amountText(totals[type], 2, true)
           const digits = amount.replace(/[.,]/g, '').length
           const amountWidth = digits * .68 + (amount.length - digits) * .28 + .25
-          return <div key={type} className={'ledger-total ledger-total-' + type}>
-            <dt>{label}</dt>
-            <dd style={{ '--amount-width': amountWidth } as CSSProperties}>{amount}</dd>
-          </div>
+          return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
+            aria-label={'查看' + label + '图表'} onClick={() => chart(type)}>
+            <span className="ledger-total-label">{label}</span>
+            <span className="ledger-total-amount" key={highlight?.sequence ?? 0} data-refreshed={highlight ? '' : undefined}
+              style={{ '--amount-width': amountWidth } as CSSProperties}>{amount}</span>
+          </button>
         })}
-      </dl>
+      </div>
       <nav className="ledger-shortcuts" aria-label="快捷入口">
         {shortcuts.map(({ id, label }) =>
           <button type="button" key={id} onClick={() => shortcut(id)}
@@ -229,9 +250,13 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
       </article>)}
       {reminderTask.error && <p className="form-error" role="alert">{reminderTask.error}</p>}
     </section>}
-    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} mask={maskAmounts} />
+    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} mask={maskAmounts} actions={actions} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
-      <button type="button" className="secondary-button" onClick={newBill}>记一笔</button>
+      <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
     </Empty>}
+    {pull && <div className="ledger-pull-hint" data-direction={pull.direction} data-armed={pull.armed}
+      style={{ '--pull-distance': pull.reveal + 'px' } as CSSProperties} role="status">
+      {pull.armed ? '松手' : pull.direction === 'up' ? '上拉' : '下拉'}查看 {Number(pull.target.slice(5))} 月
+    </div>}
   </div>
 }

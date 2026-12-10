@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import { assetPositions, assetTrend } from '../src/data/assets'
 import { accountBalances, creditPosition } from '../src/data/balances'
-import { initialMapping, parseCsv, reviewCsv } from '../src/data/csv'
+import { initialMapping, parseCsv, reviewCsvBatch } from '../src/data/csv'
 import { budgetUsage, monthlySpending } from '../src/data/budgets'
 import { calendarMonth } from '../src/data/calendar'
 import { emptyFilters, queryBills } from '../src/data/bill-query'
@@ -232,7 +232,7 @@ export async function runTests(groups: string[]) {
   await test('H', 'CSV 字段映射、引号换行、金额与日期校验和重复识别', async () => {
     const data = await repository.readSnapshot()
     const pay = data.accounts.find(row => row.id === data.settings.defaultAccountId)!
-    await repository.saveBill({ type: 'expense', amountFen: 110, date: '2025-03-30', accountId: pay.id, categoryId: 'old-food', note: '' })
+    await repository.saveBill({ type: 'expense', amountFen: 110, date: '2025-03-30', accountId: pay.id, categoryId: 'old-food', note: '重复;备注' })
     const csv = 'when;gross;flow;bucket;wallet;description\r\n'
       + '30/03/2025;"¥1.10";O;餐饮;' + pay.name + ';"重复;备注"\r\n'
       + '31/03/2025;"CNY 1,234.60";I;工资;' + pay.name + ';"第一行\r\n第二行' + '"'.repeat(3) + '\r\n'
@@ -243,20 +243,25 @@ export async function runTests(groups: string[]) {
     const doc = parseCsv(csv)
     const mapping = { ...initialMapping(doc, data), columns: { date: 0, amount: 1, type: 2, category: 3, account: 4, note: 5 },
       typeMode: 'column' as const, dateOrder: 'dmy' as const, expenseValue: 'O', incomeValue: 'I' }
-    const review = reviewCsv(doc, mapping, await repository.readSnapshot())
+    const sources = [
+      { filename: '2025.csv', document: doc, mapping },
+      { filename: '2026.csv', document: { ...doc, rows: [doc.rows[0]] }, mapping },
+    ]
+    const review = reviewCsvBatch(sources, await repository.readSnapshot())
+    equal(review.crossFileDuplicates, 1)
     equal(review.entries.length, 3)
     equal(review.errors.map(row => row.line).join(','), '5,6,7')
     equal(review.entries[0].duplicate, true)
     equal(review.entries[1].bill.amountFen, 123460)
     equal(review.entries[1].bill.note, '第一行\n第二行"')
-    equal(review.entries[2].note.includes('备用分类'), true)
-    const safeImport = review.entries.filter(row => !row.duplicate).map(row => ({ bill: row.bill, duplicateAccepted: false }))
+    equal(review.entries[2].newCategory, '外部类别')
+    const safeImport = review.entries.filter(row => !row.duplicate)
     const before = (await repository.readSnapshot()).bills.length
-    await rejects(() => repository.importBills([safeImport[0], { bill: { ...safeImport[1].bill, accountId: 'invalid' }, duplicateAccepted: false }]), '已变更')
+    await rejects(() => repository.importBills([safeImport[0], { ...safeImport[1], bill: { ...safeImport[1].bill, accountId: 'invalid' } }]), '已变更')
     equal((await repository.readSnapshot()).bills.length, before)
     equal(await repository.importBills(safeImport), 2)
-    await rejects(() => repository.importBills(safeImport), '疑似重复')
-    equal(await repository.importBills([{ bill: review.entries[0].bill, duplicateAccepted: true }]), 1)
+    await rejects(() => repository.importBills(safeImport.slice(0, 1)), '疑似重复')
+    equal(await repository.importBills([review.entries[0]]), 1)
     const after = await repository.readSnapshot()
     equal(after.bills.filter(row => row.source === 'import').length, 3)
     const exported = parseCsv(createCsv(after))

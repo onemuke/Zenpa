@@ -1,17 +1,22 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
-import { Icon } from './ui/icons'
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import { CategoryBadge, Icon } from './ui/icons'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
 import { RecordIcon } from './ui/p4'
-import { localDate } from './data/format'
+import { localDate, money } from './data/format'
+import { entryFrom, orderTemplates } from './data/quick-entry'
 import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
-import type { Bill, Snapshot, Workspace } from './data/model'
+import type { Bill, Snapshot, Template, Workspace } from './data/model'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
+import { writeAutoBackup } from './native/auto-backup'
+import { triggerFeedback } from './native/feedback'
+import { notificationPermissionEvent, notificationPlan, syncBookieNotifications } from './native/notifications'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
@@ -22,7 +27,8 @@ import { Statements } from './pages/Statements'
 import { Profile } from './pages/Profile'
 import type { ProfileSection } from './pages/Profile'
 import { Subscriptions } from './pages/Subscriptions'
-import { errorText, useAction } from './ui/controls'
+import { errorText, Sheet, useAction } from './ui/controls'
+import { QuickBillEdit } from './ui/QuickBillEdit'
 import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
@@ -76,6 +82,14 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const [month, setMonth] = useState(() => localDate().slice(0, 7))
   const [profileBudgetMonth, setProfileBudgetMonth] = useState<string>()
   const [editor, setEditor] = useState<(EditorSelection & { session: number }) | null>(null)
+  const [quickEdit, setQuickEdit] = useState<{ bill: Bill; field: 'category' | 'amount' }>()
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [chart, setChart] = useState<{ month: string; type: Bill['type'] }>()
+  const [highlight, setHighlight] = useState<{ id: string; sequence: number }>()
+  const highlightSequence = useRef(0)
+  const quickAction = useAction()
+  const entryPress = useRef<{ timer: number; x: number; y: number }>(undefined)
+  const releaseGuard = useRef<() => void>(undefined)
   const editorSequence = useRef(0)
   const { reduced } = useAnimationPreference()
   const [calendarDate, setCalendarDate] = useState('')
@@ -116,6 +130,34 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     const timer = window.setTimeout(() => setToast(undefined), toast.exitHint ? exitBackWindow : toast.undoId ? 6500 : 3200)
     return () => window.clearTimeout(timer)
   }, [toast])
+  useEffect(() => {
+    if (!highlight) return
+    const timer = window.setTimeout(() => setHighlight(undefined), 900)
+    return () => window.clearTimeout(timer)
+  }, [highlight])
+  useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
+
+  useEffect(() => {
+    if (!data || !Capacitor.isNativePlatform()) return
+    const timer = window.setTimeout(() => { void writeAutoBackup() }, 3000)
+    return () => window.clearTimeout(timer)
+  }, [data, today, workspace])
+
+  const subscriptions = data?.subscriptions
+  const settings = data?.settings
+  const plan = useMemo(() => settings && subscriptions ? notificationPlan({ settings, subscriptions }, book.id, now) : undefined,
+    [settings, subscriptions, book.id, now])
+  useEffect(() => {
+    if (!plan || !Capacitor.isNativePlatform()) return
+    const sync = () => { if (!document.hidden) syncBookieNotifications(plan) }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    window.addEventListener(notificationPermissionEvent, sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener(notificationPermissionEvent, sync)
+    }
+  }, [plan])
 
   const reminder = useMemo(() => data && dailyReminder(data.settings.reminder, data.bills, now), [data, now])
   const reminderSettings = data?.settings.reminder
@@ -136,6 +178,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
 
   function navigate(target: Page, section?: ProfileSection, reminders = false) {
     clearExitHint()
+    if (target !== 'statistics') setChart(undefined)
     if (page !== target || profile !== section) {
       const fromTab = destinations.findIndex(tab => tab.id === page)
       const toTab = destinations.findIndex(tab => tab.id === target)
@@ -181,28 +224,88 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     return () => { void listener.then(handle => handle.remove()) }
   }, [])
 
+  const onNotification = useEffectEvent((route: unknown) => {
+    if (route !== 'ledger' && route !== 'subscriptions') return
+    setSearchOpen(false)
+    setEditor(null)
+    setQuickEdit(undefined)
+    setTemplateOpen(false)
+    navigate(route, undefined, route === 'subscriptions')
+  })
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const listener = LocalNotifications.addListener('localNotificationActionPerformed', event => onNotification(event.notification.extra?.route))
+    return () => { void listener.then(handle => handle.remove()).catch(() => {}) }
+  }, [])
+
   function openEditor(selection: EditorSelection = {}) {
     clearExitHint()
     setEditor({ ...selection, session: ++editorSequence.current })
   }
 
-  function selectMonth(value: string) {
+  const selectMonth = useCallback((value: string) => {
     if (value === month) return
     ledgerScroll.current = 0
     if (page === 'ledger') window.scrollTo(0, 0)
     setMonth(value)
-  }
+  }, [month, page])
 
   function refreshBill(bill: Bill) {
     setData(current => current && { ...current, bills: [...current.bills.filter(row => row.id !== bill.id), bill] })
   }
 
-  function saved(bill: Bill, undoId: string) {
+  function finishBill(bill: Bill, undoId: string, message: string) {
     refreshBill(bill)
-    setEditor(null)
     if (page === 'calendar' || page === 'ledger') selectMonth(bill.date.slice(0, 7))
     if (page === 'calendar') setCalendarDate(bill.date)
-    notify('账单已保存', undoId)
+    setHighlight({ id: bill.id, sequence: ++highlightSequence.current })
+    triggerFeedback('success')
+    notify(message, undoId)
+  }
+
+  function saved(bill: Bill, undoId: string) {
+    setEditor(null)
+    finishBill(bill, undoId, '账单已保存')
+  }
+
+  function cancelEntryPress() {
+    if (entryPress.current) window.clearTimeout(entryPress.current.timer)
+    entryPress.current = undefined
+  }
+
+  function guardLongPressRelease() {
+    // The release can click a template if the sheet opened under the finger.
+    const clear = () => {
+      window.removeEventListener('click', swallow, true)
+      window.removeEventListener('pointerdown', clear, true)
+      releaseGuard.current = undefined
+    }
+    const swallow = (event: MouseEvent) => {
+      if (!event.detail) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      clear()
+    }
+    releaseGuard.current = clear
+    window.addEventListener('click', swallow, true)
+    window.addEventListener('pointerdown', clear, true)
+  }
+
+  function recordEntry() {
+    openEditor(page === 'calendar'
+      ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})
+  }
+
+  async function recordTemplate(template: Template) {
+    const input = entryFrom(template, today)
+    if (!template.amountFen) {
+      setTemplateOpen(false)
+      openEditor({ preset: { ...input, templateId: template.id } })
+      return
+    }
+    const result = await repository.saveBillWithUndo({ ...input, amountFen: template.amountFen }, undefined, template.id)
+    setTemplateOpen(false)
+    finishBill(result.bill, result.undo.id, '账单已保存')
   }
 
   function tab(index: number) {
@@ -211,7 +314,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     const hasNotices = id === 'subscriptions' && notices > 0
     return <button type="button" key={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
-      onClick={() => navigate(id, undefined, hasNotices)}>
+      onClick={() => { if (!active || profile) triggerFeedback('select'); navigate(id, undefined, hasNotices) }}>
       <span className="nav-icon">
         {active && <m.span className="nav-indicator" layoutId={reduced ? undefined : 'current-nav'} transition={motionSpring} aria-hidden="true" />}
         <Icon name={icon} size={22} active={active} />
@@ -231,7 +334,24 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
                 {...(!reduced && pageMotion(pageDirection))}>
               {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth}
-                search={() => { clearExitHint(); setSearchOpen(true) }} newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
+                search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
+                chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
+                actions={{ add: date => openEditor({ date }), edit: (bill, field) => setQuickEdit({ bill, field }),
+                  busy: quickAction.busy, highlight: highlight?.id,
+                  repeat: bill => void quickAction.run(async () => {
+                    try {
+                      const result = await repository.saveBillWithUndo({ ...entryFrom(bill, today), amountFen: bill.amountFen })
+                      finishBill(result.bill, result.undo.id, '已再记一笔')
+                    } catch (error) { notify(errorText(error), undefined, true) }
+                  }),
+                  remove: bill => void quickAction.run(async () => {
+                    try {
+                      const change = await repository.deleteBills([bill.id])
+                      triggerFeedback('danger')
+                      notify('已删除账单', change?.id)
+                    } catch (error) { notify(errorText(error), undefined, true) }
+                  }),
+                }}
                 reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
                   preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
                 })}
@@ -243,10 +363,10 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
                 onMonth={profileBudgetMonth ? setProfileBudgetMonth : selectMonth} back={() => navigate('ledger')} notify={notify} />}
               {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
-                <Statistics data={data} today={today} back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />
+                <Statistics data={data} today={today} initial={chart} back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />
               </Suspense>}
-              {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump}
-                recorded={bill => { refreshBill(bill); notify('扣款已记入账单') }} />}
+              {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump} notify={notify}
+                recorded={bill => { refreshBill(bill); triggerFeedback('success'); notify('扣款已记入账单') }} />}
               {page === 'gear' && <Gear data={data} today={today} notify={notify} />}
               {page === 'profile' && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
                 if (value === 'budgets') {
@@ -288,12 +408,43 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         {tab(0)}{tab(1)}
         <m.button type="button" className="nav-entry" disabled={!data || !!readError}
           whileTap={reduced || !data || !!readError ? undefined : { scale: .94 }} transition={pressSpring}
-          onClick={() => openEditor(page === 'calendar' ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})}>
+          onPointerDown={event => {
+            if (!event.isPrimary || event.button !== 0) return
+            cancelEntryPress()
+            entryPress.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => {
+              guardLongPressRelease()
+              triggerFeedback('select')
+              if (data?.templates.length) { quickAction.clearError(); setTemplateOpen(true) }
+              else recordEntry()
+            }, 350) }
+          }} onPointerMove={event => {
+            const start = entryPress.current
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelEntryPress()
+          }} onPointerUp={cancelEntryPress} onPointerCancel={cancelEntryPress} onPointerLeave={cancelEntryPress}
+          onContextMenu={event => event.preventDefault()}
+          onClick={recordEntry}>
           <RecordIcon />
           <span className="nav-entry-label">记账</span>
         </m.button>
         {tab(2)}{tab(3)}
       </m.nav></LayoutGroup>
+      <DialogPresence>{data && templateOpen && <Sheet title="模板速记" compact busy={quickAction.busy} close={() => setTemplateOpen(false)}>
+        <div className="sheet-scroll template-quick-list">
+          {orderTemplates(data.templates, data.bills).slice(0, 6).map(template => <button type="button" className="record-row"
+            key={template.id} disabled={quickAction.busy} onClick={() => void quickAction.run(() => recordTemplate(template))}>
+            <CategoryBadge category={data.categories.find(category => category.id === template.categoryId)} type={template.type} />
+            <span className="row-copy"><strong>{template.name}</strong></span>
+            {template.amountFen !== undefined && <strong className="row-money">{data.settings.home.maskAmounts ? '••••' : money(template.amountFen)}</strong>}
+          </button>)}
+          {quickAction.error && <p className="form-error" role="alert">{quickAction.error}</p>}
+        </div>
+      </Sheet>}</DialogPresence>
+      <DialogPresence>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
+        categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
+          const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes }, quickEdit.bill)
+          setQuickEdit(undefined)
+          finishBill(result.bill, result.undo.id, '账单已保存')
+        }} />}</DialogPresence>
       <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} openBill={bill => {
         setSearchOpen(false)
         openEditor({ bill })

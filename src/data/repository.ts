@@ -1,10 +1,10 @@
 import Dexie, { liveQuery } from 'dexie'
 import type { Table } from 'dexie'
-import { ICON_LIBRARY, categoryIconFallback, isIconColor, isRecordIcon } from './icon-catalog'
+import { ICON_LIBRARY, categoryIconFallback, iconCatalog, iconKeys, isBrandIcon, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { billFingerprint } from './bill-undo'
 import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
-import { duplicateBillKey } from './csv'
+import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
 import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates } from './quick-entry'
@@ -137,6 +137,23 @@ function savedIcon(appearance: IconAppearance): IconAppearance {
   if (appearance.icon !== undefined && !isRecordIcon(appearance.icon)) throw new Error('请选择有效的图标')
   if (appearance.color !== undefined && !isIconColor(appearance.color)) throw new Error('请选择有效的主题色')
   return { icon: appearance.icon, iconLibrary: appearance.icon ? ICON_LIBRARY : undefined, color: appearance.color }
+}
+
+function importedCategoryIcon(name: string, type: BillType) {
+  const query = searchKey(name)
+  let icon = categoryIconFallback(type)
+  let best = 0
+  for (const id of iconKeys) {
+    if (isBrandIcon(id)) continue
+    const [label,,, keywords] = iconCatalog[id]
+    for (const token of [label, ...keywords.split(/\s+/)]) {
+      const word = searchKey(token)
+      const score = query === word ? 100 + word.length : query.includes(word) ? word.length
+        : query.length >= 2 && word.includes(query) ? query.length - .5 : 0
+      if (score > best) { best = score; icon = id }
+    }
+  }
+  return icon
 }
 
 export function repositoryForBook(bookId: string) {
@@ -798,22 +815,43 @@ export function repositoryForBook(bookId: string) {
       const [existing, categories, accounts] = await Promise.all([
         inBook(db.bills).toArray(), inBook(db.categories).toArray(), inBook(db.accounts).toArray(),
       ])
-      const known = new Set(existing.map(duplicateBillKey))
-      const categoryTypes = new Map(categories.map(row => [row.id, row.type]))
+      const byId = new Map(categories.map(row => [row.id, row]))
+      const byName = new Set(categories.map(row => csvCategoryKey(row.type, row.name)))
+      const additions = new Map<string, Stored<Category>>()
+      const nextOrder = {
+        expense: categories.filter(row => row.type === 'expense').reduce((max, row) => Math.max(max, row.order + 1), 0),
+        income: categories.filter(row => row.type === 'income').reduce((max, row) => Math.max(max, row.order + 1), 0),
+      }
+      const known = new Map<string, number>()
+      for (const bill of existing) {
+        const key = duplicateBillKey(bill, byId.get(bill.categoryId)?.name ?? bill.categoryId)
+        known.set(key, (known.get(key) ?? 0) + 1)
+      }
       const activeAccounts = new Set(accounts.filter(row => !row.disabled).map(row => row.id))
       const createdAt = new Date().toISOString()
-      const bills = rows.map(({ bill, duplicateAccepted }) => {
-        const { amountFen, type, categoryId, accountId, date, note } = bill
+      const bills = rows.map(({ bill, newCategory, existingCount }) => {
+        const { amountFen, type, accountId, date, note } = bill
         checkAmount(amountFen)
         if (!validDate(date)) throw new Error('导入数据中存在无效日期')
-        if (!activeAccounts.has(accountId) || categoryTypes.get(categoryId) !== type) {
-          throw new Error('部分导入账户或分类已变更，请更新映射')
+        let category: Category | undefined = byId.get(bill.categoryId)
+        if (newCategory !== undefined) {
+          const name = checkName(newCategory)
+          const key = csvCategoryKey(type, name)
+          if (byName.has(key)) throw new Error('分类已变更，请更新映射')
+          category = additions.get(key)
+          if (!category) {
+            const appearance = savedIcon({ icon: importedCategoryIcon(name, type) })
+            const created = scoped<Category>({ id: id(), name, type, order: nextOrder[type]++, ...appearance })
+            additions.set(key, created)
+            category = created
+          }
         }
-        const key = duplicateBillKey(bill)
-        if (known.has(key) && !duplicateAccepted) throw new Error('发现新的疑似重复账单，请检查当前导入预览')
-        known.add(key)
-        return scoped<Bill>({ amountFen, type, categoryId, accountId, date, note, source: 'import', id: id(), createdAt })
+        if (!activeAccounts.has(accountId) || category?.type !== type) throw new Error('部分导入账户或分类已变更，请更新映射')
+        const key = duplicateBillKey(bill, category.name)
+        if ((known.get(key) ?? 0) !== existingCount) throw new Error('发现新的疑似重复账单，请检查当前导入预览')
+        return scoped<Bill>({ amountFen, type, categoryId: category.id, accountId, date, note, source: 'import', id: id(), createdAt })
       })
+      await db.categories.bulkAdd([...additions.values()])
       await db.bills.bulkAdd(bills)
       return bills.length
     })

@@ -1,3 +1,4 @@
+import { requestBookieNotifications } from '../native/notifications'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, motionSpring, useAnimationPreference } from '../ui/animation'
 import { useEffect, useRef, useState } from 'react'
@@ -23,8 +24,8 @@ function dueLabel(days: number) {
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const weekdayIndex = (date: string) => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7
 
-export function Subscriptions({ data, today, jump, recorded }: {
-  data: Snapshot; today: string; jump: number; recorded: (bill: Bill) => void
+export function Subscriptions({ data, today, jump, recorded, notify }: {
+  data: Snapshot; today: string; jump: number; recorded: (bill: Bill) => void; notify: (text: string) => void
 }) {
   const [view, setView] = useState<keyof typeof views | 'all'>('overview')
   const [edit, setEdit] = useState<Subscription | 'new' | null>(null)
@@ -268,7 +269,7 @@ export function Subscriptions({ data, today, jump, recorded }: {
     <DialogPresence>{selected && !edit && <SubscriptionDetail key="subscription-detail" item={selected} data={data} today={today}
       close={() => setSelectedId('')} edit={() => setEdit(selected)} recorded={recorded} />}</DialogPresence>
     <DialogPresence>{edit && <SubscriptionEditor key="subscription-editor" item={edit === 'new' ? undefined : edit} data={data} today={today}
-      close={() => setEdit(null)} saved={item => { setEdit(null); setFilter('all'); setTicketId(item.id); open(item) }} />}</DialogPresence>
+      close={() => setEdit(null)} saved={item => { setEdit(null); setFilter('all'); setTicketId(item.id); open(item); if (item.status === 'active') void requestBookieNotifications(notify) }} />}</DialogPresence>
     <DialogPresence>{payment && <PaymentEditor key="quick-payment" item={payment} today={today} allowEarly close={() => setPayment(null)}
       recorded={bill => { setPayment(null); recorded(bill) }} />}</DialogPresence>
   </div>
