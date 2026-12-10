@@ -17,7 +17,7 @@ import { Accounts } from './Accounts'
 import { Templates } from './Templates'
 import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
-import { P4HeroTitle } from '../ui/p4'
+import { Impact, P4HeroTitle, Spark } from '../ui/p4'
 
 const Assets = lazy(() => import('./Assets'))
 
@@ -44,27 +44,38 @@ export function Profile({ data, today, section, navigate, notify }: {
   if (section === 'settings') return <Settings data={data} back={() => navigate()} notify={notify} />
 
   const { net, totalAssets, totalLiabilities } = assetPositions(data, today)
+  const totals = [
+    { label: '记账总天数', value: new Set(data.bills.map(row => row.date)).size, unit: '天' },
+    { label: '记账总笔数', value: data.bills.length, unit: '笔' },
+  ]
 
   return (
     <>
       <header className="profile-hero">
         <P4HeroTitle title="我的" />
         <dl className="profile-totals">
-          <div><dt>记账总天数</dt><dd>{new Set(data.bills.map(row => row.date)).size}</dd></div>
-          <div><dt>记账总笔数</dt><dd>{data.bills.length}</dd></div>
+          {totals.map(({ label, value, unit }) => <div key={label}>
+            <dt>{label}</dt>
+            <dd data-long={value > 999}>
+              <Impact className="profile-total-impact" />
+              <strong>{value}</strong><small>{unit}</small>
+            </dd>
+          </div>)}
         </dl>
       </header>
       <MonthlyBudget data={data} month={today.slice(0, 7)} open={() => navigate('budgets')} />
-      <button type="button" className="card profile-card" onClick={() => navigate('assets')}>
-        <span className="profile-card-title"><strong>资产管家</strong><Icon name="caret-right" size={17} /></span>
+      <button type="button" className="card profile-card profile-assets" onClick={() => navigate('assets')}>
+        <span className="profile-card-title">
+          <strong>资产管家<Spark className="profile-asset-spark" /></strong><Icon name="caret-right" size={17} />
+        </span>
         <span className="profile-asset-values">
-          <span><small>净资产</small><strong>{money(net)}</strong></span>
+          <span data-negative={net < 0n}><small>净资产</small><strong>{money(net)}</strong></span>
           <span><small>资产</small><strong>{money(totalAssets)}</strong></span>
           <span><small>负债</small><strong>{money(totalLiabilities)}</strong></span>
         </span>
       </button>
-      <section className="card profile-menu">
-        {sections.map(({ id, name, icon }) => <button className="record-row" key={id}
+      <section className="profile-links" aria-label="账本管理">
+        {sections.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
           type="button" onClick={() => navigate(id)}>
           <span className="record-icon"><Icon name={icon} /></span>
           <span className="row-copy"><strong>{name}</strong></span>
@@ -80,8 +91,10 @@ function MonthlyBudget({ data, month, open }: { data: Snapshot; month: string; o
   const budget = budgets.find(row => row.categoryId === '') ?? {
     id: '', month, categoryId: '', amountFen: budgets.reduce((sum, row) => sum + row.amountFen, 0),
   }
-  if (!budget.amountFen) return <button type="button" className="card profile-card" onClick={open}>
-    <span className="profile-card-title"><strong>设置本月预算</strong><Icon name="caret-right" size={17} /></span>
+  if (!budget.amountFen) return <button type="button" className="record-row profile-entry profile-budget-entry" onClick={open}>
+    <span className="record-icon"><Icon name="gauge" /></span>
+    <span className="row-copy"><strong>设置本月预算</strong></span>
+    <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
   const { limit, used, remaining, over } = budgetUsage(budget, monthlySpending(data.bills, month))

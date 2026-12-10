@@ -9,7 +9,7 @@ import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, Sheet } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
-import { Impact } from '../ui/p4'
+import { Impact, LedgerBackButton } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
@@ -79,9 +79,7 @@ export default function Statistics({ data, today, back, editBill }: {
   return <div className="stats-page">
     <header className="stats-header">
       <div className="stats-headline">
-        <button type="button" className="icon-button stats-back" aria-label="返回明细" onClick={back}>
-          <Icon name="arrow-left" size={20} />
-        </button>
+        <LedgerBackButton back={back} />
         <h1 className="stats-type">
           <button type="button" data-type={type} aria-label={`当前${typeLabel}，切换到${type === 'expense' ? '收入' : '支出'}`}
             onClick={() => setType(current => current === 'expense' ? 'income' : 'expense')}>

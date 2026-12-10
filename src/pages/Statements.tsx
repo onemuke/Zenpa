@@ -1,11 +1,19 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { amountText } from '../data/format'
 import type { Bill } from '../data/model'
 import { statementTotals } from '../data/statements'
 import { Select } from '../ui/controls'
 import { Icon } from '../ui/icons'
+import { LedgerBackButton, Spark } from '../ui/p4'
 
 const zero = { income: 0n, expense: 0n, balance: 0n }
+
+function StatementAmount({ value }: { value: bigint }) {
+  const groups = amountText(value, 2, true).split(',')
+  return groups.map((group, index) => <Fragment key={index}>
+    {group}{index < groups.length - 1 && <>,<wbr /></>}
+  </Fragment>)
+}
 
 export function Statements({ bills, today, month, back, openMonth }: {
   bills: Bill[]; today: string; month: string; back: () => void; openMonth: (month: string) => void
@@ -23,10 +31,11 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const scope = annual ? '总' : '年'
   const summary = annual ? total : years.get(year) ?? zero
   const rows = annual ? yearOptions : monthKeys.sort().reverse()
+  const activePeriod = annual ? year : month
 
   return <div className="statements-page">
     <header className="statements-header">
-      <button type="button" className="back-button" onClick={back}><Icon name="arrow-left" size={17} />明细</button>
+      <LedgerBackButton back={back} />
       <div className="segmented" role="group" aria-label="账单周期">
         <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>月账单</button>
         <button type="button" aria-pressed={annual} onClick={() => setAnnual(true)}>年账单</button>
@@ -36,11 +45,11 @@ export function Statements({ bills, today, month, back, openMonth }: {
       </Select>}
     </header>
     <section className="statement-summary" aria-label={scope + '账单汇总'}>
-      <span className="statement-watermark" aria-hidden="true">¥</span>
+      <span className="statement-watermark" aria-hidden="true">¥<Spark className="statement-spark" /></span>
       <dl>
-        <div><dt>{scope}结余</dt><dd>{amountText(summary.balance, 2, true)}</dd></div>
-        <div><dt>{scope}收入</dt><dd>{amountText(summary.income, 2, true)}</dd></div>
-        <div><dt>{scope}支出</dt><dd>{amountText(summary.expense, 2, true)}</dd></div>
+        <div className="statement-balance"><dt>{scope}结余</dt><dd><StatementAmount value={summary.balance} /></dd></div>
+        <div className="statement-subtotal"><dt>{scope}收入</dt><dd><StatementAmount value={summary.income} /></dd></div>
+        <div className="statement-subtotal"><dt>{scope}支出</dt><dd><StatementAmount value={summary.expense} /></dd></div>
       </dl>
     </section>
     <table className="statement-table" aria-label={annual ? '年账单明细' : Number(year) + '年月账单明细'}>
@@ -53,16 +62,17 @@ export function Statements({ bills, today, month, back, openMonth }: {
       </tr></thead>
       <tbody>{rows.map(key => {
         const amounts = (annual ? years : months).get(key) ?? zero
-        return <tr key={key}>
-          <th scope="row"><button type="button" onClick={() => {
+        const current = key === activePeriod
+        return <tr key={key} data-current={current}>
+          <th scope="row"><button type="button" aria-current={current || undefined} onClick={() => {
             if (annual) {
               setSelectedYear(key)
               setAnnual(false)
             } else openMonth(key)
           }}>{annual ? Number(key) + '年' : Number(key.slice(5)) + '月'}</button></th>
-          <td>{amountText(amounts.income, 2, true)}</td>
-          <td>{amountText(amounts.expense, 2, true)}</td>
-          <td>{amountText(amounts.balance, 2, true)}</td>
+          <td><StatementAmount value={amounts.income} /></td>
+          <td><StatementAmount value={amounts.expense} /></td>
+          <td><StatementAmount value={amounts.balance} /></td>
           <td aria-hidden="true"><Icon name="caret-right" size={14} /></td>
         </tr>
       })}</tbody>

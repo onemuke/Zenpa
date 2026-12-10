@@ -1,4 +1,11 @@
 import type { ReactNode } from 'react'
+import { Icon } from './icons'
+
+export function LedgerBackButton({ back }: { back: () => void }) {
+  return <button type="button" className="icon-button ledger-back-button" aria-label="返回明细" onClick={back}>
+    <Icon name="arrow-left" size={20} />
+  </button>
+}
 
 export function P4HeroTitle({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="p4-page-hero">

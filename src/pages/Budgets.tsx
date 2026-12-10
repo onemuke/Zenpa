@@ -5,7 +5,8 @@ import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, money, parseAmount } from '../data/format'
 import type { Budget, Snapshot } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, Empty, MonthControl, Select, Sheet, SubHeader, useAction } from '../ui/controls'
+import { Confirm, Empty, MonthControl, PageHeader, Select, Sheet, useAction } from '../ui/controls'
+import { LedgerBackButton } from '../ui/p4'
 
 export function Budgets({ data, month, onMonth, back, notify }: {
   data: Snapshot; month: string; onMonth: (value: string) => void; back: () => void; notify: (value: string) => void
@@ -21,7 +22,8 @@ export function Budgets({ data, month, onMonth, back, notify }: {
   })
 
   return <>
-    <SubHeader title="预算" back={back} backLabel="账单" action={<MonthControl month={month} onChange={onMonth} />} />
+    <LedgerBackButton back={back} />
+    <PageHeader title="预算" action={<MonthControl month={month} onChange={onMonth} />} />
     <section className="card budget-card">
       <div className="section-heading"><h2>月度总预算</h2>
         <button className="secondary-button" type="button" onClick={() => setEditing(total ?? 'total')}>{total ? '编辑' : '设置预算'}</button>
