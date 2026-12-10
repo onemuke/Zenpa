@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, monthLabel, summarize } from '../data/format'
@@ -6,7 +6,7 @@ import type { Bill, Snapshot } from '../data/model'
 import { BillDay } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
-import { Impact, P4HeroTitle, Television } from '../ui/p4'
+import { P4HeroTitle, Television } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
 const shortcuts = [
@@ -20,6 +20,123 @@ const summaryCards = [
   { type: 'income', label: '收入' },
   { type: 'expense', label: '支出' },
 ] as const
+
+const INCOME_PANEL = 'M 9 18 L 194 18 L 178 96 L 17 104 Z'
+const EXPENSE_PANEL = 'M 184 13 L 360 4 L 347 104 L 156 108 L 169 75 L 157 62 L 175 47 Z'
+const IMPACT_OUTER = 'M 184 55 L 191 79 L 206 66 L 197 84 L 215 91 L 195 95 L 201 107 L 188 99 L 183 121 L 178 99 L 164 106 L 172 93 L 152 89 L 173 83 L 163 64 L 179 78 Z'
+const IMPACT_MID = 'M 184 63 L 189 81 L 200 72 L 194 85 L 207 90 L 193 93 L 197 102 L 187 96 L 183 112 L 180 96 L 170 101 L 175 92 L 161 89 L 176 84 L 169 71 L 180 80 Z'
+const IMPACT_CORE = 'M 184 74 L 187 84 L 194 80 L 190 87 L 198 90 L 189 91 L 191 96 L 186 93 L 183 101 L 181 93 L 176 95 L 178 91 L 172 89 L 179 86 L 176 79 L 182 84 Z'
+
+function LedgerSummaryArt() {
+  const uid = useId().replace(/:/g, '')
+  const incomeClip = `${uid}-inc-clip`
+  const expenseClip = `${uid}-exp-clip`
+  const houndstooth = `${uid}-hound`
+  const stripes = `${uid}-stripes`
+  const creamDots = `${uid}-cdots`
+  const goldDots = `${uid}-gdots`
+  const creamGrad = `${uid}-cgrad`
+  const yellowGrad = `${uid}-ygrad`
+  const creamMask = `${uid}-cmask`
+  const goldMask = `${uid}-gmask`
+  const maskCreamGrad = `${uid}-mcgrad`
+  const maskTrGrad = `${uid}-mtrgrad`
+  const maskBlGrad = `${uid}-mblgrad`
+
+  return <svg className="ledger-summary-art" viewBox="0 0 368 116" aria-hidden="true" focusable="false">
+    <defs>
+      <clipPath id={incomeClip}><path d={INCOME_PANEL} /></clipPath>
+      <clipPath id={expenseClip}><path d={EXPENSE_PANEL} /></clipPath>
+
+      <linearGradient id={creamGrad} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#fffdf0" />
+        <stop offset="100%" stopColor="#fdf2ca" />
+      </linearGradient>
+      <linearGradient id={yellowGrad} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#ffe500" />
+        <stop offset="55%" stopColor="#ffe000" />
+        <stop offset="100%" stopColor="#ffd100" />
+      </linearGradient>
+
+      <pattern id={houndstooth} width="12" height="12" y="3" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="#ffffff" />
+        <path fill="#111111" d="M0 0H9L6 3V6H3L0 9ZM12 0V3L9 6H6ZM6 6V9L3 12H0Z" />
+      </pattern>
+
+      <pattern id={stripes} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(26)">
+        <rect width="6.8" height="14" fill="#111111" />
+      </pattern>
+
+      <pattern id={creamDots} width="5.2" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(-10)">
+        <circle cx="2.6" cy="2.6" r="1.25" fill="#d5bc80" />
+      </pattern>
+
+      <pattern id={goldDots} width="5.2" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(-10)">
+        <circle cx="2.6" cy="2.6" r="1.45" fill="#e59300" />
+      </pattern>
+
+      <radialGradient id={maskCreamGrad} cx="20" cy="102" r="72" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
+        <stop offset="58%" stopColor="#ffffff" stopOpacity="0.34" />
+        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+      </radialGradient>
+      <mask id={creamMask}><rect x="0" y="0" width="200" height="116" fill={`url(#${maskCreamGrad})`} /></mask>
+
+      <radialGradient id={maskTrGrad} cx="350" cy="30" r="68" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.4" />
+        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={maskBlGrad} cx="168" cy="86" r="66" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
+        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.42" />
+        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+      </radialGradient>
+      <mask id={goldMask}>
+        <rect x="148" y="0" width="220" height="116" fill={`url(#${maskTrGrad})`} />
+        <rect x="148" y="0" width="220" height="116" fill={`url(#${maskBlGrad})`} />
+      </mask>
+    </defs>
+
+    {/* Left Plate: Income */}
+    <g clipPath={`url(#${incomeClip})`}>
+      <rect x="4" y="12" width="196" height="98" fill={`url(#${creamGrad})`} />
+      <rect x="4" y="12" width="196" height="98" fill={`url(#${creamDots})`} mask={`url(#${creamMask})`} />
+      <path d="M 4 14 L 198 14 L 198 31 L 4 46 Z" fill={`url(#${houndstooth})`} />
+    </g>
+    <path d={INCOME_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
+
+    {/* Right Plate: Expense */}
+    <g clipPath={`url(#${expenseClip})`}>
+      <rect x="148" y="0" width="220" height="114" fill={`url(#${yellowGrad})`} />
+      <rect x="148" y="0" width="220" height="114" fill={`url(#${goldDots})`} mask={`url(#${goldMask})`} />
+      <path d="M 178 10 L 365 0 L 364 24 L 175 34 Z" fill={`url(#${stripes})`} />
+
+      <g transform="translate(274 96) rotate(-7.6)">
+        <rect x="-112" y="-11.4" width="224" height="1.25" fill="#e62e2d" />
+        <rect x="-112" y="-10.15" width="224" height="1.25" fill="#ff9d00" />
+        <rect x="-112" y="-8.9" width="224" height="1.25" fill="#ffe000" />
+        <rect x="-112" y="-7.65" width="224" height="1.25" fill="#24c96b" />
+        <rect x="-112" y="-6.4" width="224" height="1.25" fill="#00b8f4" />
+        <rect x="-112" y="-5.15" width="224" height="1.25" fill="#2d6bff" />
+        <rect x="-112" y="-3.9" width="224" height="1.4" fill="#ffffff" />
+        <rect x="-92" y="-2.5" width="26" height="16" fill="#ffffff" />
+        <rect x="-66" y="-2.5" width="26" height="16" fill="#ffe000" />
+        <rect x="-40" y="-2.5" width="26" height="16" fill="#00d2ff" />
+        <rect x="-14" y="-2.5" width="26" height="16" fill="#2ce074" />
+        <rect x="12" y="-2.5" width="26" height="16" fill="#ff3b9a" />
+        <rect x="38" y="-2.5" width="26" height="16" fill="#ff3b30" />
+        <rect x="64" y="-2.5" width="28" height="16" fill="#2d6bff" />
+      </g>
+    </g>
+    <path d={EXPENSE_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
+
+    {/* Comic Impact Spark */}
+    <path d={IMPACT_OUTER} fill="#111111" stroke="#111111" strokeWidth="1.5" strokeLinejoin="miter" strokeMiterlimit="8" />
+    <path d={IMPACT_MID} fill="#ffd219" />
+    <path d={IMPACT_CORE} fill="#fffbe2" />
+  </svg>
+}
 
 function LedgerDays({ bills, data, today, editBill, mask }: {
   bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; mask: boolean
@@ -70,12 +187,14 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         </div>
       </P4HeroTitle>
       <dl className="ledger-summary">
+        <LedgerSummaryArt />
         {summaryCards.map(({ type, label }) => {
           const amount = maskAmounts ? '••••' : amountText(totals[type], 2, true)
+          const digits = amount.replace(/[.,]/g, '').length
+          const amountWidth = digits * .68 + (amount.length - digits) * .28 + .25
           return <div key={type} className={'ledger-total ledger-total-' + type}>
-            {type === 'expense' && <Impact className="ledger-total-impact" />}
             <dt>{label}</dt>
-            <dd data-long={amount.length > (type === 'expense' ? 9 : 8)}>{amount}</dd>
+            <dd style={{ '--amount-width': amountWidth } as CSSProperties}>{amount}</dd>
           </div>
         })}
       </dl>
