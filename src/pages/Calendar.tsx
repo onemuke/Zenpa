@@ -4,8 +4,8 @@ import { calendarMonth } from '../data/calendar'
 import { dayLabel, money } from '../data/format'
 import type { Bill, BillType, Snapshot } from '../data/model'
 import { BillDay } from '../ui/BillDay'
-import { Empty, MonthControl } from '../ui/controls'
-import { LedgerBackButton, P4HeroTitle } from '../ui/p4'
+import { Empty } from '../ui/controls'
+import { LedgerMonthHeader } from '../ui/p4'
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 0 })
@@ -28,12 +28,7 @@ export function Calendar({ data, month, today, selected, onSelect, onMonth, back
   const day = calendar.days.find(row => row.date === focused)!
   const [selectedDate, selectedWeekday] = dayLabel(day.date, true).split(' ')
   return <div className="calendar-page">
-    <header className="calendar-hero">
-      <P4HeroTitle title="记账日历">
-        <LedgerBackButton back={back} />
-      </P4HeroTitle>
-      <div className="calendar-toolbar"><MonthControl month={month} onChange={onMonth} /></div>
-    </header>
+    <LedgerMonthHeader title="记账日历" month={month} onMonth={onMonth} back={back} />
     <section className="card calendar-card" aria-label="月历">
       <div className="calendar-grid calendar-week" aria-hidden="true">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
       <div className="calendar-grid">

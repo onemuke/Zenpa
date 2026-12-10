@@ -1,12 +1,12 @@
 import { DialogPresence } from '../ui/animation'
-import { Icon } from '../ui/icons'
+import { CategoryBadge, FeatureIcon, Icon } from '../ui/icons'
 import { useState } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, money, parseAmount } from '../data/format'
 import type { Budget, Snapshot } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, Empty, MonthControl, PageHeader, Select, Sheet, useAction } from '../ui/controls'
-import { LedgerBackButton } from '../ui/p4'
+import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
+import { LedgerMonthHeader } from '../ui/p4'
 
 export function Budgets({ data, month, onMonth, back, notify }: {
   data: Snapshot; month: string; onMonth: (value: string) => void; back: () => void; notify: (value: string) => void
@@ -21,47 +21,62 @@ export function Budgets({ data, month, onMonth, back, notify }: {
     return budget ? [{ category, budget }] : []
   })
 
-  return <>
-    <LedgerBackButton back={back} />
-    <PageHeader title="预算" action={<MonthControl month={month} onChange={onMonth} />} />
-    <section className="card budget-card">
-      <div className="section-heading"><h2>月度总预算</h2>
-        <button className="secondary-button" type="button" onClick={() => setEditing(total ?? 'total')}>{total ? '编辑' : '设置预算'}</button>
+  return <div className="budgets-page">
+    <LedgerMonthHeader title="预算" month={month} onMonth={onMonth} back={back} />
+    <section className="card budget-panel budget-total">
+      <div className="section-heading">
+        <h2 className="budget-heading">月度总预算</h2>
+        <button className="secondary-button budget-edit" type="button" aria-label={total ? '编辑月度总预算' : undefined}
+          onClick={() => setEditing(total ?? 'total')}>{total ? '编辑' : '设置预算'}</button>
       </div>
-      {total ? <Usage row={total} spending={spending} /> : <p className="quiet-row">所选月份已支出 {money(spending.get('') ?? 0n)}</p>}
+      {total ? <Usage row={total} spending={spending} /> : <div className="budget-unset">
+        <FeatureIcon name="budgets" size={37} />
+        <div><small>本月已支出</small><strong>{money(spending.get('') ?? 0n)}</strong></div>
+      </div>}
     </section>
-    <section>
-      <div className="section-heading"><h2>分类预算</h2>
-        {categories.length > categoryBudgets.length && <button className="secondary-button" type="button" onClick={() => setEditing('category')}>
-          <Icon name="plus" size={16} />分类预算
+    <section className="budget-categories" aria-label="分类预算">
+      <div className="section-heading">
+        <h2 className="budget-heading">分类预算</h2>
+        {categories.length > categoryBudgets.length && <button className="primary-button budget-edit" type="button"
+          aria-label="新增分类预算" onClick={() => setEditing('category')}>
+          <Icon name="plus" size={16} />新增
         </button>}
       </div>
-      <div className="card profile-menu">
-        {categoryBudgets.length ? categoryBudgets.map(({ category, budget }) => <div className="budget-card" key={budget.id}>
-          <div className="section-heading"><h3>{category.name}</h3>
-            <button className="secondary-button" type="button" onClick={() => setEditing(budget)} aria-label={'编辑' + category.name + '预算'}>编辑</button>
-          </div>
-          <Usage row={budget} spending={spending} />
-        </div>) : <Empty icon={<Icon name="gauge" />} title="还没有分类预算" />}
+      <div className="budget-list">
+        {categoryBudgets.length ? categoryBudgets.map(({ category, budget }) =>
+          <section className="card budget-panel budget-category" key={budget.id}>
+            <div className="section-heading">
+              <h3><CategoryBadge category={category} className="budget-category-icon" size={28} />{category.name}</h3>
+              <button className="secondary-button budget-edit" type="button" onClick={() => setEditing(budget)}
+                aria-label={'编辑' + category.name + '预算'}>编辑</button>
+            </div>
+            <Usage row={budget} spending={spending} />
+          </section>) : <div className="card budget-panel">
+          <Empty icon={<FeatureIcon name="budgets" size={32} />} title="还没有分类预算" />
+        </div>}
       </div>
     </section>
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
-  </>
+  </div>
 }
 
 function Usage({ row, spending }: { row: Budget; spending: Map<string, bigint> }) {
-  const usage = budgetUsage(row, spending)
-  return <div className={'budget-usage' + (usage.over ? ' budget-over' : '')}>
-    <div className="budget-numbers">
-      <div><small>预算</small><strong>{money(usage.limit)}</strong></div>
-      <div><small>已用</small><strong>{money(usage.used)}</strong></div>
-      <div><small>{usage.over ? '已超出' : '剩余'}</small><strong>{money(usage.over ? -usage.remaining : usage.remaining)}</strong></div>
+  const { limit, used, remaining, rate, over } = budgetUsage(row, spending)
+  const fill = Math.min(100, rate)
+  return <div className="budget-usage" data-over={over}>
+    <div className="budget-status">
+      {over && <span className="budget-over-label">超预算</span>}
+      <span>已用 <strong>{rate}%</strong></span>
     </div>
     <div className="budget-progress" role="progressbar" aria-label="预算使用率"
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, usage.rate)} aria-valuetext={usage.rate + '%'}>
-      <span style={{ transform: 'scaleX(' + Math.min(100, usage.rate) / 100 + ')' }} />
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-valuetext={(over ? '超预算，' : '') + '已用 ' + rate + '%'}>
+      <span style={{ transform: 'scaleX(' + fill / 100 + ')' }} />
     </div>
-    <small className="budget-rate">{usage.over ? '超预算 · ' : ''}已用 {usage.rate}%</small>
+    <dl className="budget-numbers">
+      <div><dt>预算</dt><dd>{money(limit)}</dd></div>
+      <div><dt>已用</dt><dd>{money(used)}</dd></div>
+      <div><dt>{over ? '已超出' : '剩余'}</dt><dd>{money(over ? -remaining : remaining)}</dd></div>
+    </dl>
   </div>
 }
 

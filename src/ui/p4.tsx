@@ -1,10 +1,20 @@
 import type { ReactNode } from 'react'
+import { MonthControl } from './controls'
 import { Icon } from './icons'
 
 export function LedgerBackButton({ back }: { back: () => void }) {
   return <button type="button" className="icon-button ledger-back-button" aria-label="返回明细" onClick={back}>
     <Icon name="arrow-left" size={20} />
   </button>
+}
+
+export function LedgerMonthHeader({ title, month, onMonth, back }: {
+  title: string; month: string; onMonth: (value: string) => void; back: () => void
+}) {
+  return <header className="p4-month-hero">
+    <P4HeroTitle title={title}><LedgerBackButton back={back} /></P4HeroTitle>
+    <div className="p4-month-toolbar"><MonthControl month={month} onChange={onMonth} /></div>
+  </header>
 }
 
 export function P4HeroTitle({ title, children }: { title: string; children?: ReactNode }) {
