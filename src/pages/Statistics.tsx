@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useBackHandler } from '../native/back-stack'
 import type { CSSProperties } from 'react'
 import { LayoutGroup, m } from 'motion/react'
 import { amountText, money, monthLabel, shortDate } from '../data/format'
@@ -223,6 +224,7 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   const pointX = point?.x
   const visible = anchorX !== null
   const typeLabel = billTypeLabels[type]
+  useBackHandler(!!selected, () => setActive(undefined))
 
   useLayoutEffect(() => {
     const strip = scroller.current

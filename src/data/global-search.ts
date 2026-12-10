@@ -13,13 +13,6 @@ export function searchKey(value: string) {
   return value.normalize('NFKC').trim().toLocaleLowerCase('zh-CN')
 }
 
-export function indexSearchBills(rows: SearchBill[]) {
-  return rows.map(row => ({
-    row, fields: [row.bill.note, row.book.name, row.category?.name ?? '', row.account?.name ?? '',
-      ...row.tags.map(tag => tag.name)].map(searchKey),
-  }))
-}
-
 export function searchBills<Row extends { bill: Bill }>(index: { row: Row; fields: string[] }[], query: string) {
   const terms = searchKey(query).split(/\s+/).filter(Boolean).map(text => ({
     text, amount: parseAmount(text.replace(/^[¥￥]/, '').replace(/[,]/g, '').replace(/元$/, ''), 2, true),

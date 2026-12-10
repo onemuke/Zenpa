@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bookie</string>
+    <string name="title_activity_main">Bookie</string>
+    <string name="package_name">app.bookie.android</string>
+    <string name="custom_url_scheme">app.bookie.android</string>
+</resources>

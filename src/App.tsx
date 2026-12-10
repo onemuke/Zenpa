@@ -1,5 +1,7 @@
+import { App as CapApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { Icon } from './ui/icons'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
 import { RecordIcon } from './ui/p4'
@@ -9,6 +11,7 @@ import type { BillUndoInfo } from './data/bill-undo'
 import type { Bill, Snapshot, Workspace } from './data/model'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
+import { handleBack } from './native/back-stack'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
@@ -33,6 +36,7 @@ const destinations = [
 type LedgerSubpage = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type Page = typeof destinations[number]['id'] | LedgerSubpage
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
+const exitBackWindow = 2000
 
 export default function App() {
   const [workspace, setWorkspace] = useState<Workspace>()
@@ -76,7 +80,8 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const { reduced } = useAnimationPreference()
   const [calendarDate, setCalendarDate] = useState('')
   const [reminderJump, setReminderJump] = useState(0)
-  const [toast, setToast] = useState<{ text: string; undoId?: string; failed: boolean }>()
+  const [toast, setToast] = useState<{ text: string; undoId?: string; failed?: boolean; exitHint?: boolean }>()
+  const exitBackUntil = useRef(0)
   const [undo, setUndo] = useState<BillUndoInfo>()
   const undoTask = useAction()
   const ledgerScroll = useRef(0)
@@ -108,7 +113,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   }, [])
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(undefined), toast.undoId ? 6500 : 3200)
+    const timer = window.setTimeout(() => setToast(undefined), toast.exitHint ? exitBackWindow : toast.undoId ? 6500 : 3200)
     return () => window.clearTimeout(timer)
   }, [toast])
 
@@ -130,6 +135,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const notices = data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0
 
   function navigate(target: Page, section?: ProfileSection, reminders = false) {
+    clearExitHint()
     if (page !== target || profile !== section) {
       const fromTab = destinations.findIndex(tab => tab.id === page)
       const toTab = destinations.findIndex(tab => tab.id === target)
@@ -149,7 +155,34 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     if (target !== 'ledger') window.scrollTo(0, 0)
   }
 
+  function clearExitHint() {
+    if (!exitBackUntil.current) return
+    exitBackUntil.current = 0
+    setToast(current => current?.exitHint ? undefined : current)
+  }
+
+  const onNativeBack = useEffectEvent(() => {
+    if (handleBack()) { clearExitHint(); return }
+    if (page === 'profile' && profile) { navigate('profile', profile === 'import' ? 'backup' : undefined); return }
+    if (page !== 'ledger') { navigate(page === 'budgets' && profileBudgetMonth ? 'profile' : 'ledger'); return }
+
+    const now = performance.now()
+    if (now < exitBackUntil.current) {
+      clearExitHint()
+      void CapApp.exitApp()
+    } else {
+      exitBackUntil.current = now + exitBackWindow
+      setToast({ text: '再按一次退出', exitHint: true })
+    }
+  })
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const listener = CapApp.addListener('backButton', () => onNativeBack())
+    return () => { void listener.then(handle => handle.remove()) }
+  }, [])
+
   function openEditor(selection: EditorSelection = {}) {
+    clearExitHint()
     setEditor({ ...selection, session: ++editorSequence.current })
   }
 
@@ -198,7 +231,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
                 {...(!reduced && pageMotion(pageDirection))}>
               {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth}
-                search={() => setSearchOpen(true)} newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
+                search={() => { clearExitHint(); setSearchOpen(true) }} newBill={() => openEditor()} editBill={bill => openEditor({ bill })}
                 reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
                   preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
                 })}
@@ -270,7 +303,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
       <AnimatePresence>{toast && <div className="toast-anchor" key="toast">
         <m.div className="toast" {...(!reduced && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
-          <Icon name={toast.failed ? 'close' : 'check-circle'} size={18} active={!toast.failed} />
+          {!toast.exitHint && <Icon name={toast.failed ? 'close' : 'check-circle'} size={18} active={!toast.failed} />}
           <span role={toast.failed ? 'alert' : 'status'}>{toast.text}</span>
           {toast.undoId && toast.undoId === undo?.id && <button className="toast-action" type="button" disabled={undoTask.busy} onClick={() => { if (toast.undoId) undoLast(toast.undoId) }}>撤销</button>}
         </m.div>

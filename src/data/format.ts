@@ -1,4 +1,4 @@
-import type { Bill, Currency, Period, Subscription } from './model'
+import type { Bill, Currency, Period } from './model'
 
 export const MAX_AMOUNT = 9_999_999_999
 const grouped = new Intl.NumberFormat('zh-CN')
@@ -118,15 +118,4 @@ export function summarize(bills: Bill[]) {
     else expense += BigInt(bill.amountFen)
   }
   return { income, expense, balance: income - expense }
-}
-
-export function subscriptionTotals(active: Subscription[]) {
-  const annualByCurrency = new Map<Currency, bigint>()
-  for (const item of active) {
-    const annual = BigInt(item.amountMinor) * BigInt(12 / item.period)
-    annualByCurrency.set(item.currency, (annualByCurrency.get(item.currency) ?? 0n) + annual)
-  }
-  if (!annualByCurrency.size) annualByCurrency.set('CNY', 0n)
-  return [...annualByCurrency].sort(([a], [b]) => a === 'CNY' ? -1 : b === 'CNY' ? 1 : a.localeCompare(b))
-    .map(([currency, annual]) => ({ currency, annual, monthly: (annual + 6n) / 12n }))
 }

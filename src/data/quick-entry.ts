@@ -116,29 +116,9 @@ export function orderQuickCategories(categories: Category[], bills: Bill[]) {
   })
 }
 
-export function recentBills(bills: Bill[]) {
-  return [...bills].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.date.localeCompare(a.date) || a.id.localeCompare(b.id)).slice(0, 8)
-}
-
 export function entryFrom(source: Bill | Template, today = localDate()): Omit<BillInput, 'amountFen'> & { amountFen?: number } {
   return {
     type: source.type, date: today, categoryId: source.categoryId, accountId: source.accountId,
     note: source.note, tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
   }
-}
-
-export function quickAmounts(saved: number[], bills: Bill[], categoryId: string) {
-  const usage = new Map<number, { count: number; latest: string }>()
-  const custom = new Set(saved)
-  for (const bill of bills) {
-    if (bill.categoryId !== categoryId || custom.has(bill.amountFen)) continue
-    const previous = usage.get(bill.amountFen)
-    const date = bill.source === 'import' ? bill.date : bill.createdAt
-    usage.set(bill.amountFen, {
-      count: (previous?.count ?? 0) + 1, latest: previous && previous.latest > date ? previous.latest : date,
-    })
-  }
-  const suggested = [...usage].sort(([, a], [, b]) => b.count - a.count || b.latest.localeCompare(a.latest))
-    .slice(0, 3).map(([amount]) => amount)
-  return [...saved, ...suggested]
 }

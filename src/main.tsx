@@ -1,12 +1,14 @@
+import { Capacitor } from '@capacitor/core'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { AnimationProvider } from './ui/animation'
 import './styles.css'
 
+document.documentElement.toggleAttribute('data-android', Capacitor.getPlatform() === 'android')
 createRoot(document.getElementById('root')!).render(<StrictMode><AnimationProvider><App /></AnimationProvider></StrictMode>)
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register(new URL('sw.js', document.baseURI))
       .catch(error => console.warn('离线缓存未启用', error))

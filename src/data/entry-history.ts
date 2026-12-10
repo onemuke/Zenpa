@@ -58,18 +58,3 @@ export function entryHistory(data: Snapshot, excludedId?: string, now = Date.now
 
   return { notes: [...notes.values()], recentCategories, recentAccount, now }
 }
-
-export function historicalNoteMatches(history: ReturnType<typeof entryHistory>, type: BillType, input: string) {
-  const query = normalize(input)
-  if (!query) return []
-  const words = query.split(' ')
-  return history.notes.flatMap(note => {
-    if (note.type !== type || note.key === query) return []
-    const rank = note.key.startsWith(query) ? 3 : note.key.includes(query) ? 2
-      : words.length > 1 && words.every(word => note.key.includes(word)) ? 1 : 0
-    return rank ? [{ ...note, rank }] : []
-  }).sort((a, b) => b.rank - a.rank
-    || recency(b.latest, history.now) - recency(a.latest, history.now)
-    || b.score - a.score || b.latest - a.latest || a.text.localeCompare(b.text, 'zh-CN'))
-    .slice(0, 3).map(row => row.text)
-}

@@ -184,7 +184,7 @@ const features = {
   calendar: 'calendar',
 } as const
 
-export type FunctionIcon = keyof typeof functions
+type FunctionIcon = keyof typeof functions
 type GlyphProps = Pick<IconProps, 'size' | 'className' | 'style'>
 
 export function Icon({ name, size = 20, active = false, ...props }: GlyphProps & { name: FunctionIcon; active?: boolean }) {

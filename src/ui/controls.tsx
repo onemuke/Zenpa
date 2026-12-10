@@ -1,11 +1,12 @@
 import { Icon } from './icons'
 import { P4HeroTitle } from './p4'
 import { LayoutGroup, m, usePresence } from 'motion/react'
-import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { billTypes, billTypeLabels } from '../data/model'
 import type { BillType } from '../data/model'
 import { monthLabel, shiftMonth } from '../data/format'
+import { useBackHandler } from '../native/back-stack'
 
 import { DialogPresence, motionSpring, sheetMotion, useAnimationPreference } from './animation'
 
@@ -38,15 +39,6 @@ export function errorText(cause: unknown) {
   }
   if (error?.name && messages[error.name]) return messages[error.name]
   return error?.message || '操作未完成，请重试'
-}
-
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
-  return (
-    <header className="page-header">
-      <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
-      {action}
-    </header>
-  )
 }
 
 export function SubHeader({ title, back, action, backLabel = '我的' }: {
@@ -142,6 +134,7 @@ export function Sheet({ title, close, children, busy, compact = false, fullHeigh
   const headingId = useId()
   const [present, safeToRemove] = usePresence()
   const { reduced } = useAnimationPreference()
+  useBackHandler(present, () => { if (!busy) close() })
   const finishExit = useCallback(() => {
     if (dialog.current?.open) dialog.current.close()
     safeToRemove?.()
@@ -150,26 +143,45 @@ export function Sheet({ title, close, children, busy, compact = false, fullHeigh
     const element = dialog.current
     if (!element) return
     const viewport = window.visualViewport
-    function fit() {
-      if (!element || !viewport) return
-      const occluded = Math.max(0, window.innerHeight - viewport.height)
-      const keyboard = viewport.scale === 1 && occluded > 100
-      element.style.setProperty('--sheet-keyboard-inset', keyboard ? Math.max(0, occluded - viewport.offsetTop) + 'px' : '0px')
-      if (keyboard) element.style.setProperty('--sheet-visible-height', viewport.height + 'px')
+    const root = document.documentElement
+    let focusFrame = 0
+    const fit = () => {
+      const occluded = viewport ? window.innerHeight - viewport.height : 0
+      const webKeyboard = !root.hasAttribute('data-android') && viewport?.scale === 1 && occluded > 100
+      const keyboard = root.hasAttribute('data-native-keyboard') || webKeyboard
+      element.style.setProperty('--sheet-keyboard-inset', webKeyboard ? Math.max(0, occluded - viewport.offsetTop) + 'px' : '0px')
+      if (webKeyboard) element.style.setProperty('--sheet-visible-height', viewport.height + 'px')
       else element.style.removeProperty('--sheet-visible-height')
       element.toggleAttribute('data-keyboard', keyboard)
     }
+    const keepFieldVisible = () => {
+      cancelAnimationFrame(focusFrame)
+      if (!element.hasAttribute('data-keyboard')) return
+      focusFrame = requestAnimationFrame(() => {
+        const field = document.activeElement
+        if (field instanceof HTMLElement && element.contains(field) &&
+            field.matches('input:not([readonly]), textarea, [contenteditable="true"]') && field.closest('.sheet-scroll, .editor-form')) {
+          field.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      })
+    }
+    const resize = () => { fit(); keepFieldVisible() }
     if (!element.open) element.showModal()
-    fit()
-    viewport?.addEventListener('resize', fit)
+    resize()
+    viewport?.addEventListener('resize', resize)
     viewport?.addEventListener('scroll', fit)
+    window.addEventListener('bookie:insets', resize)
+    element.addEventListener('focusin', keepFieldVisible)
     return () => {
-      viewport?.removeEventListener('resize', fit)
+      cancelAnimationFrame(focusFrame)
+      viewport?.removeEventListener('resize', resize)
       viewport?.removeEventListener('scroll', fit)
+      window.removeEventListener('bookie:insets', resize)
+      element.removeEventListener('focusin', keepFieldVisible)
       if (element.open) element.close()
     }
   }, [])
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!present && reduced) finishExit()
   }, [finishExit, present, reduced])
 

@@ -119,7 +119,7 @@ function AccountEditor({ item, close, notify }: { item?: Account; close: () => v
   )
 }
 
-export function TransferEditor({ data, transfer, close, notify }: {
+function TransferEditor({ data, transfer, close, notify }: {
   data: Snapshot; transfer?: Transfer; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()

@@ -13,7 +13,6 @@ export function pageMotion(direction: 1 | -1) {
     transition: { duration: motionTime.page, ease: [0.15, 0.8, 0.28, 1] as const },
   }
 }
-export const rowMotion = { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -3 } }
 export const sheetMotion = {
   enter: { y: '100%' },
   open: { y: 0 },
