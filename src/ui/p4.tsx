@@ -1,5 +1,16 @@
 import type { ReactNode } from 'react'
 
+export function P4HeroTitle({ title, children }: { title: string; children?: ReactNode }) {
+  return <div className="p4-page-hero">
+    <h1 className="p4-hero-title">
+      <span aria-hidden="true" className="p4-title-outline">{title}</span>
+      <span className="p4-title-face">{title}</span>
+      <Spark className="p4-title-spark" />
+    </h1>
+    {children}
+  </div>
+}
+
 export function Television({ children, tuning = false }: { children: ReactNode; tuning?: boolean }) {
   return <span className={tuning ? 'retro-tv retro-tv-tuning' : 'retro-tv'}>
     <svg viewBox="0 0 48 48" preserveAspectRatio="none" aria-hidden="true" focusable="false">

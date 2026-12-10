@@ -550,6 +550,7 @@ export function repositoryForBook(bookId: string) {
     const name = checkName(input.name)
     checkAmount(input.amountMinor)
     if (!validDate(input.nextRenewalDate) || (input.trialEndDate && !validDate(input.trialEndDate))
+      || (input.startedAt !== undefined && (!validDate(input.startedAt) || input.startedAt > localDate()))
       || (input.lastUsedDate && (!validDate(input.lastUsedDate) || input.lastUsedDate > localDate()))) {
       throw new Error('请选择有效的日期')
     }
@@ -600,11 +601,11 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function confirmRenewal(selected: Subscription, amountFen: number, paidDate: string) {
+  async function confirmRenewal(selected: Subscription, amountFen: number, paidDate: string, allowEarly = false) {
     checkAmount(amountFen)
     const today = localDate()
     if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
-    if (selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
+    if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
     return db.transaction('rw', db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, async () => {
       const current = await owned(db.subscriptions, selected.id)
       if (!current || current.status !== 'active') throw new Error('请先将订阅设为使用中')

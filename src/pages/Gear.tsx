@@ -8,7 +8,7 @@ import type { Bill, GearItem, GearKind, GearStatus, Snapshot } from '../data/mod
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Empty, Sheet, useAction } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon } from '../ui/icons'
-import { Spark } from '../ui/p4'
+import { P4HeroTitle, Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
 export function Gear({ data, today, notify }: {
@@ -27,12 +27,11 @@ export function Gear({ data, today, notify }: {
     .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate) || b.createdAt.localeCompare(a.createdAt))
 
   return <div className="gear-page">
-    <header className="gear-header">
-      <h1>装备库</h1>
-      <button className="primary-button gear-add" type="button" onClick={() => setEditing('new')}>
+    <P4HeroTitle title="装备">
+      <button className="primary-button p4-hero-action" type="button" onClick={() => setEditing('new')}>
         <Icon name="plus" size={19} />新增装备
       </button>
-    </header>
+    </P4HeroTitle>
     <dl className="gear-summary" aria-label="装备汇总">
       <div className="gear-summary-breakdown">
         <div><dt>总投入</dt><dd data-long={invested.length > 12}>{invested}</dd></div>

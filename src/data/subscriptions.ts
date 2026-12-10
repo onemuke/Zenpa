@@ -1,8 +1,7 @@
-import { accountBalances, creditPosition } from './balances'
-import { daysBetween, daysInMonth, toCnyFen } from './format'
+import { daysBetween, daysInMonth, shiftMonth, toCnyFen } from './format'
 import { iconCatalog, iconKeys, isBrandIcon } from './icon-catalog'
 import type { RecordIconId } from './icon-catalog'
-import type { Account, Bill, Currency, Period, Renewal, Subscription, Transfer } from './model'
+import type { Currency, Period, Renewal, Subscription } from './model'
 
 export function trialNotice(item: Subscription, renewals: Renewal[], today: string) {
   if (!item.trialEndDate || renewals.some(row => row.subscriptionId === item.id
@@ -32,6 +31,27 @@ export interface SubscriptionEvent {
 }
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7))
+
+export function subscriptionRank(subscription: Subscription, renewals: Renewal[], today: string) {
+  let startedAt = subscription.startedAt
+  if (!startedAt) {
+    for (const { subscriptionId, dueDate, paidDate } of renewals) {
+      if (subscriptionId !== subscription.id) continue
+      const date = dueDate < paidDate ? dueDate : paidDate
+      if (!startedAt || date < startedAt) startedAt = date
+    }
+  }
+  if (!startedAt) {
+    const nextMonth = subscription.nextRenewalDate.slice(0, 7)
+    const month = shiftMonth(nextMonth, -Math.min(subscription.period, monthIndex(nextMonth) - monthIndex('0001-01')))
+    startedAt = month + '-' + String(Math.min(subscription.renewalDay, daysInMonth(month))).padStart(2, '0')
+  }
+  const months = Math.max(1, monthIndex(today) - monthIndex(startedAt))
+  const rank = Math.min(10, months)
+  const isMax = rank === 10
+  const tier = isMax ? 'max' : rank >= 8 ? 'gold' : rank >= 4 ? 'rare' : 'common'
+  return { months, rank, isMax, tier }
+}
 
 export function monthSubscriptionEvents(subscriptions: Subscription[], renewals: Renewal[], month: string, today: string) {
   const byId = new Map(subscriptions.map(item => [item.id, item]))
@@ -77,27 +97,6 @@ export function upcomingTickets(subscriptions: Subscription[], renewals: Renewal
       return { subscription, daysUntil, amountFen: toCnyFen(subscription.amountMinor, subscription.currency),
         due: daysUntil <= 0, trial: trialNotice(subscription, renewals, today) }
     })
-}
-
-export function accountSubscriptionCoverage(subscriptions: Subscription[], accounts: Account[], bills: Bill[],
-  transfers: Transfer[], renewals: Renewal[], month: string, today: string) {
-  const activeAccounts = new Set(subscriptions.filter(item => item.status === 'active').map(item => item.accountId))
-  const balances = accountBalances(accounts, bills, transfers, today)
-  const events = monthSubscriptionEvents(subscriptions, renewals, month, today).filter(event => !event.paid)
-  return accounts.filter(account => activeAccounts.has(account.id)).map(account => {
-    const balance = balances.get(account.id) ?? 0n
-    const pending = events.filter(event => event.subscription.accountId === account.id)
-    const pendingFen = monthSubscriptionSummary(pending).pendingFen
-    const available = account.type === 'credit' ? creditPosition(account, balance).available : balance
-    const shortfallFen = pendingFen > 0 && available !== undefined && available < BigInt(pendingFen)
-      ? BigInt(pendingFen) - available : 0n
-    let cumulative = 0n
-    const firstShortfallDate = pending.find(event => {
-      cumulative += BigInt(event.amountFen)
-      return available !== undefined && cumulative > available
-    })?.date
-    return { account, balance, available, pendingFen, firstPendingDate: pending[0]?.date, shortfallFen, firstShortfallDate }
-  })
 }
 
 const presetServices = [

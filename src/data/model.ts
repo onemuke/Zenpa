@@ -135,6 +135,7 @@ export interface Subscription extends IconAppearance {
   amountMinor: number
   currency: Currency
   period: Period
+  startedAt?: string
   nextRenewalDate: string
   renewalDay: number
   trialEndDate: string

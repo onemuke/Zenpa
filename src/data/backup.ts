@@ -102,6 +102,7 @@ function isGearItem(row: unknown): row is GearItem {
 function isSubscription(row: unknown): row is Subscription {
   return object(row) && nonempty(row.id) && nonempty(row.name) && icon(row.icon) && validAppearance(row) && amount(row.amountMinor)
     && member(currencies, row.currency) && member(periods, row.period) && member(statuses, row.status)
+    && (row.startedAt === undefined || validDate(row.startedAt))
     && validDate(row.nextRenewalDate) && integer(row.renewalDay, 1, 31)
     && optionalDate(row.trialEndDate) && optionalDate(row.lastUsedDate)
     && nonempty(row.categoryId) && nonempty(row.accountId)

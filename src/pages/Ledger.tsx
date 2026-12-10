@@ -6,7 +6,7 @@ import type { Bill, Snapshot } from '../data/model'
 import { BillDay } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
-import { Impact, Spark, Television } from '../ui/p4'
+import { Impact, P4HeroTitle, Television } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
 const shortcuts = [
@@ -53,8 +53,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
 
   return <div className="ledger-page">
     <header className="ledger-hero">
-      <div className="ledger-headline">
-        <h1 className="ledger-title">明细<Spark className="ledger-title-spark" /></h1>
+      <P4HeroTitle title="明细">
         <MonthControl month={month} onChange={onMonth} trigger={open =>
           <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
             <Television tuning>
@@ -69,7 +68,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
             <Icon name={maskAmounts ? 'hide' : 'show'} size={22} />
           </button>
         </div>
-      </div>
+      </P4HeroTitle>
       <dl className="ledger-summary">
         {summaryCards.map(({ type, label }) => {
           const amount = maskAmounts ? '••••' : amountText(totals[type], 2, true)

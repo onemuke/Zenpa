@@ -17,6 +17,7 @@ import { Accounts } from './Accounts'
 import { Templates } from './Templates'
 import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
+import { P4HeroTitle } from '../ui/p4'
 
 const Assets = lazy(() => import('./Assets'))
 
@@ -47,7 +48,7 @@ export function Profile({ data, today, section, navigate, notify }: {
   return (
     <>
       <header className="profile-hero">
-        <div className="profile-title"><span className="profile-mark" role="img" aria-label="Bookie">B</span><h1>我的</h1></div>
+        <P4HeroTitle title="我的" />
         <dl className="profile-totals">
           <div><dt>记账总天数</dt><dd>{new Set(data.bills.map(row => row.date)).size}</dd></div>
           <div><dt>记账总笔数</dt><dd>{data.bills.length}</dd></div>
