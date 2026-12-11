@@ -10,7 +10,7 @@ import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates } from './quick-entry'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
-  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, SubscriptionStatus, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
+  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
 } from './model'
 import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, gearKinds, gearStatuses, tagsFromBills, upgradeAccount } from './model'
 import { defaultHome, isHomePreferences } from './home-preferences'
@@ -650,6 +650,9 @@ export function repositoryForBook(bookId: string) {
       const renewalDay = current?.nextRenewalDate === input.nextRenewalDate && (current.period !== '30d' || input.period === '30d')
         ? current.renewalDay : Number(input.nextRenewalDate.slice(8))
       const item = { ...input, ...savedIcon(input), icon: input.icon, name, id: current?.id ?? id(), renewalDay }
+      const imageData = Object.hasOwn(input, 'imageData') ? input.imageData : current?.imageData
+      if (imageData !== undefined) item.imageData = imageData
+      else delete item.imageData
       if (item.status === 'active') nextRenewal(item.nextRenewalDate, item.period, renewalDay)
       await db.subscriptions.put(scoped(item))
       return item
@@ -664,7 +667,7 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function updateSubscription(id: string, changes: { status: SubscriptionStatus } | { lastUsedDate: string }) {
+  async function updateSubscription(id: string, changes: Partial<Pick<Subscription, 'status' | 'lastUsedDate' | 'imageData'>>) {
     await db.transaction('rw', db.subscriptions, db.accounts, async () => {
       const current = await owned(db.subscriptions, id)
       if (!current) throw new Error('这项契约已删除')

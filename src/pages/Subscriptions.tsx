@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { LayoutGroup, m } from 'motion/react'
 import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, parseAmount, shortDate, toCnyFen } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
-import type { IconColor } from '../data/icon-catalog'
+import type { IconAppearance, IconColor } from '../data/icon-catalog'
+import { compressBillImage } from '../data/image'
 import { currencies, periodLabels, periods, statusLabels, statuses } from '../data/model'
 import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
 import {
@@ -54,6 +55,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const tickets = upcomingTickets(subscriptions, renewals, today)
     .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) }))
   const index = Math.max(0, tickets.findIndex(ticket => ticket.subscription.id === ticketId))
+  const next = tickets[0]
   const upcomingTicketsForWeek = tickets.filter(ticket => ticket.daysUntil <= 7)
   const attention = tickets.find(({ subscription }) => attentionNeeded(subscription, renewals, today))
   const attentionId = attention?.subscription.id
@@ -83,6 +85,8 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
 
   const events = monthSubscriptionEvents(subscriptions, renewals, view === 'calendar' ? month : currentMonth, today)
   const summary = monthSubscriptionSummary(events)
+  const monthlyAmount = money(summary.totalFen)
+  const pendingAmount = money(summary.pendingFen)
   const paidThisMonth = new Set(events.filter(row => row.paid).map(row => row.subscription.id))
   const annualFen = tickets.reduce((sum, { subscription, amountFen }) => sum + annualizeSubscriptionFen(amountFen, subscription.period), 0)
   const annualCost = money(annualFen)
@@ -90,7 +94,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     && item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     .sort((a, b) => a.nextRenewalDate.localeCompare(b.nextRenewalDate) || a.name.localeCompare(b.name, 'zh-CN')) : []
 
-  return <div className="subscriptions-page">
+  return <div className="subscriptions-page" data-view={view}>
     <P4HeroTitle title="契约"><button className="primary-button p4-hero-action contract-add" type="button" onClick={() => setEdit('new')}>
       <Icon name="plus" size={17} />新增契约
     </button></P4HeroTitle>
@@ -104,13 +108,21 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     </div></LayoutGroup>
 
     {view === 'overview' && <>
-      <section className="subscription-meter" aria-labelledby="subscription-month-title">
-        <h2 id="subscription-month-title" className="binder-heading">本月契约</h2>
-        <strong className="subscription-month-amount">{money(summary.totalFen)}</strong>
-        <div className="subscription-meter-detail">
-          <div><span>已扣 {summary.paidCount}/{summary.totalCount} 笔</span>
-            <strong data-pending={summary.pendingFen > 0}>待扣 {money(summary.pendingFen)}</strong></div>
-          <p>折合年费 <strong>{annualCost}/年</strong></p>
+      <section className="subscription-meter" aria-labelledby="subscription-month-title" data-wide-pending={pendingAmount.length > 12 || undefined}>
+        <div className="subscription-meter-main">
+          <div className="subscription-meter-labels">
+            <h2 id="subscription-month-title" className="binder-heading">本月契约</h2>
+            {summary.pendingFen > 0 ? <strong className="subscription-meter-stamp"
+              style={{ '--pending-cost-width': pendingAmount.length * .64 + 2.4 } as CSSProperties}>待扣 {pendingAmount}</strong>
+              : summary.totalCount > 0 && <strong className="subscription-meter-stamp" data-paid>已扣清</strong>}
+          </div>
+          <strong className="subscription-month-amount" style={{ '--month-cost-width': monthlyAmount.length * .67 } as CSSProperties}>{monthlyAmount}</strong>
+        </div>
+        <div className="subscription-meter-stats">
+          <div><span>生效中</span><strong>{tickets.length} 项</strong></div>
+          <div className="subscription-meter-annual">
+            <span>年计约</span><strong style={{ '--annual-cost-width': annualCost.length * .67 } as CSSProperties}>{annualCost}</strong>
+          </div>
         </div>
       </section>
 
@@ -137,6 +149,15 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
             : <time dateTime={subscription.nextRenewalDate}>{subscription.nextRenewalDate.slice(5).replace('-', '/')}</time>}
         </div>)}
       </section>}
+      {!upcomingTicketsForWeek.length && next && <button type="button" className="subscription-next"
+        onClick={() => open(next.subscription)}>
+        <span className="subscription-next-label">下一笔</span>
+        <span className="subscription-next-copy">
+          <time dateTime={next.subscription.nextRenewalDate}>{shortDate(next.subscription.nextRenewalDate)}（{countdown(next.daysUntil)}）</time>
+          <span className="subscription-next-name">· {next.subscription.name}</span>
+        </span>
+        <strong>{money(next.amountFen)}</strong>
+      </button>}
     </>}
 
     {view === 'calendar' && <SubscriptionCalendar month={month} day={day} today={today} events={events} summary={summary}
@@ -213,7 +234,7 @@ function SubscriptionCalendar({ month, day, today, events, summary, onMonth, onD
             data-payment={due ? (due.every(row => row.paid) ? 'paid' : 'pending') : undefined}
             onClick={() => onDay(date === day ? null : date)}>
             <span className="subscription-day-number">{i + 1}</span>
-            {due && <IconBadge appearance={due[0].subscription} fallback="repeat" size={22} />}
+            {due && <SubscriptionBadge appearance={due[0].subscription} size={22} />}
             {due && due.length > 1 && <sup>{due.length}</sup>}
             {date === today && <span className="subscription-today" aria-hidden="true">今</span>}
           </button>
@@ -298,6 +319,8 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
           '--slot': slot, '--drag': (slot === 0 ? drag : drag * .32) + 'px',
           '--tilt': (slot === 0 ? -2 + (reduced ? 0 : turn) : slot * 9 + (reduced ? 0 : turn * .25)) + 'deg',
           '--card-scale': slot === 0 ? 1 : .78 + (approaching ? Math.min(.1, Math.abs(drag) / 900) : 0),
+          '--card-glint': slot === 0 && dragX !== undefined && !reduced
+            ? Math.max(-120, Math.min(120, drag * .9)) + '%' : undefined,
         } as CSSProperties
         const name = ticket.subscription.name
         return <button type="button" key={ticket.subscription.id} className="subscription-ticket" data-slot={slot} data-tier={ticket.tier}
@@ -320,21 +343,34 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
 function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: number; paid: boolean }) {
   const { subscription, amountFen, daysUntil, due } = ticket
   const { id, palette } = resolveIcon(subscription, 'repeat')
+  const price = money(amountFen)
   const payment = due ? 'due' : paid ? 'paid' : 'pending'
   const status = daysUntil < 0 ? '已逾期' : due ? '今日到期' : paid ? '已扣' : dueLabel(daysUntil)
   const renewal = subscription.period === '30d' ? '每30天 · ' + shortDate(subscription.nextRenewalDate) + '续费'
     : (subscription.period === 1 ? '每月' + subscription.renewalDay + '日续费' : shortDate(subscription.nextRenewalDate) + '续费')
       + ' · ' + dueLabel(daysUntil)
   return <>
+    <span className="binder-frame" aria-hidden="true"><i /><i /><i /><i /></span>
     <span className="binder-tags"><span>NO.{twoDigits(number)}</span><span className="binder-rank">{rankLabel(ticket)}</span></span>
-    <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart } as CSSProperties}>
-      <RecordIcon name={id} size={88} />
+    <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink } as CSSProperties}>
+      {subscription.imageData ? <img className="binder-cover" src={subscription.imageData} alt="" draggable={false} /> : <>
+        <span className="binder-watermark" aria-hidden="true"><RecordIcon name={id} size={128} /></span>
+        <span className="binder-emblem"><RecordIcon name={id} size={96} /></span>
+      </>}
+      <span className="binder-glint" aria-hidden="true" />
       <span className="subscription-stamp" data-payment={payment}>{status}</span>
     </span>
     <span className="binder-name">{subscription.name}</span>
-    <span className="binder-price"><strong>{money(amountFen)}</strong><span>/{cycleUnits[subscription.period]}</span></span>
+    <span className="binder-price"><strong style={{ '--binder-price-width': price.length * .67 } as CSSProperties}>{price}</strong>
+      <span>/{cycleUnits[subscription.period]}</span></span>
     <span className="binder-renewal">{renewal}</span>
   </>
+}
+
+function SubscriptionBadge({ appearance, size }: { appearance: IconAppearance & { imageData?: string }; size?: number }) {
+  return appearance.imageData
+    ? <img className="subscription-cover-thumb" src={appearance.imageData} alt="" draggable={false} />
+    : <IconBadge appearance={appearance} fallback="repeat" size={size} />
 }
 
 function TicketRow({ item, subtitle, amountFen, paid, open, pay }: {
@@ -344,7 +380,7 @@ function TicketRow({ item, subtitle, amountFen, paid, open, pay }: {
   const amount = money(amountFen)
   return <div className="subscription-row">
     <button className="subscription-row-main" type="button" onClick={() => open(item)}>
-      <span className="subscription-row-info"><IconBadge appearance={item} fallback="repeat" />
+      <span className="subscription-row-info"><SubscriptionBadge appearance={item} />
         <span><strong>{item.name}</strong><small>{subtitle}</small></span>
         {paid !== undefined && <span className="subscription-stamp" data-payment={paid ? 'paid' : 'pending'}>{paid ? '已扣' : '待扣'}</span>}
       </span>
@@ -364,6 +400,8 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [name, setName] = useState(item?.name ?? '')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
   const [pickingAppearance, setPickingAppearance] = useState(false)
+  const [imageData, setImageData] = useState(item?.imageData)
+  const [coverDragging, setCoverDragging] = useState(false)
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? 'CNY')
   const [amount, setAmount] = useState(item ? inputAmount(item.amountMinor, currencyDigits(item.currency)) : '')
   const [period, setPeriod] = useState<Period>(item?.period ?? 1)
@@ -375,12 +413,25 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [reminder, setReminder] = useState(String(item?.reminderDays ?? 3))
   const [note, setNote] = useState(item?.note ?? '')
   const task = useAction()
+  const imageTask = useAction()
   const appearance = customAppearance ?? item ?? subscriptionAppearance(name)
+
+  function attachCover(file?: File) {
+    if (!file || imageTask.busy || task.busy) return
+    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+  }
+
+  function pickCover(event: ChangeEvent<HTMLInputElement>) {
+    attachCover(event.currentTarget.files?.[0])
+    event.currentTarget.value = ''
+  }
+
   return (
     <>
     <Sheet title={item ? '编辑契约' : '新增契约'} close={close} busy={task.busy}>
       <form className="sheet-form subscription-form" onSubmit={event => {
         event.preventDefault()
+        if (imageTask.busy) return
         void task.run(async () => {
           const amountMinor = parseAmount(amount, currencyDigits(currency))
           if (!amountMinor) throw new Error('请输入大于 0 的有效金额')
@@ -389,6 +440,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
             nextRenewalDate, trialEndDate: item?.trialEndDate ?? '', categoryId, accountId,
             reminderDays: reminder === '' ? 3 : Number(reminder), note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
+            ...(imageData !== item?.imageData ? { imageData } : {}),
           }, item)
           saved(updated)
         })
@@ -397,8 +449,10 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           <div className="full-field subscription-name-field">
             <label className="field">名称<input required maxLength={40} value={name}
               onChange={event => setName(event.currentTarget.value)} /></label>
-            <button className="icon-button" type="button" aria-label="更换图标和颜色" onClick={() => setPickingAppearance(true)}>
-              <IconBadge appearance={appearance} fallback="repeat" size={29} />
+            <button className="icon-button subscription-cover-button" type="button" aria-label="卡面与图标" title="卡面与图标"
+              disabled={task.busy} onClick={() => setPickingAppearance(true)}>
+              <SubscriptionBadge appearance={{ ...appearance, imageData }} size={29} />
+              <span className="subscription-cover-camera" aria-hidden="true"><RecordIcon name="camera" size={13} /></span>
             </button>
           </div>
           {!item && <div className="subscription-preset-list" role="group" aria-label="常见服务">
@@ -444,19 +498,56 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           </details>
           {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}
         </div>
-        <footer className="sheet-footer"><button type="submit" className="primary-button" disabled={task.busy}>
+        <footer className="sheet-footer"><button type="submit" className="primary-button" disabled={task.busy || imageTask.busy}>
           {task.busy ? '保存中…' : '保存契约'}
         </button></footer>
       </form>
     </Sheet>
-    <DialogPresence>{pickingAppearance && <Sheet key="subscription-appearance" title="图标与颜色" close={() => setPickingAppearance(false)}>
-      <div className="sheet-scroll subscription-appearance">
+    <DialogPresence>{pickingAppearance && <Sheet key="subscription-appearance" title="卡面与图标" busy={imageTask.busy}
+      close={() => setPickingAppearance(false)}>
+      <div className="sheet-scroll subscription-appearance" onPaste={event => {
+        const file = Array.from(event.clipboardData.files).find(item => item.type.startsWith('image/'))
+          ?? Array.from(event.clipboardData.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
+        if (file || (event.target instanceof Element && event.target.closest('.subscription-cover-paste'))) event.preventDefault()
+        if (file) attachCover(file)
+      }}>
+        <section className="subscription-cover-picker" aria-label="契约封面" data-dragging={coverDragging} onDragOver={event => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          setCoverDragging(true)
+        }} onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setCoverDragging(false)
+        }} onDrop={event => {
+          event.preventDefault()
+          setCoverDragging(false)
+          const files = Array.from(event.dataTransfer.files)
+          attachCover(files.find(file => file.type.startsWith('image/')) ?? files[0])
+        }}>
+          <div className="subscription-cover-target">
+            {imageData && <img src={imageData} alt="封面预览" draggable={false} />}
+            <span className="subscription-cover-hint" aria-hidden="true">{imageTask.busy ? '处理中…' : '粘贴或拖入图片'}</span>
+            <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
+              contentEditable={!imageTask.busy} onBeforeInput={event => event.preventDefault()}
+              onInput={event => event.currentTarget.replaceChildren()} />
+          </div>
+          <div className="subscription-cover-actions">
+            <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageData ? '换图' : '选图'}
+              <input type="file" accept="image/*" aria-label={imageData ? '换图' : '选图'} disabled={imageTask.busy} onChange={pickCover} />
+            </label>
+            <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
+              <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
+            </label>
+            {imageData && <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
+              onClick={() => { setImageData(undefined); imageTask.clearError() }}>清除封面</button>}
+          </div>
+          {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
+        </section>
         <AppearancePicker value={appearance.icon} color={appearance.color}
           onIcon={icon => setCustomAppearance({ icon, color: customAppearance ? customAppearance.color : item?.color })}
           onColor={color => setCustomAppearance({ icon: appearance.icon, color })} />
       </div>
       <footer className="sheet-footer">
-        <button type="button" className="primary-button" onClick={() => setPickingAppearance(false)}>完成</button>
+        <button type="button" className="primary-button" disabled={imageTask.busy} onClick={() => setPickingAppearance(false)}>完成</button>
       </footer>
     </Sheet>}</DialogPresence>
     </>
@@ -484,7 +575,7 @@ function SubscriptionDetail({ item, data, today, close, edit, recorded }: {
       <Sheet title="契约详情" close={close} busy={task.busy}>
         <div className="sheet-scroll detail-panel subscription-detail">
           <div className="subscription-detail-hero" data-tier={rank.tier}>
-            <IconBadge appearance={item} fallback="repeat" size={39} />
+            <SubscriptionBadge appearance={item} size={39} />
             <div><h3>{item.name}</h3><small>{statusLabels[item.status]} · {periodLabels[item.period]}</small></div>
             <span className="subscription-detail-price"><strong>{money(amountFen)}</strong>
               {item.currency !== 'CNY' && <small>{money(item.amountMinor, item.currency)}</small>}

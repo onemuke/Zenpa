@@ -107,6 +107,7 @@ function isSubscription(row: unknown): row is Subscription {
     && optionalDate(row.trialEndDate) && optionalDate(row.lastUsedDate)
     && nonempty(row.categoryId) && nonempty(row.accountId)
     && integer(row.reminderDays, 0, 365) && typeof row.note === 'string'
+    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
 }
 
 function isRenewal(row: unknown): row is Renewal {

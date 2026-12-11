@@ -132,6 +132,7 @@ export interface Subscription extends IconAppearance {
   id: string
   name: string
   icon: string
+  imageData?: string
   amountMinor: number
   currency: Currency
   period: Period
