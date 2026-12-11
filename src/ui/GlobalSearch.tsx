@@ -32,7 +32,12 @@ export function GlobalSearch({ data, close, openBill }: {
     <div className="sheet-scroll ledger-search">
       <form className="search-field" role="search" onSubmit={event => event.preventDefault()}>
         <Icon name="search" size={19} />
-        <input type="search" value={query} autoFocus maxLength={80} aria-label="搜索账单"
+        <input type="search" value={query} autoFocus maxLength={80} aria-label="搜索账单" enterKeyHint="search"
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            event.currentTarget.blur()
+          }}
           placeholder="搜索备注、分类或金额" onChange={event => update(event.currentTarget.value)} />
         {query && <button type="button" className="icon-button" aria-label="清除搜索条件" onClick={() => update('')}><Icon name="close" size={17} /></button>}
       </form>

@@ -2,9 +2,9 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { CategoryBadge, Icon } from './ui/icons'
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, LayoutGroup, m } from 'motion/react'
-import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
+import { DialogPresence, feedbackMotion, motionEase, motionSpring, motionTime, pageMotion, pressSpring, tabSweepMotion, useAnimationPreference } from './ui/animation'
 import { RecordIcon } from './ui/p4'
 import { localDate, money } from './data/format'
 import { entryFrom, orderTemplates } from './data/quick-entry'
@@ -24,6 +24,7 @@ import { Budgets } from './pages/Budgets'
 import { Gear } from './pages/Gear'
 import { Ledger } from './pages/Ledger'
 import { Statements } from './pages/Statements'
+import Statistics from './pages/Statistics'
 import { Profile } from './pages/Profile'
 import type { ProfileSection } from './pages/Profile'
 import { Subscriptions } from './pages/Subscriptions'
@@ -32,15 +33,14 @@ import { QuickBillEdit } from './ui/QuickBillEdit'
 import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
-const Statistics = lazy(() => import('./pages/Statistics'))
 const destinations = [
   { id: 'ledger', label: '明细', icon: 'receipt' },
   { id: 'subscriptions', label: '订阅', icon: 'repeat' },
   { id: 'gear', label: '装备', icon: 'game' },
   { id: 'profile', label: '我的', icon: 'user' },
 ] as const
-type LedgerSubpage = 'budgets' | 'calendar' | 'statements' | 'statistics'
-type Page = typeof destinations[number]['id'] | LedgerSubpage
+const ledgerSubpages = ['budgets', 'calendar', 'statements', 'statistics'] as const
+type Page = typeof destinations[number]['id'] | typeof ledgerSubpages[number]
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
 
@@ -185,10 +185,12 @@ function BookApp({ workspace }: { workspace: Workspace }) {
       const fromMain = fromTab !== -1 && !profile
       const toMain = toTab !== -1 && !section
       const betweenTabs = fromMain && toMain
+      const betweenLedgerPages = ledgerSubpages.some(subpage =>
+        (page === 'ledger' && target === subpage) || (page === subpage && target === 'ledger'))
       const goingBack = toMain || (profile === 'import' && section === 'backup')
       const direction = betweenTabs ? (toTab > fromTab ? 1 : -1) : (goingBack ? -1 : 1)
       setPageDirection(direction)
-      setTabSweep(current => betweenTabs && !reduced ? { id: (current?.id ?? 0) + 1, direction } : undefined)
+      setTabSweep(current => (betweenTabs || betweenLedgerPages) && !reduced ? { id: (current?.id ?? 0) + 1, direction } : undefined)
     }
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
     setPage(target)
@@ -362,9 +364,8 @@ function BookApp({ workspace }: { workspace: Workspace }) {
                 onMonth={selectMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
               {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
                 onMonth={profileBudgetMonth ? setProfileBudgetMonth : selectMonth} back={() => navigate('ledger')} notify={notify} />}
-              {page === 'statistics' && <Suspense fallback={<p className="load-state" role="status">正在加载统计…</p>}>
-                <Statistics data={data} today={today} initial={chart} back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />
-              </Suspense>}
+              {page === 'statistics' && <Statistics data={data} today={today} initial={chart}
+                back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
               {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump} notify={notify}
                 recorded={bill => { refreshBill(bill); triggerFeedback('success'); notify('扣款已记入账单') }} />}
               {page === 'gear' && <Gear data={data} today={today} notify={notify} />}
@@ -399,9 +400,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         </main>
       </div>
       {!reduced && tabSweep && <div className="page-sweep" aria-hidden="true">
-        <m.span key={tabSweep.id} initial={{ x: tabSweep.direction > 0 ? '-100%' : '100vw' }}
-          animate={{ x: tabSweep.direction > 0 ? '100vw' : '-100%' }}
-          transition={{ duration: .22, ease: [0.3, 0.05, 0.65, 0.98] }}
+        <m.span key={tabSweep.id} {...tabSweepMotion(tabSweep.direction)}
           onAnimationComplete={() => setTabSweep(current => current === tabSweep ? undefined : current)} />
       </div>}
       <LayoutGroup id={book.id}><m.nav layoutRoot className="bottom-nav" aria-label="主导航">

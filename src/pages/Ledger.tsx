@@ -242,11 +242,12 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
             <small>每月 {row.dayOfMonth} 日{row.amountFen !== undefined && ` · ${maskAmounts ? '••••' : money(row.amountFen)}`}</small>
           </div>
         </div>
-        <div className="monthly-prompt-actions">
-          <button type="button" className="primary-button" disabled={reminderTask.busy} onClick={() => recordReminder(row)}>去记一笔</button>
-          <button type="button" className="monthly-prompt-dismiss" disabled={reminderTask.busy}
-            onClick={() => void reminderTask.run(() => repository.markMonthlyReminderHandled(row.id, today.slice(0, 7)))}>本月忽略</button>
-        </div>
+        <button type="button" className="primary-button monthly-prompt-record" disabled={reminderTask.busy}
+          onClick={() => recordReminder(row)}>去记一笔</button>
+        <button type="button" className="monthly-prompt-dismiss" aria-label="本月忽略" title="本月忽略" disabled={reminderTask.busy}
+          onClick={() => void reminderTask.run(() => repository.markMonthlyReminderHandled(row.id, today.slice(0, 7)))}>
+          <Icon name="close" size={17} />
+        </button>
       </article>)}
       {reminderTask.error && <p className="form-error" role="alert">{reminderTask.error}</p>}
     </section>}

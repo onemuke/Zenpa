@@ -2,44 +2,24 @@ import { localDate, MAX_AMOUNT, parseAmount } from './format'
 import { searchKey } from './global-search'
 import type { Bill, BillInput, BillType, Category, Template } from './model'
 
-interface EntrySuggestion {
-  id: string
-  label: string
-  note: string
-  amountFen?: number
-  templateId?: string
-}
-
-export function suggestEntryTemplates(templates: Template[], bills: Bill[], query: {
+export function suggestEntryNotes(templates: Template[], bills: Bill[], query: {
   type: BillType; categoryId: string; note: string
-}): EntrySuggestion[] {
+}) {
   const note = searchKey(query.note)
 
   function matches(row: Template | Bill) {
     return row.type === query.type && row.categoryId === query.categoryId
   }
 
-  function noteRank(...values: string[]) {
-    if (!note) return 0
-    return Math.max(...values.map(value => {
-      const text = searchKey(value)
-      return text === note ? 3 : text.startsWith(note) ? 2 : text.includes(note) ? 1 : -1
-    }))
-  }
-
-  const saved = orderTemplates(templates.filter(matches), bills).flatMap(row => {
-    const text = row.note.trim() || row.name
-    const rank = noteRank(text, row.name)
-    return rank < 0 ? [] : [{ row, rank, text }]
-  }).sort((a, b) => b.rank - a.rank)
-  const savedKeys = new Set(saved.map(({ text }) => searchKey(text)))
+  const saved = templates.filter(matches)
+  const savedNotes = new Set(saved.flatMap(row => [row.note.trim(), row.name.trim()]))
   const history = new Map<string, { text: string; count: number; latest: string; rank: number }>()
   for (const bill of bills) {
     if (!matches(bill)) continue
     const text = bill.note.trim()
     const key = searchKey(text)
-    if (!key || savedKeys.has(key)) continue
-    const rank = noteRank(text)
+    if (!key || savedNotes.has(text)) continue
+    const rank = !note ? 0 : key === note ? 3 : key.startsWith(note) ? 2 : key.includes(note) ? 1 : -1
     if (rank < 0) continue
     const previous = history.get(key)
     const latest = bill.source === 'import' ? bill.date : bill.createdAt
@@ -51,12 +31,10 @@ export function suggestEntryTemplates(templates: Template[], bills: Bill[], quer
     })
   }
 
-  return [
-    ...saved.map(({ row, text }) => ({ id: 'template:' + row.id, label: row.name, note: text, amountFen: row.amountFen, templateId: row.id })),
-    ...[...history].filter(([, row]) => row.count >= 2)
-      .sort(([, a], [, b]) => b.rank - a.rank || b.count - a.count || b.latest.localeCompare(a.latest))
-      .map(([key, row]) => ({ id: 'note:' + key, label: row.text, note: row.text })),
-  ].slice(0, 6)
+  return [...history.values()]
+    .sort((a, b) => b.rank - a.rank || b.latest.localeCompare(a.latest) || b.count - a.count)
+    .slice(0, 6)
+    .map(row => row.text)
 }
 
 export function evaluateAmountExpression(expr: string): number | null {

@@ -26,10 +26,10 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
   const accounts = new Map(data.accounts.map(row => [row.id, row]))
   return <section className="card bill-day">
     <header>
-      <h3>{dayLabel(date, true)}{date === today && <span className="today-mark">今天</span>}
-        {entrances && <Spark className="bill-day-spark" />}
+      <h3><span className="bill-day-date">{dayLabel(date, true)}</span>{date === today
+        ? <span className="today-mark">今天</span> : entrances && <Spark className="bill-day-spark" />}
       </h3>
-      <div>
+      <div className="bill-day-totals">
         {day.income > 0n && <span>收入 {mask ? '••••' : money(day.income)}</span>}
         {day.expense > 0n && <span>支出 {mask ? '••••' : money(day.expense)}</span>}
       </div>

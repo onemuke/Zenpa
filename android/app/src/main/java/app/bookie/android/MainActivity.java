@@ -52,10 +52,12 @@ public class MainActivity extends BridgeActivity {
         }
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
         bars.setAppearanceLightStatusBars(true);
-        bars.setAppearanceLightNavigationBars(true);
+        bars.setAppearanceLightNavigationBars(false);
 
         WebView webView = getBridge().getWebView();
         View container = (View) webView.getParent();
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        container.setOverScrollMode(View.OVER_SCROLL_NEVER);
         ViewCompat.setOnApplyWindowInsetsListener(container, (view, insets) -> {
             safeArea = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             int ime = WindowInsetsCompat.Type.ime();

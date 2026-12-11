@@ -13,6 +13,13 @@ export function pageMotion(direction: 1 | -1) {
     transition: { duration: motionTime.page, ease: [0.15, 0.8, 0.28, 1] as const },
   }
 }
+export function tabSweepMotion(direction: 1 | -1) {
+  return {
+    initial: { x: direction > 0 ? '-100%' : '100vw' },
+    animate: { x: direction > 0 ? '100vw' : '-100%' },
+    transition: { duration: .22, ease: [0.3, 0.05, 0.65, 0.98] as const },
+  }
+}
 export const sheetMotion = {
   enter: { y: '100%' },
   open: { y: 0 },

@@ -2,13 +2,14 @@ import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { entryHistory } from '../data/entry-history'
-import { inputAmount, localDate, money, shiftDate, validDate } from '../data/format'
+import { inputAmount, localDate, money, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
 import type { Bill, MonthlyReminder, Snapshot, Template } from '../data/model'
-import { appendAmountKey, entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryTemplates } from '../data/quick-entry'
+import { appendAmountKey, entryFrom, evaluateAmountExpression, orderQuickCategories, orderTemplates, suggestEntryNotes } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountKeys } from '../ui/AmountKeys'
+import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
@@ -33,7 +34,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
 }) {
   const repository = useRepository()
   const initialAmount = bill?.amountFen ?? preset?.amountFen
-  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId)
+  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
   const [accountId, setAccountId] = useState(bill?.accountId ?? (preset ? preset.accountId : history.recentAccount?.id) ?? data.settings.defaultAccountId)
@@ -45,6 +46,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear'>()
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
+  const noteField = useRef<HTMLInputElement>(null)
   const categoryList = useRef<HTMLDivElement>(null)
   const task = useAction()
   const imageTask = useAction()
@@ -70,8 +72,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
-  const quickDates = ['今天', '昨天', '前天'].map((label, index) => ({ label, date: shiftDate(today, -index) }))
-  const dateLabel = quickDates.find(row => row.date === date)?.label ?? date.slice(5).replace('-', '/')
   const changed = bill && (type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note || imageData !== bill.imageData)
   const gearKind = bill?.type === 'expense' ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
@@ -79,7 +79,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const selectedId = category?.id
   const suggestions = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
-    return suggestEntryTemplates(data.templates, data.bills.filter(row => row.id !== bill?.id), { type, categoryId: selectedId, note })
+    return suggestEntryNotes(data.templates, data.bills.filter(row => row.id !== bill?.id), { type, categoryId: selectedId, note })
   }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, type, note])
   const hasSuggestions = suggestions.length > 0
 
@@ -100,6 +100,15 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   function focusAmount() {
     setNoteFocused(false)
     requestAnimationFrame(() => amountField.current?.focus({ preventScroll: true }))
+  }
+
+  function back() {
+    if (bill || !selectedId) return false
+    noteField.current?.blur()
+    setNoteFocused(false)
+    setCategoryId('')
+    task.clearError()
+    return true
   }
 
   function selectCategory(id: string, button: HTMLButtonElement) {
@@ -170,13 +179,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     press(key)
   }
 
-  function fill(row: (typeof suggestions)[number]) {
-    task.clearError()
-    if (row.amountFen !== undefined && row.amountFen <= maxEntryAmountFen && expression === '') setExpression(inputAmount(row.amountFen))
-    setNote(row.note)
-    setTemplateId(row.templateId)
-  }
-
   function saveTemplate() {
     if (!category || !chosenAccount) return
     const trimmed = note.trim()
@@ -211,7 +213,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   return <>
-    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} busy={task.busy || imageTask.busy} fullHeight>
+    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight>
       <form className="editor-form" onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
         onPaste={event => {
           const file = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
@@ -304,8 +306,15 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             </div>
           </div>
           <div className="editor-note-strip">
-            <input className="editor-note" aria-label="备注" placeholder="备注" value={note} maxLength={200} autoComplete="off"
+            <input ref={noteField} className="editor-note" aria-label="备注" placeholder="备注" value={note}
+              maxLength={200} autoComplete="off" enterKeyHint="done"
               onFocus={() => setNoteFocused(true)} onBlur={() => setNoteFocused(false)}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.currentTarget.blur()
+                focusAmount()
+              }}
               onChange={event => setNote(event.currentTarget.value)} />
             <button type="button" className="editor-image-button" disabled={imageTask.busy}
               aria-label={imageData ? '查看图片备注' : '添加图片备注'}
@@ -316,15 +325,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           {hasSuggestions && <m.div className="editor-suggestions" role="group" aria-label="备注推荐"
             initial={reduced ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduced ? 0 : .15 }}>
-            {suggestions.map(row => <button type="button" key={row.id} title={row.label} tabIndex={-1}
+            {suggestions.map(text => <button type="button" key={text} title={text} tabIndex={-1}
               onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}
-              onClick={() => fill(row)}>
-              <span>{row.label}</span>{!expression && row.amountFen !== undefined && row.amountFen <= maxEntryAmountFen &&
-                <strong>{money(row.amountFen)}</strong>}
-            </button>)}
+              onClick={() => setNote(text)}><span>{text}</span></button>)}
           </m.div>}
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
-          <AmountKeys press={press} busy={task.busy} date={dateLabel} calculate={needsCalculation}
+          <AmountKeys press={press} busy={task.busy} date={billDateLabel(date)} calculate={needsCalculation}
             canComplete={!imageTask.busy && !!expression} />
         </m.section>}</AnimatePresence>
         {!category && imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
@@ -336,17 +342,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     <DialogPresence>{bill && gearKind && panel === 'gear' && <GearEditor key="bill-gear"
       data={data} bill={bill} kind={gearKind} today={today} close={() => setPanel(undefined)}
       notify={text => setToast({ text })} />}</DialogPresence>
-    <DialogPresence>{panel === 'date' && <Sheet key="editor-date" title="账单日期" compact close={() => setPanel(undefined)}>
-      <div className="sheet-scroll editor-date">
-        <div className="editor-date-shortcuts" role="group" aria-label="快捷日期">
-          {quickDates.map(option => <button type="button" className={option.date === date ? 'primary-button' : 'secondary-button'}
-            key={option.date} aria-pressed={option.date === date} onClick={() => { setDate(option.date); setPanel(undefined) }}>{option.label}</button>)}
-        </div>
-        <label className="field"><input aria-label="选择日期" type="date" min="0001-01-01" max="9999-12-31" value={date}
-          onChange={event => { if (validDate(event.currentTarget.value)) setDate(event.currentTarget.value) }} /></label>
-      </div>
-      <footer className="sheet-footer"><button type="button" className="primary-button" onClick={() => setPanel(undefined)}>确定</button></footer>
-    </Sheet>}</DialogPresence>
+    <DialogPresence>{panel === 'date' && <BillDateSheet key="editor-date" date={date} selectDate={setDate} close={() => setPanel(undefined)} />}</DialogPresence>
     <DialogPresence>{panel === 'image-source' && <Sheet key="image-source" title="图片备注" compact close={() => setPanel(undefined)}>
       <div className="sheet-scroll editor-photo-choices">
         <label className="secondary-button upload-field"><Icon name="upload" size={18} />选择图片

@@ -127,14 +127,18 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
 
-export function Sheet({ title, close, children, busy, compact = false, fullHeight = false }: {
-  title: string; close: () => void; children: ReactNode; busy?: boolean; compact?: boolean; fullHeight?: boolean
+export function Sheet({ title, close, onBack, children, busy, compact = false, fullHeight = false }: {
+  title: string; close: () => void; onBack?: () => boolean; children: ReactNode
+  busy?: boolean; compact?: boolean; fullHeight?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
   const [present, safeToRemove] = usePresence()
   const { reduced } = useAnimationPreference()
-  useBackHandler(present, () => { if (!busy) close() })
+  function back() {
+    if (!busy && !onBack?.()) close()
+  }
+  useBackHandler(present, back)
   const finishExit = useCallback(() => {
     if (dialog.current?.open) dialog.current.close()
     safeToRemove?.()
@@ -192,7 +196,7 @@ export function Sheet({ title, close, children, busy, compact = false, fullHeigh
       animate={present || reduced ? 'open' : 'closing'}
       transition={reduced ? { duration: 0 } : motionSpring}
       onAnimationComplete={state => { if (!present && state === 'closing') finishExit() }}
-      onCancel={event => { event.preventDefault(); if (present && !busy) close() }}
+      onCancel={event => { event.preventDefault(); if (present) back() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>
         {!fullHeight && <header className="sheet-heading">
