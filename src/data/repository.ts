@@ -303,7 +303,7 @@ export function repositoryForBook(bookId: string) {
       if (billFingerprint(current) !== billFingerprint(existing)) throw new Error('账单已在其他页面修改，请重新打开后编辑')
       await checkReferences(categoryId, accountId, type, current.accountId)
       if (current.source === 'subscription') {
-        if (type !== 'expense') throw new Error('订阅扣款使用支出分类')
+        if (type !== 'expense') throw new Error('契约扣款使用支出分类')
         if (await owned(db.renewals, current.id)) await db.renewals.update(current.id, { amountFen, paidDate: date })
       }
       const updated = { ...withoutBook(current), ...fields }
@@ -448,7 +448,7 @@ export function repositoryForBook(bookId: string) {
         db.templates.where('categoryId').equals(category.id).count(),
         db.books.get(bookId),
       ])
-      if (billCount || subscriptionCount) throw new Error('请先将使用此分类的账单和订阅改为其他分类')
+      if (billCount || subscriptionCount) throw new Error('请先将使用此分类的账单和契约改为其他分类')
       if (templateCount) throw new Error('请先修改使用此分类的模板')
       if (budgetCount) throw new Error('请先删除使用此分类的预算')
       if (book?.reminder?.schedules?.some(row => row.categoryId === category.id)) throw new Error('请先修改使用此分类的固定日程')
@@ -475,7 +475,7 @@ export function repositoryForBook(bookId: string) {
         const remaining = rows.filter(row => row.id !== existingId && !row.disabled)
         if (!remaining.length) throw new Error('请保留至少一个启用中的账户')
         if (existingId && await db.subscriptions.where('accountId').equals(existingId).filter(row => row.status === 'active').count()) {
-          throw new Error('请先修改使用此账户的订阅，或暂停这些订阅')
+          throw new Error('请先修改使用此账户的契约，或暂停这些契约')
         }
         const settings = await db.books.get(bookId)
         if (settings?.defaultAccountId === existingId) await db.books.update(bookId, { defaultAccountId: remaining[0].id })
@@ -499,7 +499,7 @@ export function repositoryForBook(bookId: string) {
         db.templates.where('accountId').equals(account.id).count(),
       ])
       if (templateCount) throw new Error('请先修改使用此账户的模板')
-      if (billCount || subscriptionCount || outgoing || incoming) throw new Error('此账户已有交易或订阅，可通过停用保留历史')
+      if (billCount || subscriptionCount || outgoing || incoming) throw new Error('此账户已有交易或契约，可通过停用保留历史')
       if (settings?.reminder?.schedules?.some(row => row.accountId === account.id)) throw new Error('请先修改使用此账户的固定日程')
       const remaining = rows.filter(row => row.id !== account.id && !row.disabled)
       if (!remaining.length) throw new Error('请保留至少一个账户')
@@ -636,7 +636,7 @@ export function repositoryForBook(bookId: string) {
 
     return db.transaction('rw', db.subscriptions, db.categories, db.accounts, db.renewals, async () => {
       const current = existing && await owned(db.subscriptions, existing.id)
-      if (existing && !current) throw new Error('这项订阅已删除')
+      if (existing && !current) throw new Error('这项契约已删除')
       await checkReferences(input.categoryId, input.accountId, 'expense', input.status === 'active' ? undefined : current?.accountId)
       if (current && current.nextRenewalDate !== existing?.nextRenewalDate) {
         throw new Error('续费日期已更新，请重新打开后编辑')
@@ -647,7 +647,7 @@ export function repositoryForBook(bookId: string) {
           throw new Error('下次续费日期须晚于已确认的续费周期')
         }
       }
-      const renewalDay = current?.nextRenewalDate === input.nextRenewalDate
+      const renewalDay = current?.nextRenewalDate === input.nextRenewalDate && (current.period !== '30d' || input.period === '30d')
         ? current.renewalDay : Number(input.nextRenewalDate.slice(8))
       const item = { ...input, ...savedIcon(input), icon: input.icon, name, id: current?.id ?? id(), renewalDay }
       if (item.status === 'active') nextRenewal(item.nextRenewalDate, item.period, renewalDay)
@@ -667,10 +667,10 @@ export function repositoryForBook(bookId: string) {
   async function updateSubscription(id: string, changes: { status: SubscriptionStatus } | { lastUsedDate: string }) {
     await db.transaction('rw', db.subscriptions, db.accounts, async () => {
       const current = await owned(db.subscriptions, id)
-      if (!current) throw new Error('这项订阅已删除')
+      if (!current) throw new Error('这项契约已删除')
       if ('status' in changes && changes.status === 'active') {
         const account = await owned(db.accounts, current.accountId)
-        if (!account || account.disabled) throw new Error('请先在订阅中选择启用中的账户')
+        if (!account || account.disabled) throw new Error('请先在契约中选择启用中的账户')
         nextRenewal(current.nextRenewalDate, current.period, current.renewalDay)
       }
       await db.subscriptions.update(id, changes)
@@ -684,7 +684,7 @@ export function repositoryForBook(bookId: string) {
     if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
     return db.transaction('rw', db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, async () => {
       const current = await owned(db.subscriptions, selected.id)
-      if (!current || current.status !== 'active') throw new Error('请先将订阅设为使用中')
+      if (!current || current.status !== 'active') throw new Error('请先将契约设为使用中')
       const dueDate = selected.nextRenewalDate
       const existing = await db.renewals.where('[subscriptionId+dueDate]').equals([current.id, dueDate]).first()
       if (existing || current.nextRenewalDate !== dueDate) throw new Error('此续费周期已处理，请关闭后查看最新日期')

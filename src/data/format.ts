@@ -106,6 +106,7 @@ export function daysBetween(from: string, to: string) {
   return (utcDate(to).getTime() - utcDate(from).getTime()) / 86_400_000
 }
 export function nextRenewal(date: string, period: Period, renewalDay: number) {
+  if (period === '30d') return shiftDate(date, 30)
   const month = shiftMonth(date.slice(0, 7), period)
   return month + '-' + pad(Math.min(renewalDay, daysInMonth(month)))
 }

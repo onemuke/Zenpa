@@ -43,11 +43,11 @@ export function GlobalSearch({ data, close, openBill }: {
       </form>
       {!!query.trim() && (!matches.length ? <Empty icon={<Icon name="search" />} title="没有匹配的账单" /> :
         <section aria-label="搜索结果">
-          {matches.slice(0, limit).map(({ bill, category, account }) =>
+          {matches.slice(0, limit).map(({ bill, category }) =>
             <button type="button" key={bill.id} className="record-row search-result" onClick={() => openBill(bill)}>
               <CategoryBadge category={category} type={bill.type} />
               <span className="row-copy"><strong>{bill.note || category?.name || '账单'}</strong>
-                <small>{[shortDate(bill.date), bill.note && category?.name, account].filter(Boolean).join(' · ')}</small>
+                <small>{[shortDate(bill.date), bill.note && category?.name].filter(Boolean).join(' · ')}</small>
               </span>
               <strong className={'row-money ' + bill.type}>{data.settings.home.maskAmounts ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
             </button>)}

@@ -64,7 +64,7 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
     if (day < today) continue
     plan.push({
       id: notificationId(3, bookId + ':' + item.id, used),
-      title: '订阅到期提醒', body: '「' + item.name + '」' + (item.reminderDays ? '将在 ' + item.reminderDays + ' 天后扣款' : '今天扣款'),
+      title: '契约到期提醒', body: '「' + item.name + '」' + (item.reminderDays ? '将在 ' + item.reminderDays + ' 天后扣款' : '今天扣款'),
       schedule: { at: at(day, '09:30') }, extra: { route: 'subscriptions' },
     })
   }

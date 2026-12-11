@@ -179,7 +179,7 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
     ? readRows(data.accounts, isLegacyAccount, '账户').map(upgradeAccount)
     : readRows(data.accounts, isAccount, '账户')
   const transfers = version === 1 ? [] : readRows(data.transfers, isTransfer, '转账')
-  const subscriptions = readRows(data.subscriptions, isSubscription, '订阅')
+  const subscriptions = readRows(data.subscriptions, isSubscription, '契约')
   const renewals = readRows(data.renewals, isRenewal, '续费记录')
   const budgets = version < 3 ? [] : readRows(data.budgets, isBudget, '预算')
   const tags = version < 4 ? tagsFromBills(bills) : readRows(data.tags, isTag, '标签')
@@ -246,12 +246,12 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
     }
     if (bill.subscriptionId && bySubscription.has(bill.subscriptionId)
       && byRenewal.get(bill.id)?.subscriptionId !== bill.subscriptionId) {
-      throw new Error('备份中的订阅账单缺少续费记录')
+      throw new Error('备份中的契约账单缺少续费记录')
     }
   }
   for (const item of subscriptions) {
     if (byCategory.get(item.categoryId)?.type !== 'expense' || !(item.status === 'active' ? activeAccountIds : accountIds).has(item.accountId)) {
-      throw new Error('备份中的订阅关联了无效分类或账户')
+      throw new Error('备份中的契约关联了无效分类或账户')
     }
   }
   const cycles = new Map<string, Set<string>>()
@@ -282,7 +282,7 @@ function csvCell(value: string, protect = true) {
 export function createCsv({ bills, accounts, categories }: Snapshot) {
   const categoryNames = new Map(categories.map(row => [row.id, row.name]))
   const accountNames = new Map(accounts.map(row => [row.id, row]))
-  const sourceLabels = { manual: '手动', subscription: '订阅', import: '导入', recognition: '自动识别' }
+  const sourceLabels = { manual: '手动', subscription: '契约', import: '导入', recognition: '自动识别' }
   const header = '日期,收支类型,金额（元）,分类,账户,账户类型,备注,来源,创建时间'
   const rows = [...bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
     .map(bill => {

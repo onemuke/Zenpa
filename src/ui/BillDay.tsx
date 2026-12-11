@@ -6,7 +6,6 @@ import { billTypeLabels } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
 import { CategoryBadge, Icon } from './icons'
 import { motionTime, useAnimationPreference } from './animation'
-import { Spark } from './p4'
 import { triggerFeedback } from '../native/feedback'
 
 export type LedgerActions = {
@@ -23,11 +22,11 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
   const { reduced } = useAnimationPreference()
   const day = summarize(bills)
   const categories = new Map(data.categories.map(row => [row.id, row]))
-  const accounts = new Map(data.accounts.map(row => [row.id, row]))
   return <section className="card bill-day">
     <header>
-      <h3><span className="bill-day-date">{dayLabel(date, true)}</span>{date === today
-        ? <span className="today-mark">今天</span> : entrances && <Spark className="bill-day-spark" />}
+      <h3>
+        <span className="bill-day-date">{dayLabel(date, true)}</span>
+        {date === today && <span className="today-mark">今天</span>}
       </h3>
       <div className="bill-day-totals">
         {day.income > 0n && <span>收入 {mask ? '••••' : money(day.income)}</span>}
@@ -39,8 +38,7 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
     {bills.map(bill => {
       const category = categories.get(bill.categoryId)
       const name = category?.name ?? billTypeLabels[bill.type]
-      const account = accounts.get(bill.accountId)?.name
-      const description = [bill.note && name, account].filter(Boolean).join(' · ')
+      const description = bill.note ? name : ''
       const amount = mask ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)
       const index = reduced ? undefined : entrances?.get(bill.id)
       if (actions) return <LedgerBillRow key={bill.id} bill={bill} actions={actions} category={category} title={bill.note || name}

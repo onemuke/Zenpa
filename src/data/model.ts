@@ -14,9 +14,9 @@ export type AccountType = typeof accountTypes[number]
 export const accountTypeLabels: Record<AccountType, string> = {
   cash: '现金', bank: '银行卡', wechat: '微信钱包', alipay: '支付宝', wallet: '电子钱包', credit: '信用卡', other: '自定义',
 }
-export const periods = [1, 3, 6, 12] as const
+export const periods = ['30d', 1, 3, 6, 12] as const
 export type Period = typeof periods[number]
-export const periodLabels: Record<Period, string> = { 1: '月付', 3: '季度', 6: '半年', 12: '年付' }
+export const periodLabels: Record<Period, string> = { '30d': '30天', 1: '月付', 3: '季付', 6: '半年', 12: '年付' }
 export const statuses = ['active', 'paused', 'cancelled'] as const
 export type SubscriptionStatus = typeof statuses[number]
 export const statusLabels: Record<SubscriptionStatus, string> = {

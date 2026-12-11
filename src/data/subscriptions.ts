@@ -1,4 +1,4 @@
-import { daysBetween, daysInMonth, shiftMonth, toCnyFen } from './format'
+import { daysBetween, daysInMonth, shiftDate, shiftMonth, toCnyFen } from './format'
 import { iconCatalog, iconKeys, isBrandIcon } from './icon-catalog'
 import type { RecordIconId } from './icon-catalog'
 import type { Currency, Period, Renewal, Subscription } from './model'
@@ -32,6 +32,10 @@ export interface SubscriptionEvent {
 
 const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7))
 
+export function annualizeSubscriptionFen(amountFen: number, period: Period) {
+  return Math.round(period === '30d' ? amountFen * 365 / 30 : amountFen * (12 / period))
+}
+
 export function subscriptionRank(subscription: Subscription, renewals: Renewal[], today: string) {
   let startedAt = subscription.startedAt
   if (!startedAt) {
@@ -42,9 +46,14 @@ export function subscriptionRank(subscription: Subscription, renewals: Renewal[]
     }
   }
   if (!startedAt) {
-    const nextMonth = subscription.nextRenewalDate.slice(0, 7)
-    const month = shiftMonth(nextMonth, -Math.min(subscription.period, monthIndex(nextMonth) - monthIndex('0001-01')))
-    startedAt = month + '-' + String(Math.min(subscription.renewalDay, daysInMonth(month))).padStart(2, '0')
+    const { period, nextRenewalDate, renewalDay } = subscription
+    if (period === '30d') {
+      startedAt = shiftDate(nextRenewalDate, -Math.min(30, daysBetween('0001-01-01', nextRenewalDate)))
+    } else {
+      const nextMonth = nextRenewalDate.slice(0, 7)
+      const month = shiftMonth(nextMonth, -Math.min(period, monthIndex(nextMonth) - monthIndex('0001-01')))
+      startedAt = month + '-' + String(Math.min(renewalDay, daysInMonth(month))).padStart(2, '0')
+    }
   }
   const months = Math.max(1, monthIndex(today) - monthIndex(startedAt))
   const rank = Math.min(10, months)
@@ -57,6 +66,8 @@ export function monthSubscriptionEvents(subscriptions: Subscription[], renewals:
   const byId = new Map(subscriptions.map(item => [item.id, item]))
   const confirmed = new Set(renewals.map(row => JSON.stringify([row.subscriptionId, row.dueDate])))
   const events: SubscriptionEvent[] = []
+  const firstDay = month + '-01'
+  const monthLength = daysInMonth(month)
   for (const renewal of renewals) {
     const subscription = byId.get(renewal.subscriptionId)
     const date = renewal.dueDate.startsWith(month) ? renewal.dueDate : renewal.paidDate
@@ -66,13 +77,24 @@ export function monthSubscriptionEvents(subscriptions: Subscription[], renewals:
   }
   for (const subscription of subscriptions) {
     if (subscription.status !== 'active') continue
-    const offset = monthIndex(month) - monthIndex(subscription.nextRenewalDate)
-    if (offset < 0 || offset % subscription.period !== 0) continue
-    const date = offset ? month + '-' + String(Math.min(subscription.renewalDay, daysInMonth(month))).padStart(2, '0') : subscription.nextRenewalDate
-    const id = JSON.stringify([subscription.id, date])
-    if (confirmed.has(id)) continue
-    events.push({ id, subscription, date, paid: false, amountFen: toCnyFen(subscription.amountMinor, subscription.currency),
-      amountMinor: subscription.amountMinor, currency: subscription.currency, overdue: date < today })
+    const { period, nextRenewalDate, renewalDay } = subscription
+    const amountFen = toCnyFen(subscription.amountMinor, subscription.currency)
+    const addExpected = (date: string) => {
+      const id = JSON.stringify([subscription.id, date])
+      if (confirmed.has(id)) return
+      events.push({ id, subscription, date, paid: false, amountFen,
+        amountMinor: subscription.amountMinor, currency: subscription.currency, overdue: date < today })
+    }
+    if (period === '30d') {
+      const daysFromStart = daysBetween(firstDay, nextRenewalDate)
+      const cyclesBeforeMonth = Math.max(0, Math.ceil(-daysFromStart / 30))
+      const firstOffset = daysFromStart + cyclesBeforeMonth * 30
+      for (let offset = firstOffset; offset < monthLength; offset += 30) addExpected(shiftDate(firstDay, offset))
+      continue
+    }
+    const offset = monthIndex(month) - monthIndex(nextRenewalDate)
+    if (offset < 0 || offset % period !== 0) continue
+    addExpected(offset ? month + '-' + String(Math.min(renewalDay, monthLength)).padStart(2, '0') : nextRenewalDate)
   }
   return events.sort((a, b) => a.date.localeCompare(b.date) || a.subscription.name.localeCompare(b.subscription.name, 'zh-CN'))
 }
@@ -100,6 +122,7 @@ export function upcomingTickets(subscriptions: Subscription[], renewals: Renewal
 }
 
 const presetServices = [
+  ['游戏月卡', 'game', 'CNY', '30d'],
   ['Claude', 'brand-claude', 'USD', 1],
   ['ChatGPT', 'brand-chatgpt', 'USD', 1],
   ['Google AI Pro', 'brand-gemini', 'USD', 1],

@@ -35,7 +35,7 @@ import { RepositoryContext } from './ui/RepositoryProvider'
 
 const destinations = [
   { id: 'ledger', label: '明细', icon: 'receipt' },
-  { id: 'subscriptions', label: '订阅', icon: 'repeat' },
+  { id: 'subscriptions', label: '契约', icon: 'repeat' },
   { id: 'gear', label: '装备', icon: 'game' },
   { id: 'profile', label: '我的', icon: 'user' },
 ] as const
