@@ -5,7 +5,7 @@ import type { Snapshot } from '../data/model'
 export type WidgetAction = 'ledger' | 'record'
 export type LaunchMode = WidgetAction | 'cold' | 'resume'
 type MonthSummary = { month: string; expense: string; income: string }
-type WidgetData = { masked: true } | { masked: false; current: MonthSummary; next: MonthSummary }
+type WidgetData = { current: MonthSummary; next: MonthSummary }
 
 export const monthWidget = registerPlugin<{
   launch(): Promise<{ mode: LaunchMode }>
@@ -21,8 +21,6 @@ export function syncMonthWidget(data: Snapshot) {
   }
   // Include future entries so the launcher can roll over without starting the WebView.
   const month = localDate().slice(0, 7)
-  const payload: WidgetData = data.settings.home.maskAmounts
-    ? { masked: true }
-    : { masked: false, current: summary(month), next: summary(shiftMonth(month, 1)) }
+  const payload: WidgetData = { current: summary(month), next: summary(shiftMonth(month, 1)) }
   void monthWidget.sync(payload).catch(error => console.warn('桌面收支同步失败', error))
 }

@@ -49,7 +49,7 @@ export function GlobalSearch({ data, close, openBill }: {
               <span className="row-copy"><strong>{bill.note || category?.name || '账单'}</strong>
                 <small>{[shortDate(bill.date), bill.note && category?.name].filter(Boolean).join(' · ')}</small>
               </span>
-              <strong className={'row-money ' + bill.type}>{data.settings.home.maskAmounts ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
+              <strong className={'row-money ' + bill.type}>{(bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
             </button>)}
           {matches.length > limit && <button type="button" className="secondary-button search-more" onClick={() => setLimit(value => value + pageSize)}>显示更多</button>}
         </section>)}

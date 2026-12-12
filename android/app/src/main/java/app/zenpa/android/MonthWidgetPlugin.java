@@ -26,20 +26,16 @@ public class MonthWidgetPlugin extends Plugin {
 
     @PluginMethod
     public void sync(PluginCall call) {
-        boolean masked = call.getBoolean("masked", true);
         SharedPreferences.Editor editor = MonthWidgetProvider.preferences(getContext()).edit().clear();
-        editor.putBoolean("masked", masked);
-        if (!masked) {
-            for (String key : new String[] { "current", "next" }) {
-                JSObject summary = call.getObject(key);
-                if (summary == null) {
-                    call.reject("缺少月度汇总");
-                    return;
-                }
-                String month = summary.getString("month");
-                editor.putString(month + ".expense", summary.getString("expense"));
-                editor.putString(month + ".income", summary.getString("income"));
+        for (String key : new String[] { "current", "next" }) {
+            JSObject summary = call.getObject(key);
+            if (summary == null) {
+                call.reject("缺少月度汇总");
+                return;
             }
+            String month = summary.getString("month");
+            editor.putString(month + ".expense", summary.getString("expense"));
+            editor.putString(month + ".income", summary.getString("income"));
         }
         editor.apply();
         MonthWidgetProvider.refresh(getContext());

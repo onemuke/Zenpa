@@ -59,10 +59,9 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         int month = now.get(Calendar.MONTH) + 1;
         String key = String.format(Locale.ROOT, "%04d-%02d", now.get(Calendar.YEAR), month);
         SharedPreferences prefs = preferences(context);
-        boolean masked = prefs.getBoolean("masked", false);
-        String empty = prefs.contains("masked") ? "¥0.00" : "—";
-        String expense = masked ? "••••" : prefs.getString(key + ".expense", empty);
-        String income = masked ? "••••" : prefs.getString(key + ".income", empty);
+        String empty = prefs.getAll().isEmpty() ? "—" : "¥0.00";
+        String expense = prefs.getString(key + ".expense", empty);
+        String income = prefs.getString(key + ".income", empty);
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.month_widget);
         views.setTextViewText(R.id.widget_month, context.getString(R.string.widget_month, month));

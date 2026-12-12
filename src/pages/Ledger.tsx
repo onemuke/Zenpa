@@ -24,8 +24,8 @@ const summaryCards = [
   { type: 'expense', label: '支出' },
 ] as const
 
-function ReminderStrip({ rows, month, mask, record }: {
-  rows: MonthlyReminder[]; month: string; mask: boolean; record: (row: MonthlyReminder) => void
+function ReminderStrip({ rows, month, record }: {
+  rows: MonthlyReminder[]; month: string; record: (row: MonthlyReminder) => void
 }) {
   const repository = useRepository()
   const task = useAction()
@@ -53,7 +53,7 @@ function ReminderStrip({ rows, month, mask, record }: {
         <img src={television} alt="" />
         <span className="monthly-prompt-copy" key={row.id} aria-live="polite">
           <strong>{row.title}</strong>
-          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${mask ? '••••' : money(row.amountFen)}`}</small>
+          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${money(row.amountFen)}`}</small>
         </span>
         <span className="monthly-prompt-label">记一笔</span>
       </button>
@@ -68,8 +68,8 @@ function ReminderStrip({ rows, month, mask, record }: {
   </section>
 }
 
-function LedgerDays({ bills, data, today, editBill, mask, actions }: {
-  bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; mask: boolean; actions: Omit<LedgerActions, 'openId' | 'setOpen'>
+function LedgerDays({ bills, data, today, editBill, actions }: {
+  bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; actions: Omit<LedgerActions, 'openId' | 'setOpen'>
 }) {
   const [openId, setOpen] = useState<string>()
   useEffect(() => {
@@ -92,7 +92,7 @@ function LedgerDays({ bills, data, today, editBill, mask, actions }: {
   return <div className="ledger-days" aria-label="流水明细">
     {[...days].map(([date, records]) =>
       <BillDay key={date} date={date} bills={records} data={data} today={today} editBill={editBill}
-        mask={mask} entrances={entrances} actions={{ ...actions, openId, setOpen }} />)}
+        entrances={entrances} actions={{ ...actions, openId, setOpen }} />)}
   </div>
 }
 
@@ -113,11 +113,13 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     onMonth(value)
   }, [month, onMonth])
   const pull = useMonthPull(page, month, latest, tuneMonth)
-  const repository = useRepository()
-  const maskTask = useAction()
-  const { maskAmounts } = data.settings.home
   const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
   const totals = summarize(monthBills)
+  const amounts = summaryCards.map(({ type, label }) => {
+    const [whole, cents] = amountText(totals[type], 2, true).split('.')
+    return { type, label, whole, cents }
+  })
+  const width = Math.max(...amounts.map(({ whole }) => whole.replaceAll(',', '').length * .69 + (whole.split(',').length - 1) * .28)) + 1.18
   const spending = monthlySpending(monthBills, month)
   const overBudget = data.budgets.some(row => row.month === month && budgetUsage(row, spending).over)
 
@@ -133,32 +135,24 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
             </Television>
           </button>} />
         {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>今</button>}
-        <div className="ledger-tools">
-          <button type="button" className="icon-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={22} /></button>
-          <button type="button" className="icon-button" aria-label={maskAmounts ? '显示金额' : '隐藏金额'}
-            disabled={maskTask.busy} onClick={() => void maskTask.run(() => repository.saveHome({ maskAmounts: !maskAmounts }))}>
-            <Icon name={maskAmounts ? 'hide' : 'show'} size={22} />
-          </button>
-        </div>
+        <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
       </P4HeroTitle>
-      <div className="ledger-summary" key={month}>
-        {summaryCards.map(({ type, label }) => {
-          const amount = maskAmounts ? '••••' : amountText(totals[type], 2, true)
+      <div className="ledger-summary" key={month} style={{ '--amount-width': width } as CSSProperties}>
+        {amounts.map(({ type, label, whole, cents }) => {
           const refreshed = highlight?.totals.includes(type)
-          const digits = amount.replace(/[.,]/g, '').length
-          const amountWidth = digits * .68 + (amount.length - digits) * .28 + .25
           return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
-            aria-label={'查看' + label + '图表'} onClick={() => chart(type)}>
-            <span className="ledger-total-label"><Icon name={type === 'income' ? 'arrow-up' : 'arrow-down'} size={17} />{label}</span>
-            <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}
-              style={{ '--amount-width': amountWidth } as CSSProperties}>{amount}</span>
+            aria-label={`${label} ${whole}.${cents}，查看图表`} onClick={() => chart(type)}>
+            <span className="ledger-total-label">{label}</span>
+            <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
+              {whole}<small>.{cents}</small>
+            </span>
           </button>
         })}
-        <svg className="summary-impact" viewBox="0 0 48 80" aria-hidden="true">
-          <path d="M29 1 19 29 4 18 13 38 0 44 15 47 7 63 22 53 19 79 31 50 46 58 36 43 48 35 33 34 41 16 27 28Z" />
-          <path fill="#fff" d="M25 18 21 35 12 29 18 40 10 43 21 44 15 54 26 46 24 62 30 44 39 51 32 40 39 37 28 38 34 26 23 35Z" />
+        <svg className="summary-impact" viewBox="0 0 48 100" aria-hidden="true">
+          <path d="M28 3H45L24 41 40 37 5 97 17 55 3 60Z" fill="#ffe000" stroke="#111" strokeWidth="4" strokeLinejoin="round" />
+          <path d="M31 6H39L17 42Z" fill="#fff" />
         </svg>
-        <div className="ledger-balance">{month === current ? '本月结余' : '当月结余'}<strong>{maskAmounts ? '••••' : money(totals.balance)}</strong></div>
+        <div className="ledger-balance">{month === current ? '本月结余' : '当月结余'}<strong>{money(totals.balance)}</strong></div>
       </div>
       <nav className="ledger-shortcuts" aria-label="快捷入口">
         {shortcuts.map(({ id, label }) =>
@@ -172,9 +166,8 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
           </button>)}
       </nav>
     </header>
-    {maskTask.error && <p className="form-error" role="alert">{maskTask.error}</p>}
-    {month === current && reminders.length > 0 && <ReminderStrip rows={reminders} month={current} mask={maskAmounts} record={recordReminder} />}
-    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} mask={maskAmounts} actions={actions} />
+    {month === current && reminders.length > 0 && <ReminderStrip rows={reminders} month={current} record={recordReminder} />}
+    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
     </Empty>}

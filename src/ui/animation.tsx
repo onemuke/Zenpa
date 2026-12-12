@@ -7,11 +7,8 @@ export const motionEase = [0.2, 0.75, 0.25, 1] as const
 export const motionSpring = { type: 'spring', stiffness: 470, damping: 39, mass: 0.85 } as const
 export const pressSpring = { type: 'spring', stiffness: 630, damping: 23, mass: .55 } as const
 export const pageMotion = {
-  enter: (direction: number) => ({ opacity: 0, x: direction * 55 }),
-  open: { opacity: 1, x: 0, transition: { duration: motionTime.page, ease: motionEase, delay: .075 } },
-  exit: (direction: number) => ({
-    opacity: 0, x: direction * -60, pointerEvents: 'none' as const, transition: { duration: .075 },
-  }),
+  enter: (direction: number) => ({ opacity: 0.25, x: direction * 36 }),
+  open: { opacity: 1, x: 0, transition: { duration: 0.18, ease: motionEase } },
 }
 export const editorMotion = {
   enter: { y: '12%', scale: .85, rotate: -4, opacity: 0 },
