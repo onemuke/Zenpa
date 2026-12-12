@@ -96,8 +96,8 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     .sort((a, b) => a.nextRenewalDate.localeCompare(b.nextRenewalDate) || a.name.localeCompare(b.name, 'zh-CN')) : []
 
   return <div className="subscriptions-page" data-view={view}>
-    <P4HeroTitle title="契约"><button className="primary-button p4-hero-action contract-add" type="button" onClick={() => setEdit('new')}>
-      <Icon name="plus" size={17} />新增契约
+    <P4HeroTitle title="契约"><button className="primary-button p4-hero-action" type="button" onClick={() => setEdit('new')}>
+      <Icon name="plus" size={19} />新增契约
     </button></P4HeroTitle>
     <LayoutGroup id="subscription-tabs"><div className="segmented subscription-tabs" role="group" aria-label="契约视角">
       {(Object.keys(views) as (keyof typeof views)[]).map(key => <button type="button" key={key}

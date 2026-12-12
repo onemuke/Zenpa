@@ -1,7 +1,7 @@
 import { m } from 'motion/react'
 import { useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { dayLabel, money, summarize } from '../data/format'
+import { dayLabel, shortDate, money, summarize } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
 import { CategoryBadge, Icon } from './icons'
@@ -24,9 +24,8 @@ export function BillDay({ date, bills, data, editBill, today, mask = false, entr
   const categories = new Map(data.categories.map(row => [row.id, row]))
   return <section className="card bill-day">
     <header>
-      <h3>
-        <span className="bill-day-date">{dayLabel(date, true)}</span>
-        {date === today && <span className="today-mark">今天</span>}
+      <h3 data-today={date === today || undefined}>
+        <span className="bill-day-date">{date === today ? shortDate(date) + ' 今天' : dayLabel(date, true)}</span>
       </h3>
       <div className="bill-day-totals">
         {day.income > 0n && <span>收入 {mask ? '••••' : money(day.income)}</span>}
@@ -101,9 +100,9 @@ function LedgerBillRow({ bill, actions, category, title, description, amount, ma
     initial={index === undefined ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: motionTime.row, delay: (index ?? 0) * .017 }}>
     <div className="ledger-swipe-actions" inert={!open}>
-      <button type="button" disabled={actions.busy} onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}>再记一笔</button>
+      <button type="button" disabled={actions.busy} onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}><Icon name="repeat" size={17} />再记一笔</button>
       <button type="button" disabled={actions.busy} aria-label={'删除账单 ' + title}
-        onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}>删除</button>
+        onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}><Icon name="delete" size={21} /></button>
     </div>
     <div className="record-row ledger-swipe-face" data-dragging={drag !== undefined ? '' : undefined}
       style={{ translate: `${shift}px 0` }}
@@ -113,7 +112,7 @@ function LedgerBillRow({ bill, actions, category, title, description, amount, ma
         pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: shift, shift, locked: false }
       }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
-      <button className="ledger-row-category" type="button" aria-label={'修改分类 ' + title}
+      <button className="ledger-row-category" data-type={bill.type} type="button" aria-label={'修改分类 ' + title}
         onClick={() => activate(() => actions.edit(bill, 'category'))}><CategoryBadge category={category} type={bill.type} /></button>
       <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title}
         onClick={() => activate(() => editBill(bill))}>
