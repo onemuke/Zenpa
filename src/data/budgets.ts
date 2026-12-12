@@ -1,3 +1,4 @@
+import { daysInMonth } from './format'
 import type { Bill, Budget } from './model'
 
 export function monthlySpending(bills: Bill[], month: string) {
@@ -17,4 +18,9 @@ export function budgetUsage(budget: Budget, spending: Map<string, bigint>) {
   const remaining = limit - used
   const rate = (used * 1000n + limit / 2n) / limit
   return { limit, used, remaining, rate: Number(rate) / 10, over: remaining < 0n }
+}
+
+export function dailyAllowance(remaining: bigint, today: string) {
+  const daysLeft = daysInMonth(today.slice(0, 7)) - Number(today.slice(8)) + 1
+  return remaining / BigInt(daysLeft)
 }

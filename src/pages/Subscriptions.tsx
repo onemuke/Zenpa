@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
-import { LayoutGroup, m } from 'motion/react'
-import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, monthLabel, parseAmount, shiftMonth, shortDate, toCnyFen } from '../data/format'
+import { monthDates } from '../data/calendar'
+import { MonthGrid } from '../ui/MonthGrid'
+import { currencyDigits, dayLabel, daysBetween, inputAmount, money, parseAmount, shortDate, toCnyFen } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
@@ -14,10 +15,10 @@ import {
 import type { SubscriptionEvent } from '../data/subscriptions'
 import { triggerFeedback } from '../native/feedback'
 import { requestZenpaNotifications } from '../native/notifications'
-import { DialogPresence, motionSpring, useAnimationPreference } from '../ui/animation'
-import { Confirm, Empty, MonthControl, Select, Sheet, useAction } from '../ui/controls'
+import { DialogPresence, useAnimationPreference } from '../ui/animation'
+import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
-import { P4HeroTitle } from '../ui/p4'
+import { MonthPicker, P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 
 const views = { overview: '总览', calendar: '日历' } as const
@@ -30,8 +31,6 @@ function dueLabel(days: number) {
   return days === 0 ? '今日到期' : countdown(days)
 }
 
-const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
-const weekdayIndex = (date: string) => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7
 
 export function Subscriptions({ data, today, jump, recorded, notify }: {
   data: Snapshot; today: string; jump: number; recorded: (bill: Bill) => void; notify: (text: string) => void
@@ -47,7 +46,6 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const [day, setDay] = useState<string | null>(null)
   const stage = useRef<HTMLElement>(null)
   const upcoming = useRef<HTMLElement>(null)
-  const { reduced } = useAnimationPreference()
 
   const { subscriptions, renewals } = data
   const activeView = view === 'all' ? 'overview' : view
@@ -99,18 +97,11 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     <P4HeroTitle title="契约"><button className="primary-button p4-hero-action" type="button" onClick={() => setEdit('new')}>
       <Icon name="plus" size={19} />新增契约
     </button></P4HeroTitle>
-    <LayoutGroup id="subscription-tabs"><div className="segmented subscription-tabs" role="group" aria-label="契约视角">
-      {(Object.keys(views) as (keyof typeof views)[]).map(key => <button type="button" key={key}
-        aria-pressed={key === activeView} onClick={() => {
-          if (key !== view) triggerFeedback('select')
-          setView(key)
-          setDay(null)
-        }}>
-        {key === activeView && <m.span className="subscription-tab-active" aria-hidden="true"
-          layoutId={reduced ? undefined : 'active-view'} transition={motionSpring} />}
-        {views[key]}
-      </button>)}
-    </div></LayoutGroup>
+    <SwitchTabs label="契约视角" options={views} value={activeView} onChange={key => {
+      if (key !== view) triggerFeedback('select')
+      setView(key)
+      setDay(null)
+    }} />
 
     {view === 'overview' && <>
       <section className="subscription-meter" aria-labelledby="subscription-month-title">
@@ -236,46 +227,25 @@ function SubscriptionCalendar({ month, day, today, events, summary, onMonth, onD
   return <>
     <section className="card subscription-calendar" aria-label="契约日历">
       <div className="subscription-calendar-header" data-wide={monthTotal.length > 11 || undefined}>
-        <MonthControl month={month} onChange={onMonth} trigger={show => <div className="subscription-month-picker">
-          <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onMonth(shiftMonth(month, -1))}>
-            <Icon name="caret-left" size={19} />
-          </button>
-          <button className="subscription-month-label" type="button" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={show}>
-            <span>{month.slice(0, 4)}年</span><strong key={month}>{month.slice(5)}</strong>月
-          </button>
-          <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onMonth(shiftMonth(month, 1))}>
-            <Icon name="caret-right" size={19} />
-          </button>
-        </div>} />
+        <MonthPicker month={month} onMonth={onMonth} />
         <div className="subscription-month-total">
           <strong style={{ '--month-cost-width': monthTotal.length * .67 } as CSSProperties}>{monthTotal}</strong>
           {summary.totalCount > 0 && <span>{monthStatus}</span>}
         </div>
       </div>
-      <div className="subscription-calendar-week">
-        {weekdays.map(label => <small key={label}>{label}</small>)}
-      </div>
-      <div className="subscription-calendar-grid" key={month}>
-        {Array.from({ length: weekdayIndex(month + '-01') }, (_, i) => <span key={i} />)}
-        {Array.from({ length: daysInMonth(month) }, (_, i) => {
-          const date = month + '-' + twoDigits(i + 1)
+      <MonthGrid calendar={monthDates(month)} today={today} selected={day} onSelect={date => onDay(date === day ? null : date)}
+        cell={({ date }) => {
           const due = dayEvents.get(date)
-          const pending = due?.find(row => !row.paid)
-          const featured = pending ?? due?.[0]
-          return <button type="button" key={date}
-            aria-label={dayLabel(date) + (due ? '，' + due.length + ' 笔，' + (pending ? '有待扣' : '已扣清') : '')}
-            aria-current={date === today ? 'date' : undefined} aria-pressed={date === day}
-            data-payment={due ? (pending ? 'pending' : 'paid') : undefined}
-            onClick={() => onDay(date === day ? null : date)}>
-            <span className="subscription-day-number">{i + 1}
-              {due && <Icon name={pending ? 'bell' : 'check'} active={!!pending} size={12} />}
-            </span>
-            {featured && <SubscriptionBadge appearance={featured.subscription} size={22} />}
-            {due && due.length > 1 && <sup>{due.length}</sup>}
-            {date === today && <span className="subscription-today" aria-hidden="true">{due ? '今' : '今天'}</span>}
-          </button>
-        })}
-      </div>
+          if (!due) return { label: '' }
+          const pending = due.find(row => !row.paid)
+          const featured = pending ?? due[0]
+          return {
+            label: '，' + due.length + ' 笔，' + (pending ? '有待扣' : '已扣清'),
+            payment: pending ? 'pending' : 'paid',
+            badge: <Icon name={pending ? 'bell' : 'check'} active={!!pending} size={12} />,
+            content: <><SubscriptionBadge appearance={featured.subscription} size={22} />{due.length > 1 && <sup>{due.length}</sup>}</>,
+          }
+        }} />
     </section>
     <section className="subscription-calendar-list">
       <div className="binder-section-heading">

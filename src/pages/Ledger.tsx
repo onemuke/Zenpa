@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, money, shortDate, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
 import television from '../assets/zenpa-tv.webp?inline'
 import { monthlyReminderDate } from '../data/reminders'
-import { BillDay, type LedgerActions } from '../ui/BillDay'
+import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
 import { P4HeroTitle, Television } from '../ui/p4'
@@ -68,38 +68,10 @@ function ReminderStrip({ rows, month, record }: {
   </section>
 }
 
-function LedgerDays({ bills, data, today, editBill, actions }: {
-  bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; actions: Omit<LedgerActions, 'openId' | 'setOpen'>
-}) {
-  const [openId, setOpen] = useState<string>()
-  useEffect(() => {
-    if (!openId) return
-    const close = () => setOpen(undefined)
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest('[data-swipe-open]')) close()
-    }
-    window.addEventListener('scroll', close, { passive: true })
-    document.addEventListener('pointerdown', outside)
-    return () => { window.removeEventListener('scroll', close); document.removeEventListener('pointerdown', outside) }
-  }, [openId])
-  const [entrances] = useState(() => new Map(bills.slice(0, 8).map((bill, index) => [bill.id, index])))
-  const days = new Map<string, Bill[]>()
-  for (const bill of bills) {
-    const day = days.get(bill.date)
-    if (day) day.push(bill)
-    else days.set(bill.date, [bill])
-  }
-  return <div className="ledger-days" aria-label="流水明细">
-    {[...days].map(([date, records]) =>
-      <BillDay key={date} date={date} bills={records} data={data} today={today} editBill={editBill}
-        entrances={entrances} actions={{ ...actions, openId, setOpen }} />)}
-  </div>
-}
-
 export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], button: HTMLButtonElement) => void
-  actions: Omit<LedgerActions, 'openId' | 'setOpen'>; chart: (type: Bill['type']) => void
+  actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
 }) {

@@ -1,19 +1,52 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
+import { LayoutGroup, m } from 'motion/react'
+import { motionSpring, useAnimationPreference } from './animation'
+import { monthLabel, shiftMonth } from '../data/format'
 import { MonthControl } from './controls'
 import { Icon } from './icons'
 
 export function LedgerBackButton({ back }: { back: () => void }) {
-  return <button type="button" className="icon-button ledger-back-button" aria-label="返回明细" onClick={back}>
+  return <button type="button" className="icon-button ledger-back-button" aria-label="返回" onClick={back}>
     <Icon name="arrow-left" size={20} />
   </button>
 }
 
-export function LedgerMonthHeader({ title, month, onMonth, back }: {
-  title: string; month: string; onMonth: (value: string) => void; back: () => void
+export function SwitchTabs<T extends string>({ label, options, value, onChange }: {
+  label: string; options: Record<T, string>; value: T; onChange: (key: T) => void
 }) {
-  return <header className="p4-month-hero">
-    <P4HeroTitle title={title}><LedgerBackButton back={back} /></P4HeroTitle>
-    <div className="p4-month-toolbar"><MonthControl month={month} onChange={onMonth} /></div>
+  const { reduced } = useAnimationPreference()
+  const id = useId()
+  return <LayoutGroup id={id}><div className="segmented switch-tabs" role="group" aria-label={label}>
+    {(Object.keys(options) as T[]).map(key => <button type="button" key={key}
+      aria-pressed={key === value} onClick={() => onChange(key)}>
+      {key === value && <m.span className="switch-tab-active" aria-hidden="true"
+        layoutId={reduced ? undefined : 'active-view'} transition={motionSpring} />}
+      {options[key]}
+    </button>)}
+  </div></LayoutGroup>
+}
+
+export function MonthPicker({ month, onMonth }: { month: string; onMonth: (value: string) => void }) {
+  return <MonthControl month={month} onChange={onMonth} trigger={show => <div className="subscription-month-picker">
+    <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onMonth(shiftMonth(month, -1))}>
+      <Icon name="caret-left" size={19} />
+    </button>
+    <button className="subscription-month-label" type="button" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={show}>
+      <span>{month.slice(0, 4)}年</span><strong key={month}>{month.slice(5)}</strong>月
+    </button>
+    <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onMonth(shiftMonth(month, 1))}>
+      <Icon name="caret-right" size={19} />
+    </button>
+  </div>} />
+}
+
+export function MonthToolbar({ month, onMonth, back, children }: {
+  month: string; onMonth: (value: string) => void; back: () => void; children: ReactNode
+}) {
+  return <header className="detail-toolbar">
+    <LedgerBackButton back={back} />
+    <MonthPicker month={month} onMonth={onMonth} />
+    {children}
   </header>
 }
 

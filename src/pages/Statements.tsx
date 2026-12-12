@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState } from 'react'
-import { amountText } from '../data/format'
+import { amountText, money } from '../data/format'
 import type { Bill } from '../data/model'
 import { statementTotals } from '../data/statements'
 import { Select } from '../ui/controls'
 import { Icon } from '../ui/icons'
-import { LedgerBackButton, Spark } from '../ui/p4'
+import { LedgerBackButton, Spark, SwitchTabs } from '../ui/p4'
 
 const zero = { income: 0n, expense: 0n, balance: 0n }
 
@@ -30,16 +30,15 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const period = annual ? '年' : '月'
   const scope = annual ? '总' : '年'
   const summary = annual ? total : years.get(year) ?? zero
+  const balance = money(summary.balance)
   const rows = annual ? yearOptions : monthKeys.sort().reverse()
   const activePeriod = annual ? year : month
 
   return <div className="statements-page">
-    <header className="statements-header">
+    <header className="statements-header detail-toolbar">
       <LedgerBackButton back={back} />
-      <div className="segmented" role="group" aria-label="账单周期">
-        <button type="button" aria-pressed={!annual} onClick={() => setAnnual(false)}>月账单</button>
-        <button type="button" aria-pressed={annual} onClick={() => setAnnual(true)}>年账单</button>
-      </div>
+      <SwitchTabs label="账单周期" options={{ month: '月账单', year: '年账单' }}
+        value={annual ? 'year' : 'month'} onChange={value => setAnnual(value === 'year')} />
       {!annual && <Select aria-label="选择年份" value={year} onChange={event => setSelectedYear(event.currentTarget.value)}>
         {yearOptions.map(value => <option key={value} value={value}>{Number(value)}年</option>)}
       </Select>}
@@ -47,9 +46,9 @@ export function Statements({ bills, today, month, back, openMonth }: {
     <section className="statement-summary" aria-label={scope + '账单汇总'}>
       <span className="statement-watermark" aria-hidden="true">¥<Spark className="statement-spark" /></span>
       <dl>
-        <div className="statement-balance"><dt>{scope}结余</dt><dd><StatementAmount value={summary.balance} /></dd></div>
-        <div className="statement-subtotal"><dt>{scope}收入</dt><dd><StatementAmount value={summary.income} /></dd></div>
-        <div className="statement-subtotal"><dt>{scope}支出</dt><dd><StatementAmount value={summary.expense} /></dd></div>
+        <div className="statement-balance"><dt>{scope}结余</dt><dd data-long={balance.length > 11}>{balance.slice(0, -3)}<small>{balance.slice(-3)}</small></dd></div>
+        <div className="statement-subtotal"><dt>{scope}收入</dt><dd data-long={summary.income >= 100_000_000n}><StatementAmount value={summary.income} /></dd></div>
+        <div className="statement-subtotal"><dt>{scope}支出</dt><dd data-long={summary.expense >= 100_000_000n}><StatementAmount value={summary.expense} /></dd></div>
       </dl>
     </section>
     <table className="statement-table" aria-label={annual ? '年账单明细' : Number(year) + '年月账单明细'}>
@@ -63,7 +62,8 @@ export function Statements({ bills, today, month, back, openMonth }: {
       <tbody>{rows.map(key => {
         const amounts = (annual ? years : months).get(key) ?? zero
         const current = key === activePeriod
-        return <tr key={key} data-current={current}>
+        const wide = amounts.income >= 100_000_000n || amounts.expense >= 100_000_000n
+        return <tr key={key} data-current={current} data-wide={wide || undefined}>
           <th scope="row"><button type="button" aria-current={current || undefined} onClick={() => {
             if (annual) {
               setSelectedYear(key)
@@ -72,7 +72,7 @@ export function Statements({ bills, today, month, back, openMonth }: {
           }}>{annual ? Number(key) + '年' : Number(key.slice(5)) + '月'}</button></th>
           <td><StatementAmount value={amounts.income} /></td>
           <td><StatementAmount value={amounts.expense} /></td>
-          <td><StatementAmount value={amounts.balance} /></td>
+          <td data-sign={amounts.balance > 0n ? 'positive' : amounts.balance < 0n ? 'negative' : undefined}>{amounts.balance > 0n && '+'}<StatementAmount value={amounts.balance} /></td>
           <td aria-hidden="true"><Icon name="caret-right" size={14} /></td>
         </tr>
       })}</tbody>

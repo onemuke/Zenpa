@@ -1,15 +1,15 @@
 import { DialogPresence } from '../ui/animation'
 import { CategoryBadge, FeatureIcon, Icon } from '../ui/icons'
 import { useState } from 'react'
-import { budgetUsage, monthlySpending } from '../data/budgets'
+import { budgetUsage, dailyAllowance, monthlySpending } from '../data/budgets'
 import { inputAmount, money, parseAmount } from '../data/format'
 import type { Budget, Snapshot } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
-import { LedgerMonthHeader } from '../ui/p4'
+import { MonthToolbar } from '../ui/p4'
 
-export function Budgets({ data, month, onMonth, back, notify }: {
-  data: Snapshot; month: string; onMonth: (value: string) => void; back: () => void; notify: (value: string) => void
+export function Budgets({ data, today, month, onMonth, back, notify }: {
+  data: Snapshot; today: string; month: string; onMonth: (value: string) => void; back: () => void; notify: (value: string) => void
 }) {
   const [editing, setEditing] = useState<Budget | 'total' | 'category' | null>(null)
   const rows = data.budgets.filter(row => row.month === month)
@@ -18,66 +18,60 @@ export function Budgets({ data, month, onMonth, back, notify }: {
   const categories = data.categories.filter(row => row.type === 'expense')
   const categoryBudgets = categories.flatMap(category => {
     const budget = rows.find(row => row.categoryId === category.id)
-    return budget ? [{ category, budget }] : []
-  })
+    return budget ? [{ category, budget, usage: budgetUsage(budget, spending) }] : []
+  }).sort((a, b) => Number(b.usage.over) - Number(a.usage.over))
+  const usage = total && budgetUsage(total, spending)
+  const current = month === today.slice(0, 7)
+  const amount = usage ? (usage.over ? -usage.remaining : usage.remaining) : spending.get('') ?? 0n
+  const display = money(amount)
 
   return <div className="budgets-page">
-    <LedgerMonthHeader title="预算" month={month} onMonth={onMonth} back={back} />
-    <section className="card budget-panel budget-total">
-      <div className="section-heading">
-        <h2 className="budget-heading">月度总预算</h2>
-        <button className="secondary-button budget-edit" type="button" aria-label={total ? '编辑月度总预算' : undefined}
-          onClick={() => setEditing(total ?? 'total')}>{total ? '编辑' : '设置预算'}</button>
-      </div>
-      {total ? <Usage row={total} spending={spending} /> : <div className="budget-unset">
-        <FeatureIcon name="budgets" size={37} />
-        <div><small>本月已支出</small><strong>{money(spending.get('') ?? 0n)}</strong></div>
-      </div>}
+    <MonthToolbar month={month} onMonth={onMonth} back={back}>
+      {total && <button type="button" className="icon-button" aria-label="编辑月度总预算"
+        onClick={() => setEditing(total)}><Icon name="edit" size={21} /></button>}
+    </MonthToolbar>
+    <section className="budget-total" data-over={usage?.over} aria-label="月度总预算">
+      <h2 className="binder-heading">{usage ? usage.over ? '已超出' : '剩余预算' : '当月已支出'}</h2>
+      <strong className="budget-amount" data-long={display.length > 11}>
+        {display.slice(0, -3)}<small>{display.slice(-3)}</small>
+      </strong>
+      {usage ? <>
+        <Usage usage={usage} />
+        {current && !usage.over && <div className="budget-daily">日均可花 <strong>{money(dailyAllowance(usage.remaining, today))}</strong></div>}
+      </> : <button className="primary-button" type="button" onClick={() => setEditing('total')}>设置月度预算</button>}
     </section>
-    <section className="budget-categories" aria-label="分类预算">
-      <div className="section-heading">
-        <h2 className="budget-heading">分类预算</h2>
-        {categories.length > categoryBudgets.length && <button className="primary-button budget-edit" type="button"
-          aria-label="新增分类预算" onClick={() => setEditing('category')}>
-          <Icon name="plus" size={16} />新增
-        </button>}
+    <section className="budget-list" aria-label="分类预算">
+      <div className="binder-section-heading">
+        <h2 className="binder-heading">分类预算</h2>
+        {categories.length > categoryBudgets.length && <button className="binder-all" type="button"
+          aria-label="新增分类预算" onClick={() => setEditing('category')}><Icon name="plus" size={16} />新增</button>}
       </div>
-      <div className="budget-list">
-        {categoryBudgets.length ? categoryBudgets.map(({ category, budget }) =>
-          <section className="card budget-panel budget-category" key={budget.id}>
-            <div className="section-heading">
-              <h3><CategoryBadge category={category} className="budget-category-icon" size={28} />{category.name}</h3>
-              <button className="secondary-button budget-edit" type="button" onClick={() => setEditing(budget)}
-                aria-label={'编辑' + category.name + '预算'}>编辑</button>
-            </div>
-            <Usage row={budget} spending={spending} />
-          </section>) : <div className="card budget-panel">
+      {categoryBudgets.length ? categoryBudgets.map(({ category, budget, usage }) =>
+        <button type="button" className="budget-category" key={budget.id} data-over={usage.over} onClick={() => setEditing(budget)}>
+          <span className="budget-category-title">
+            <CategoryBadge category={category} size={32} />{category.name}
+            <strong>{usage.over ? '超出' : '剩余'} {money(usage.over ? -usage.remaining : usage.remaining)}</strong>
+            <Icon name="caret-right" size={15} />
+          </span>
+          <Usage usage={usage} />
+        </button>) : <div className="card">
           <Empty icon={<FeatureIcon name="budgets" size={32} />} title="还没有分类预算" />
         </div>}
-      </div>
     </section>
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
   </div>
 }
 
-function Usage({ row, spending }: { row: Budget; spending: Map<string, bigint> }) {
-  const { limit, used, remaining, rate, over } = budgetUsage(row, spending)
+function Usage({ usage }: { usage: ReturnType<typeof budgetUsage> }) {
+  const { limit, used, rate, over } = usage
   const fill = Math.min(100, rate)
-  return <div className="budget-usage" data-over={over}>
-    <div className="budget-status">
-      {over && <span className="budget-over-label">超预算</span>}
-      <span>已用 <strong>{rate}%</strong></span>
-    </div>
-    <div className="budget-progress" role="progressbar" aria-label="预算使用率"
+  return <span className="budget-usage" data-warning={!over && rate >= 80 || undefined}>
+    <span className="budget-progress" role="progressbar" aria-label="预算使用率"
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill} aria-valuetext={(over ? '超预算，' : '') + '已用 ' + rate + '%'}>
       <span style={{ transform: 'scaleX(' + fill / 100 + ')' }} />
-    </div>
-    <dl className="budget-numbers">
-      <div><dt>预算</dt><dd>{money(limit)}</dd></div>
-      <div><dt>已用</dt><dd>{money(used)}</dd></div>
-      <div><dt>{over ? '已超出' : '剩余'}</dt><dd>{money(over ? -remaining : remaining)}</dd></div>
-    </dl>
-  </div>
+    </span>
+    <span className="budget-numbers"><span>已用 {money(used)} / {money(limit)}</span><b>{rate}%</b></span>
+  </span>
 }
 
 function BudgetEditor({ data, month, mode, close, notify }: {

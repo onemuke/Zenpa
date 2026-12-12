@@ -103,13 +103,11 @@ export function periodStatistics(
 
   const categoryById = new Map(categories.map(category => [category.id, category]))
   const ranked = [...byCategory].sort(([, a], [, b]) => a.amountFen === b.amountFen ? 0 : a.amountFen > b.amountFen ? -1 : 1)
-  const topFen = ranked[0]?.[1].amountFen ?? 0n
   const ranking = ranked.map(([categoryId, { amountFen, bills }]) => {
     const category = categoryById.get(categoryId)
     return {
       key: 'category:' + categoryId, name: category?.name ?? '其他', category, amountFen, bills,
       percentage: percentageOf(amountFen, totalFen),
-      shareOfTop: topFen ? Number(amountFen) / Number(topFen) * 100 : 0,
     }
   })
 

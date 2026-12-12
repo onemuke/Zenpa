@@ -245,6 +245,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       setMountedTabs(current => current.has(target) ? current : new Set(current).add(target))
     }
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
+    if (target === 'calendar') setCalendarDate('')
     setPage(target)
     setProfile(section)
     setProfileBudgetMonth(undefined)
@@ -258,10 +259,13 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     setToast(current => current?.exitHint ? undefined : current)
   }
 
+  const returnFromBudget = () => navigate(profileBudgetMonth ? 'profile' : 'ledger')
+
   const onNativeBack = useEffectEvent(() => {
     if (handleBack()) { clearExitHint(); return }
     if (page === 'profile' && profile) { navigate('profile', profile === 'import' ? 'backup' : undefined); return }
-    if (page !== 'ledger') { navigate(page === 'budgets' && profileBudgetMonth ? 'profile' : 'ledger'); return }
+    if (page === 'budgets') { returnFromBudget(); return }
+    if (page !== 'ledger') { navigate('ledger'); return }
 
     const now = performance.now()
     if (now < exitBackUntil.current) {
@@ -383,11 +387,6 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     window.addEventListener('pointerdown', clear, true)
   }
 
-  function recordEntry() {
-    openEditor(page === 'calendar'
-      ? { date: calendarDate.startsWith(month) ? calendarDate : month === today.slice(0, 7) ? today : month + '-01' } : {})
-  }
-
   async function recordTemplate(template: Template) {
     const input = entryFrom(template, today)
     if (!template.amountFen) {
@@ -402,14 +401,13 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
 
   function tab(index: number) {
     const { id, label, icon } = destinations[index]
-    const active = page === id || (id === 'ledger' && !destinations.some(tab => tab.id === page))
+    const active = page === id
     const hasNotices = id === 'subscriptions' && notices > 0
-    const exact = page === id && !profile
     return <button type="button" key={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
       onClick={() => {
-        if (!active || profile) triggerFeedback('select')
-        if (!exact || hasNotices) navigate(id, undefined, hasNotices)
+        if (!active) triggerFeedback('select')
+        if (!active || hasNotices) navigate(id, undefined, hasNotices)
       }}>
       <span className="nav-icon">
         {active && <span className="nav-indicator" aria-hidden="true" />}
@@ -428,7 +426,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     highlight: highlight?.id,
     repeat: (bill: Bill) => void quickAction.run(async () => {
       try {
-        const result = await repository.saveBillWithUndo({ ...entryFrom(bill, today), amountFen: bill.amountFen })
+        const result = await repository.saveBillWithUndo({ ...entryFrom(bill, page === 'calendar' ? bill.date : today), amountFen: bill.amountFen })
         finishBill(result.bill, result.undo.id, '已再记一笔')
       } catch (error) { notify(errorText(error), undefined, true) }
     }),
@@ -443,8 +441,8 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
 
   return (
     <RepositoryContext.Provider value={repository}>
-      <div className="app-shell" data-page={page} data-profile-section={profile} data-booting={startupActive || undefined}>
-        {isMainView && <div className="tab-backdrop" aria-hidden="true" />}
+      <div className="app-shell" data-page={page} data-secondary={!isMainView || undefined} data-profile-section={profile} data-booting={startupActive || undefined}>
+        {!profile && <div className="tab-backdrop" aria-hidden="true" />}
         <main className="main-content" aria-busy={!data && !readError}>
           {readError ? <div className="card load-state" role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
@@ -492,10 +490,10 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
                 {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
                 {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
-                  onMonth={browseMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
-                {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
-                  onMonth={browseMonth} back={() => navigate('ledger')} notify={notify} />}
-                {page === 'statistics' && <Statistics data={data} today={today} initial={chart}
+                  onMonth={browseMonth} back={() => navigate('ledger')} actions={ledgerActions} editBill={bill => openEditor({ bill })} />}
+                {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
+                  onMonth={browseMonth} back={returnFromBudget} notify={notify} />}
+                {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
                   back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
                 {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
                   if (value === 'budgets') {
@@ -536,7 +534,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
           <Impact className="sweep-impact" /><FeatureIcon name={sweep.launch.icon} size={64} />
         </div>}
       </div>}
-      <nav className="bottom-nav" aria-label="主导航">
+      {isMainView && <nav className="bottom-nav" aria-label="主导航">
         {tab(0)}{tab(1)}
         <m.button type="button" className="nav-entry" disabled={!data || !!readError}
           whileTap={reduced || !data || !!readError ? undefined : { scale: .94 }} transition={pressSpring}
@@ -547,14 +545,14 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
               guardLongPressRelease()
               triggerFeedback('select')
               if (data?.templates.length) { quickAction.clearError(); setTemplateOpen(true) }
-              else recordEntry()
+              else openEditor()
             }, 350) }
           }} onPointerMove={event => {
             const start = entryPress.current
             if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelEntryPress()
           }} onPointerUp={cancelEntryPress} onPointerCancel={cancelEntryPress} onPointerLeave={cancelEntryPress}
           onContextMenu={event => event.preventDefault()}
-          onClick={() => { triggerFeedback('select'); recordEntry() }}>
+          onClick={() => { triggerFeedback('select'); openEditor() }}>
           <svg className="entry-charge" viewBox="0 0 76 76" aria-hidden="true">
             <circle cx="38" cy="38" r="34" pathLength="1" />
           </svg>
@@ -562,7 +560,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
           <span className="nav-entry-label">记账</span>
         </m.button>
         {tab(2)}{tab(3)}
-      </nav>
+      </nav>}
       <DialogPresence>{data && templateOpen && <Sheet title="模板速记" compact busy={quickAction.busy} close={() => setTemplateOpen(false)}>
         <div className="sheet-scroll template-quick-list">
           {orderTemplates(data.templates, data.bills).slice(0, 6).map(template => <button type="button" className="record-row"
@@ -586,7 +584,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       }} />}</DialogPresence>
       <DialogPresence>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
-      <AnimatePresence>{toast && <div className="toast-anchor" data-posted={toast.posted || undefined} key={toast.undoId ?? "toast"}>
+      <AnimatePresence>{toast && <div className="toast-anchor" data-secondary={!isMainView || undefined} data-posted={toast.posted || undefined} key={toast.undoId ?? "toast"}>
         <m.div className="toast" {...(!reduced && !toast.posted && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
           {!toast.exitHint && <Icon name={toast.failed ? 'close' : 'check-circle'} size={18} active={!toast.failed} />}

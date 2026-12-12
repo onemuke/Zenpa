@@ -10,7 +10,7 @@ import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, Sheet } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
-import { Impact, LedgerBackButton } from '../ui/p4'
+import { Impact, LedgerBackButton, SwitchTabs } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
@@ -80,14 +80,9 @@ export default function Statistics({ data, today, back, editBill, initial }: {
 
   return <div className="stats-page">
     <header className="stats-header">
-      <div className="stats-headline">
+      <div className="detail-toolbar">
         <LedgerBackButton back={back} />
-        <h1 className="stats-type">
-          <button type="button" data-type={type} aria-label={`当前${typeLabel}，切换到${type === 'expense' ? '收入' : '支出'}`}
-            onClick={() => setType(current => current === 'expense' ? 'income' : 'expense')}>
-            {typeLabel}<Icon name="transfer" size={17} />
-          </button>
-        </h1>
+        <SwitchTabs label="收支类型" options={{ expense: '支出', income: '收入' }} value={type} onChange={setType} />
         <button type="button" className="icon-button stats-view-toggle" aria-label={viewAction} title={viewAction}
           onClick={() => setShowTrend(value => !value)}>
           {showTrend ? <svg viewBox="0 0 48 48" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3">
@@ -136,7 +131,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
             <span className="stats-rank-name"><strong>{row.name}</strong><small>{shareLabel(row, stats.totalFen)}</small></span>
             <strong className="stats-rank-amount">{money(row.amountFen)}</strong>
           </span>
-          <span className="stats-rank-track"><span style={{ width: row.shareOfTop + '%' }} /></span>
+          <span className="stats-rank-track"><span style={{ width: row.percentage + '%' }} /></span>
         </span>
       </button>) : <Empty icon={<Icon name="chart" />} title={'这段时间还没有' + typeLabel} />}
     </section>
@@ -157,7 +152,7 @@ function StatisticsSummary({ stats, typeLabel }: { stats: StatisticsData; typeLa
     <dl className="stats-total">
       <div className="stats-total-main">
         <dt>总{typeLabel}</dt>
-        <dd data-size={amountSize(total)}><Impact className="stats-total-impact" /><strong>{total}</strong></dd>
+        <dd data-size={amountSize(total)}><Impact className="stats-total-impact" /><strong>{total.slice(0, -3)}<small>{total.slice(-3)}</small></strong></dd>
       </div>
       <div className="stats-peak"><dt>峰值</dt><dd data-size={amountSize(peak)}>{peak}</dd></div>
     </dl>
