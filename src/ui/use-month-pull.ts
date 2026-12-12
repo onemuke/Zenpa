@@ -2,8 +2,9 @@ import { useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { shiftMonth } from '../data/format'
+import { triggerFeedback } from '../native/feedback'
 
-const threshold = 64
+const threshold = 92
 
 export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: string, latest: string, onMonth: (value: string) => void) {
   const [pull, setPull] = useState<{ target: string; direction: 'up' | 'down'; armed: boolean }>()
@@ -13,12 +14,20 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
   useEffect(() => {
     const element = page.current
     if (!element) return
-    let gesture: { id: number; x: number; y: number; lastY: number; edgeY?: number; direction?: 'up' | 'down'; armed: boolean } | undefined
+    let gesture: { id: number; x: number; y: number; up: boolean; down: boolean; direction?: 'up' | 'down'; armed: boolean } | undefined
 
     function start(event: TouchEvent) {
       const touch = event.touches[0]
-      gesture = event.touches.length === 1 && !(event.target instanceof Element && event.target.closest('[data-swipe-open], dialog'))
-        ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, lastY: touch.clientY, armed: false } : undefined
+      gesture = undefined
+      if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('[data-swipe-open], dialog'))) {
+        reveal.set(0)
+        setPull(undefined)
+        return
+      }
+      const root = document.scrollingElement ?? document.documentElement
+      const up = root.scrollHeight - root.clientHeight - root.scrollTop <= 2 && month > '0001-01'
+      const down = root.scrollTop <= 2 && month < latest
+      if (up || down) gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, up, down, armed: false }
     }
     function move(event: TouchEvent) {
       const touch = event.touches[0]
@@ -26,22 +35,18 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       const dy = touch.clientY - gesture.y
       const dx = touch.clientX - gesture.x
       if (!gesture.direction && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { gesture = undefined; return }
-      if (Math.abs(dy) < 6 && gesture.edgeY === undefined) return
-      const direction = gesture.direction ?? (dy < 0 ? 'up' : 'down')
-      if (gesture.edgeY === undefined) {
-        const root = document.scrollingElement ?? document.documentElement
-        const atEdge = direction === 'up' ? root.scrollHeight - root.clientHeight - root.scrollTop <= 2 : root.scrollTop <= 2
-        if (atEdge && (direction === 'up' ? month > '0001-01' : month < latest)) {
-          gesture.direction = direction
-          gesture.edgeY = gesture.lastY
-        }
+      if (!gesture.direction) {
+        if (Math.abs(dy) < 6) return
+        const direction = dy < 0 ? 'up' : 'down'
+        if (!gesture[direction]) { gesture = undefined; return }
+        gesture.direction = direction
       }
-      gesture.lastY = touch.clientY
-      if (gesture.edgeY === undefined) return
-      const distance = Math.max(0, (touch.clientY - gesture.edgeY) * (direction === 'up' ? -1 : 1))
+      const direction = gesture.direction
+      const distance = Math.max(0, dy * (direction === 'up' ? -1 : 1))
       if (distance && event.cancelable) event.preventDefault()
       const visible = distance > 8
       const armed = distance >= threshold
+      if (armed && !gesture.armed) triggerFeedback('select')
       if (visible !== (reveal.get() > 0) || armed !== gesture.armed) {
         setPull(visible ? { direction, armed, target: shiftMonth(month, direction === 'up' ? -1 : 1) } : undefined)
       }

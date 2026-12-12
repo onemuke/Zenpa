@@ -6,7 +6,6 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
-import { BackspaceIcon } from '@phosphor-icons/react/dist/csr/Backspace'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
 import { BellSimpleIcon } from '@phosphor-icons/react/dist/csr/BellSimple'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
@@ -87,7 +86,6 @@ const functions = {
   'edit': PencilSimpleIcon,
   'lightning': LightningIcon,
   'delete': TrashIcon,
-  'backspace': BackspaceIcon,
   'upload': UploadSimpleIcon,
   'download': DownloadSimpleIcon,
   'csv': FileCsvIcon,

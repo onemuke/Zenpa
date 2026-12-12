@@ -75,35 +75,43 @@
 .ledger-swipe-actions button:active { translate: 2px 2px; box-shadow: none; }
 .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after {
   content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-4deg);
-  border: 2.5px solid var(--ink); background: #fff19a; box-shadow: inset 0 0 0 2px #d99a00;
-  animation: highlight-bill .9s ease-out both;
+  border: 2.5px solid var(--ink); background: linear-gradient(115deg, #fff19a, var(--yellow) 65%, #fff9b3);
+  animation: highlight-bill 270ms 110ms ease-out both;
 }
-@keyframes highlight-bill { 0%, 35% { opacity: 1; } to { opacity: 0; } }
+@keyframes highlight-bill {
+  from { transform: translateX(-100%) skewX(-4deg); }
+  34%, 56% { transform: translateX(0) skewX(-4deg); opacity: 1; }
+  to { opacity: 0; }
+}
 .toast-anchor[data-posted]:not([data-secondary]) { bottom: calc(var(--bottom-nav-clearance) - 14px); }
 .toast-anchor[data-posted] .toast {
   padding-block: 3px;
-  animation: stamp-in 225ms 125ms ease-out backwards;
   font-weight: 900;
 }
 .toast-anchor[data-posted] .toast::before { box-shadow: 3px 3px #ff3b9a, 5px 5px var(--ink); }
-.toast-anchor[data-posted] .toast > svg { color: var(--yellow); animation: star-hit 175ms 210ms ease-out backwards; }
+.toast-anchor[data-posted] .toast > svg { width: 22px; height: 22px; color: var(--yellow); }
+.toast-anchor[data-stamping] .toast { animation: stamp-in 220ms 110ms ease-out backwards; }
+.toast-anchor[data-stamping] .toast > svg { animation: star-hit 135ms 195ms ease-out backwards; }
 @keyframes stamp-in {
   from { opacity: 0; transform: scale(1.45) rotate(-10deg); }
   46% { opacity: 1; transform: scale(.92) rotate(3deg); }
   72% { transform: scale(1.04) rotate(-2deg); }
 }
-.ledger-swipe[data-bill-highlight] { animation: row-hit 215ms 100ms var(--motion-ease) backwards; }
+.ledger-swipe[data-bill-highlight] {
+  scroll-margin-block: calc(var(--safe-top) + 8px) calc(var(--bottom-nav-clearance) + 42px);
+  animation: row-hit 240ms 110ms var(--motion-ease) backwards;
+}
 @keyframes row-hit { from { translate: -22px 0; } 64% { translate: 4px 0; } }
-.ledger-total-income .ledger-total-amount[data-refreshed] { animation: income-rise 260ms 160ms var(--motion-ease); }
-.ledger-total-expense .ledger-total-amount[data-refreshed] { animation: expense-hit 240ms 160ms var(--motion-ease); }
+.ledger-total-income .ledger-total-amount[data-refreshed] { animation: income-rise 270ms 150ms var(--motion-ease); }
+.ledger-total-expense .ledger-total-amount[data-refreshed] { animation: expense-hit 270ms 150ms var(--motion-ease); }
 @keyframes income-rise {
-  42% { scale: 1.03; translate: 0 -12%; text-shadow: .04em .13em var(--accent); }
+  42% { scale: 1.07; translate: 0 -14%; }
 }
 @keyframes expense-hit {
   30% { translate: 0 -9%; }
-  52% { scale: 1.03 .94; translate: 0 7%; text-shadow: .08em -.08em var(--accent); }
+  52% { scale: 1.06 .9; translate: 0 9%; }
 }
-:root[data-reduced-motion="true"] .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after { box-shadow: none; }
+:root[data-reduced-motion="true"] .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after { background: var(--yellow); }
 :root[data-reduced-motion="true"] .ledger-swipe-face { transition: none; }
 .quick-bill-edit { display: grid; gap: 12px; background: var(--yellow-soft); }
 .quick-bill-heading {

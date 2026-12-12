@@ -145,7 +145,7 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
 
   return <m.div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
     data-bill-highlight={actions.highlight === bill.id ? '' : undefined}
-    initial={index === undefined ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
+    initial={index === undefined || actions.highlight === bill.id ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: motionTime.row, delay: (index ?? 0) * .017 }}>
     <div className="ledger-swipe-actions" inert={!open}>
       <button type="button" disabled={actions.busy} onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}><Icon name="repeat" size={17} />再记一笔</button>

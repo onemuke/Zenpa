@@ -11,8 +11,9 @@ export const pageMotion = {
   open: { opacity: 1, x: 0, transition: { duration: 0.18, ease: motionEase } },
 }
 export const editorMotion = {
-  enter: { y: '12%', scale: .85, rotate: -4, opacity: 0 },
-  open: { y: '0%', scale: 1, rotate: 0, opacity: 1, transition: { duration: .205, ease: motionEase } },
+  enter: { x: '-3%', y: '9%', opacity: .35 },
+  open: { x: '0%', y: '0%', opacity: 1, transition: { duration: .19, ease: motionEase } },
+  posted: { x: '14%', y: '38%', rotate: 5, opacity: 0, transition: { delay: .08, duration: .14, ease: [.4, 0, .7, 1] as const } },
   closing: { y: '32%', scale: .86, rotate: 5, opacity: 0, transition: { duration: .16, ease: [.55, 0, .85, .45] as const } },
 }
 export const sheetMotion = {
@@ -99,6 +100,6 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
 
 export function useAnimationPreference() { return useContext(AnimationContext) }
 
-export function DialogPresence({ children }: { children: ReactNode }) {
-  return <AnimatePresence propagate>{children}</AnimatePresence>
+export function DialogPresence({ children, settlement }: { children: ReactNode; settlement?: 'burst' | 'quick' }) {
+  return <AnimatePresence propagate custom={settlement}>{children}</AnimatePresence>
 }

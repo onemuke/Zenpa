@@ -1,6 +1,6 @@
 import { Icon } from './icons'
-import { m, usePresence } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
+import { m, usePresence, usePresenceData } from 'motion/react'
+import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { monthLabel, shiftMonth } from '../data/format'
 import { useBackHandler } from '../native/back-stack'
@@ -117,6 +117,8 @@ export function Sheet({ title, close, onBack, children, headingAction, busy, com
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
   const [present, safeToRemove] = usePresence()
+  const settlement = usePresenceData()
+  const posting = !present && settlement
   const { reduced } = useAnimationPreference()
   function back() {
     if (!busy && !onBack?.()) close()
@@ -168,17 +170,22 @@ export function Sheet({ title, close, onBack, children, headingAction, busy, com
       if (element.open) element.close()
     }
   }, [])
-  useEffect(() => {
-    if (!present && reduced) finishExit()
-  }, [finishExit, present, reduced])
+  useLayoutEffect(() => {
+    if (present) return
+    const element = dialog.current
+    // 原生模态会锁住整个页面，保存后立即释放，退场画面由 CSS 保留。
+    if (posting && element?.open) element.close()
+    if (reduced || (!posting && !element?.open)) finishExit()
+  }, [finishExit, present, posting, reduced])
 
   return (
     <m.dialog ref={dialog} className={fullHeight ? 'sheet full-sheet' : compact ? 'sheet compact-sheet' : 'sheet'}
       aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
+      inert={!present} data-settlement={posting || undefined}
       data-sheet-state={present ? 'open' : 'closing'} variants={fullHeight && !reduced ? editorMotion : sheetMotion} initial={reduced ? false : 'enter'}
-      animate={present || reduced ? 'open' : 'closing'}
+      animate={present || reduced ? 'open' : posting === 'burst' && fullHeight ? 'posted' : 'closing'}
       transition={reduced ? { duration: 0 } : motionSpring}
-      onAnimationComplete={state => { if (!present && state === 'closing') finishExit() }}
+      onAnimationComplete={state => { if (!present && (state === 'closing' || state === 'posted')) finishExit() }}
       onCancel={event => { event.preventDefault(); if (present) back() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>

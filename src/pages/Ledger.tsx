@@ -111,6 +111,11 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
 }) {
   const page = useRef<HTMLDivElement>(null)
   const { reduced } = useAnimationPreference()
+  useLayoutEffect(() => {
+    if (highlight && !page.current?.closest('[hidden]')) {
+      page.current?.querySelector('[data-bill-highlight]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+  }, [highlight])
   const current = today.slice(0, 7)
   const latest = useMemo(() => data.bills.reduce((last, bill) => bill.date.slice(0, 7) > last ? bill.date.slice(0, 7) : last, current), [data.bills, current])
   const [tuning, setTuning] = useState<'up' | 'down'>()

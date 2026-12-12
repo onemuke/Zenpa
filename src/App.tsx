@@ -134,7 +134,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
   const [quickEdit, setQuickEdit] = useState<{ bill: Bill; field: 'category' | 'amount' }>()
   const [templateOpen, setTemplateOpen] = useState(false)
   const [chart, setChart] = useState<{ month: string; type: Bill['type'] }>()
-  const [highlight, setHighlight] = useState<{ id: string; sequence: number; totals: Bill['type'][] }>()
+  const [highlight, setHighlight] = useState<{ id: string; sequence: number; settlement: 'burst' | 'quick'; totals: Bill['type'][] }>()
   const highlightSequence = useRef(0)
   const quickAction = useAction()
   const entryPress = useRef<{ timer: number; x: number; y: number }>(undefined)
@@ -180,11 +180,20 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     const timer = window.setTimeout(() => setToast(undefined), toast.exitHint ? exitBackWindow : toast.undoId ? 6500 : 3200)
     return () => window.clearTimeout(timer)
   }, [toast])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!highlight) return
-    const timer = window.setTimeout(() => setHighlight(undefined), 900)
-    return () => window.clearTimeout(timer)
-  }, [highlight])
+    const interrupt = () => setHighlight(undefined)
+    const timer = window.setTimeout(interrupt, reduced ? 900 : 430)
+    window.addEventListener('pointerdown', interrupt, true)
+    window.addEventListener('keydown', interrupt, true)
+    window.addEventListener('wheel', interrupt, true)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointerdown', interrupt, true)
+      window.removeEventListener('keydown', interrupt, true)
+      window.removeEventListener('wheel', interrupt, true)
+    }
+  }, [highlight, reduced])
   useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
 
   useEffect(() => {
@@ -356,21 +365,22 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     setData(current => current && { ...current, bills: [...current.bills.filter(row => row.id !== bill.id), bill] })
   }
 
-  function finishBill(bill: Bill, undoId: string, message: string, previous?: Bill) {
+  function finishBill(bill: Bill, change: BillUndoInfo, message: string, previous?: Bill, burst = false) {
     refreshBill(bill)
     if (page === 'calendar' || page === 'ledger') selectMonth(bill.date.slice(0, 7))
     if (page === 'calendar') setCalendarDate(bill.date)
     const sameMonth = previous?.date.slice(0, 7) === bill.date.slice(0, 7)
-    const totals = sameMonth && previous.type !== bill.type ? [previous.type, bill.type]
+    const totals = previous && previous.type !== bill.type ? [previous.type, bill.type]
       : sameMonth && previous.amountFen === bill.amountFen ? [] : [bill.type]
-    setHighlight({ id: bill.id, sequence: ++highlightSequence.current, totals })
+    setHighlight({ id: bill.id, sequence: ++highlightSequence.current, settlement: burst ? 'burst' : 'quick', totals })
     triggerFeedback(bill.type === 'income' ? 'income' : 'success')
-    setToast({ text: message, undoId, posted: true })
+    setUndo(change)
+    setToast({ text: message, undoId: change.id, posted: true })
   }
 
-  function saved(bill: Bill, undoId: string) {
+  function saved(bill: Bill, change: BillUndoInfo, burst: boolean) {
     setEditor(null)
-    finishBill(bill, undoId, '账单已保存', editor?.bill)
+    finishBill(bill, change, '账单已保存', editor?.bill, burst)
   }
 
   function cancelEntryPress() {
@@ -405,7 +415,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     }
     const result = await repository.saveBillWithUndo({ ...input, amountFen: template.amountFen }, undefined, template.id)
     setTemplateOpen(false)
-    finishBill(result.bill, result.undo.id, '账单已保存')
+    finishBill(result.bill, result.undo, '账单已保存')
   }
 
   function tab(index: number) {
@@ -441,7 +451,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
   const repeat = useEventCallback((bill: Bill) => void quickAction.run(async () => {
     try {
       const result = await repository.saveBillWithUndo({ ...entryFrom(bill, page === 'calendar' ? bill.date : today), amountFen: bill.amountFen })
-      finishBill(result.bill, result.undo.id, '已再记一笔')
+      finishBill(result.bill, result.undo, '已再记一笔')
     } catch (error) { notify(errorText(error), undefined, true) }
   }))
   const remove = useEventCallback((bill: Bill) => void quickAction.run(async () => {
@@ -573,25 +583,26 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
         </m.button>
         {tab(2)}{tab(3)}
       </nav>}
-      <DialogPresence>{data && templateOpen && <EntryTemplateSheet templates={templates} data={data}
+      <DialogPresence settlement={highlight?.settlement}>{data && templateOpen && <EntryTemplateSheet templates={templates} data={data}
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
-      <DialogPresence>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
+      <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
         categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
           const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes }, quickEdit.bill)
           setQuickEdit(undefined)
-          finishBill(result.bill, result.undo.id, '账单已保存', quickEdit.bill)
+          finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
         }} />}</DialogPresence>
       <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} openBill={bill => {
         setSearchOpen(false)
         openEditor({ bill })
       }} />}</DialogPresence>
-      <DialogPresence>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
+      <DialogPresence settlement={highlight?.settlement}>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
-      <AnimatePresence>{toast && <div className="toast-anchor" data-secondary={!isMainView || undefined} data-posted={toast.posted || undefined} key={toast.undoId ?? "toast"}>
+      <AnimatePresence>{toast && <div className="toast-anchor" data-secondary={!isMainView || undefined}
+        data-posted={toast.posted || undefined} data-stamping={toast.posted && highlight ? '' : undefined} key={toast.undoId ?? "toast"}>
         <m.div className="toast" {...(!reduced && !toast.posted && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
-          {!toast.exitHint && <Icon name={toast.failed ? 'close' : 'check-circle'} size={18} active={!toast.failed} />}
+          {toast.posted ? <Spark /> : !toast.exitHint && <Icon name={toast.failed ? 'close' : 'check-circle'} size={18} active={!toast.failed} />}
           <span role={toast.failed ? 'alert' : 'status'}>{toast.text}</span>
           {toast.undoId && toast.undoId === undo?.id && <button className="toast-action" type="button" disabled={undoTask.busy} onClick={() => { if (toast.undoId) undoLast(toast.undoId) }}>撤销</button>}
         </m.div>
