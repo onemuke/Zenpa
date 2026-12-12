@@ -1,14 +1,16 @@
+import { AnimatePresence, m } from 'motion/react'
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
-import { amountText, money, shortDate, monthLabel, summarize } from '../data/format'
+import { amountText, compactMoney, shortDate, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
 import television from '../assets/zenpa-tv.webp?inline'
 import { monthlyReminderDate } from '../data/reminders'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
+import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, MonthControl, useAction } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
-import { P4HeroTitle, Television } from '../ui/p4'
+import { P4HeroTitle, Spark, Television } from '../ui/p4'
 import { useMonthPull } from '../ui/use-month-pull'
 import { useRepository } from '../ui/RepositoryProvider'
 
@@ -23,6 +25,23 @@ const summaryCards = [
   { type: 'income', label: '收入' },
   { type: 'expense', label: '支出' },
 ] as const
+
+function ScoreTV({ type }: { type: Bill['type'] }) {
+  return <svg className="score-tv" viewBox="0 0 52 44" aria-hidden="true" focusable="false">
+    <g stroke="var(--ink)" strokeLinejoin="round" strokeLinecap="round" strokeWidth="3">
+      <path d="M15 4l8 8 10-9" fill="none" />
+      <path d="M7 11h33l8 6v19l-6 5H10l-6-6V15Z" fill="var(--score-accent)" stroke="white" strokeWidth="6" />
+      <path d="M7 11h33l8 6v19l-6 5H10l-6-6V15Z" fill="var(--score-accent)" />
+      <rect x="4" y="11" width="40" height="26" rx="6" fill="white" />
+      <rect x="8" y="15" width="32" height="18" rx="4" fill="var(--ink)" stroke="none" />
+      {type === 'income' ? <path d="m12 23 3-4 3 4m12 0 3-4 3 4m-16 3q4 6 8 0"
+        stroke="var(--score-accent)" fill="none" /> : <>
+        <path d="M10 18h28l-3 7h-7l-4-5-4 5h-7Z" fill="var(--score-accent)" stroke="none" />
+        <path d="m15 22 2-3m13 3 2-3m-10 9q4 2 6-1" fill="none" stroke="white" strokeWidth="2" />
+      </>}
+    </g>
+  </svg>
+}
 
 function ReminderStrip({ rows, month, record }: {
   rows: MonthlyReminder[]; month: string; record: (row: MonthlyReminder) => void
@@ -53,7 +72,7 @@ function ReminderStrip({ rows, month, record }: {
         <img src={television} alt="" />
         <span className="monthly-prompt-copy" key={row.id} aria-live="polite">
           <strong>{row.title}</strong>
-          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${money(row.amountFen)}`}</small>
+          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${compactMoney(row.amountFen)}`}</small>
         </span>
         <span className="monthly-prompt-label">记一笔</span>
       </button>
@@ -76,6 +95,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
 }) {
   const page = useRef<HTMLDivElement>(null)
+  const { reduced } = useAnimationPreference()
   const current = today.slice(0, 7)
   const latest = useMemo(() => data.bills.reduce((last, bill) => bill.date.slice(0, 7) > last ? bill.date.slice(0, 7) : last, current), [data.bills, current])
   const [tuning, setTuning] = useState<'up' | 'down'>()
@@ -87,11 +107,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const pull = useMonthPull(page, month, latest, tuneMonth)
   const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
   const totals = summarize(monthBills)
-  const amounts = summaryCards.map(({ type, label }) => {
-    const [whole, cents] = amountText(totals[type], 2, true).split('.')
-    return { type, label, whole, cents }
-  })
-  const width = Math.max(...amounts.map(({ whole }) => whole.replaceAll(',', '').length * .69 + (whole.split(',').length - 1) * .28)) + 1.18
+  const balance = compactMoney(totals.balance)
   const spending = monthlySpending(monthBills, month)
   const overBudget = data.budgets.some(row => row.month === month && budgetUsage(row, spending).over)
 
@@ -109,22 +125,39 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>今</button>}
         <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
       </P4HeroTitle>
-      <div className="ledger-summary" key={month} style={{ '--amount-width': width } as CSSProperties}>
-        {amounts.map(({ type, label, whole, cents }) => {
+      <div className="ledger-summary">
+        {summaryCards.map(({ type, label }) => {
+          const [whole, fraction] = amountText(totals[type], 2, true).split('.')
+          const cents = fraction === '00' ? '' : '.' + fraction
+          // Rubik Black Italic 的 1 和千分位逗号比其他数字窄。
+          const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
           const refreshed = highlight?.totals.includes(type)
           return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
-            aria-label={`${label} ${whole}.${cents}，查看图表`} onClick={() => chart(type)}>
-            <span className="ledger-total-label">{label}</span>
-            <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
-              {whole}<small>.{cents}</small>
+            aria-label={`${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
+            <span className="ledger-total-label">
+              <ScoreTV type={type} />{label}
+              {type === 'income' ? <Spark className="score-glint" /> :
+                <svg className="score-ticks" viewBox="0 0 28 22" aria-hidden="true">
+                  <path d="M24 13 15 2l5-2 6 12ZM20 16 2 11l3-6 16 9ZM18 20 4 22l1-5 13 1Z"
+                    fill="white" stroke="#111" strokeWidth="1.5" strokeLinejoin="round" />
+                </svg>}
+            </span>
+            <span className="ledger-reel" aria-hidden="true">
+              <AnimatePresence initial={false}>
+                <m.span className="ledger-reel-value" key={month} style={{ '--whole-width': width } as CSSProperties}
+                  initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }}
+                  transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
+                  <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
+                    <span className="ledger-digits" data-whole={whole}>{whole}</span>{cents && <small>{cents}</small>}
+                  </span>
+                </m.span>
+              </AnimatePresence>
             </span>
           </button>
         })}
-        <svg className="summary-impact" viewBox="0 0 48 100" aria-hidden="true">
-          <path d="M28 3H45L24 41 40 37 5 97 17 55 3 60Z" fill="#ffe000" stroke="#111" strokeWidth="4" strokeLinejoin="round" />
-          <path d="M31 6H39L17 42Z" fill="#fff" />
-        </svg>
-        <div className="ledger-balance">{month === current ? '本月结余' : '当月结余'}<strong>{money(totals.balance)}</strong></div>
+        <div className="ledger-balance" data-sign={totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'}>
+          <span>{month === current ? '本月结余' : '当月结余'}</span><strong>{balance}</strong>
+        </div>
       </div>
       <nav className="ledger-shortcuts" aria-label="快捷入口">
         {shortcuts.map(({ id, label }) =>

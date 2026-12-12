@@ -1,12 +1,21 @@
 import { m } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { dayLabel, shortDate, money, summarize } from '../data/format'
+import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
 import { CategoryBadge, Icon } from './icons'
 import { motionTime, useAnimationPreference } from './animation'
 import { triggerFeedback } from '../native/feedback'
+import gearIcon from '../assets/nav/gear.svg'
+import contractIcon from '../assets/nav/subscriptions.svg'
+
+const billMarks = {
+  subscription: { icon: contractIcon, label: '契约扣款' },
+  purchase: { icon: gearIcon, label: '装备买入' },
+  sale: { icon: gearIcon, label: '装备出售' },
+}
+type BillMark = keyof typeof billMarks
 
 export type LedgerActions = {
   add: (date: string) => void; edit: (bill: Bill, field: 'category' | 'amount') => void
@@ -33,6 +42,14 @@ export function LedgerDays({ emptyDate, bills, data, today, editBill, actions }:
     return () => { window.removeEventListener('scroll', close); document.removeEventListener('pointerdown', outside) }
   }, [openId])
   const [entrances] = useState(() => new Map(bills.slice(0, 8).map((bill, index) => [bill.id, index])))
+  const gearMarks = useMemo(() => {
+    const marks = new Map<string, BillMark>()
+    for (const item of data.gear) {
+      if (item.billId) marks.set(item.billId, 'purchase')
+      if (item.soldBillId) marks.set(item.soldBillId, 'sale')
+    }
+    return marks
+  }, [data.gear])
   const days = new Map<string, Bill[]>()
   if (!bills.length && emptyDate) days.set(emptyDate, [])
   for (const bill of bills) {
@@ -43,13 +60,14 @@ export function LedgerDays({ emptyDate, bills, data, today, editBill, actions }:
   return <div className="ledger-days" aria-label="流水明细">
     {[...days].map(([date, records]) =>
       <BillDay key={date} date={date} bills={records} data={data} today={today} editBill={editBill}
-        entrances={entrances} actions={{ ...actions, openId, setOpen }} />)}
+        entrances={entrances} gearMarks={gearMarks} actions={{ ...actions, openId, setOpen }} />)}
   </div>
 }
 
-function BillDay({ date, bills, data, editBill, today, entrances, actions }: {
+function BillDay({ date, bills, data, editBill, today, entrances, gearMarks, actions }: {
   date: string; bills: Bill[]; data: Snapshot; editBill: (bill: Bill) => void; today: string
   entrances: ReadonlyMap<string, number>
+  gearMarks: ReadonlyMap<string, BillMark>
   actions: SwipeActions
 }) {
   const { reduced } = useAnimationPreference()
@@ -62,8 +80,8 @@ function BillDay({ date, bills, data, editBill, today, entrances, actions }: {
       </h3>
       <div className="bill-day-totals">
         {!bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
-        {day.income > 0n && <span><b>收入</b> {money(day.income)}</span>}
-        {day.expense > 0n && <span><b>支出</b> {money(day.expense)}</span>}
+        {day.income > 0n && <span><b>收入</b> {compactMoney(day.income)}</span>}
+        {day.expense > 0n && <span><b>支出</b> {compactMoney(day.expense)}</span>}
       </div>
       {bills.length > 0 && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
         onClick={() => actions.add(date)}><Icon name="plus" size={18} /></button>}
@@ -72,9 +90,10 @@ function BillDay({ date, bills, data, editBill, today, entrances, actions }: {
       const category = categories.get(bill.categoryId)
       const name = category?.name ?? billTypeLabels[bill.type]
       const description = bill.note ? name : ''
-      const amount = (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)
+      const amount = (bill.type === 'income' ? '+' : '−') + compactMoney(bill.amountFen)
       const index = reduced ? undefined : entrances.get(bill.id)
       return <LedgerBillRow key={bill.id} bill={bill} actions={actions} category={category} title={bill.note || name}
+        mark={bill.source === 'subscription' ? 'subscription' : gearMarks.get(bill.id)}
         description={description} amount={amount} index={index} editBill={editBill} />
     })}
   </section>
@@ -82,9 +101,9 @@ function BillDay({ date, bills, data, editBill, today, entrances, actions }: {
 
 const actionWidth = 148
 
-function LedgerBillRow({ bill, actions, category, title, description, amount, index, editBill }: {
+function LedgerBillRow({ bill, actions, category, title, mark, description, amount, index, editBill }: {
   bill: Bill; actions: SwipeActions; category: Snapshot['categories'][number] | undefined
-  title: string; description: string; amount: string; index?: number; editBill: (bill: Bill) => void
+  title: string; mark?: BillMark; description: string; amount: string; index?: number; editBill: (bill: Bill) => void
 }) {
   const open = actions.openId === bill.id
   const [drag, setDrag] = useState<number>()
@@ -129,7 +148,7 @@ function LedgerBillRow({ bill, actions, category, title, description, amount, in
       <button type="button" disabled={actions.busy} aria-label={'删除账单 ' + title}
         onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}><Icon name="delete" size={21} /></button>
     </div>
-    <div className="record-row ledger-swipe-face" data-dragging={drag !== undefined ? '' : undefined}
+    <div className="record-row ledger-swipe-face" data-type={bill.type} data-dragging={drag !== undefined ? '' : undefined}
       style={{ translate: `${shift}px 0` }}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return
@@ -139,12 +158,18 @@ function LedgerBillRow({ bill, actions, category, title, description, amount, in
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
       <button className="ledger-row-category" type="button" aria-label={'修改分类 ' + title}
         onClick={() => activate(() => actions.edit(bill, 'category'))}><CategoryBadge category={category} type={bill.type} /></button>
-      <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title}
+      <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title + (mark ? '，' + billMarks[mark].label : '')}
         onClick={() => activate(() => editBill(bill))}>
-        <span className="row-copy"><strong>{title}</strong>{description && <small>{description}</small>}</span>
+        <span className="row-copy">
+          <span className="ledger-row-title">
+            <strong>{title}</strong>
+            {mark && <img className="ledger-row-mark" data-mark={mark} src={billMarks[mark].icon} alt={billMarks[mark].label} />}
+          </span>
+          {description && <small>{description}</small>}
+        </span>
         {bill.imageData && <img className="bill-thumbnail" src={bill.imageData} alt="" loading="lazy" />}
       </button>
-      <button className={'row-money ' + bill.type} type="button" aria-label={'修改金额 ' + title + ' ' + amount}
+      <button className={'row-money ' + bill.type} data-long={amount.length >= 14 || undefined} type="button" aria-label={'修改金额 ' + title + ' ' + amount}
         onClick={() => activate(() => actions.edit(bill, 'amount'))}>{amount}</button>
     </div>
   </m.div>

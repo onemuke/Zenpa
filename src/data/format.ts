@@ -55,6 +55,10 @@ export function money(amount: number | bigint, currency: Currency = 'CNY') {
   return (value < 0n ? '−' : '') + prefix + amountText(value < 0n ? -value : value, currencyDigits(currency), true)
 }
 
+export function compactMoney(amount: number | bigint) {
+  return money(amount).replace(/\.00$/, '')
+}
+
 export function localDate(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
