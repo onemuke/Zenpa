@@ -61,25 +61,6 @@ export function P4HeroTitle({ title, children }: { title: string; children?: Rea
   </div>
 }
 
-export function Television({ children, tuning = false }: { children: ReactNode; tuning?: boolean }) {
-  return <span className={tuning ? 'retro-tv retro-tv-tuning' : 'retro-tv'}>
-    <svg viewBox="0 0 48 48" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 13 15 4m7 9L31 3M11 42l-2 4m27-4 2 4" />
-        <circle cx="15" cy="4" r="1" /><circle cx="31" cy="3" r="1" />
-        <path fill="#ff2185" d="M3 37 7 44H41L47 39V18L41 12Z" />
-        <path fill="currentColor" d="M2 18 7 12H39L44 17V36L39 41H6L2 37Z" />
-        <path stroke="#00e8ed" strokeWidth="1.5" d="M3 32V18L8 13H35" />
-      </g>
-      {tuning && <g fill="var(--yellow)" stroke="var(--yellow)" strokeWidth="1" strokeLinecap="round">
-        <circle cx="39" cy="21" r="1.7" /><circle cx="39" cy="27" r="1.7" />
-        <path d="M37.5 33h3m-3 3h3" />
-      </g>}
-    </svg>
-    <span className="retro-screen">{children}</span>
-  </span>
-}
-
 export function Spark({ className }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M12 1.5 14.9 9 22.5 12 14.9 15 12 22.5 9.1 15 1.5 12 9.1 9Z"

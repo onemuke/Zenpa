@@ -6,7 +6,7 @@
 
 品牌相关任务按 [ZENPA · 钱波品牌规范](BRAND.md) 执行，复用现有电视图形和矢量字标。
 
-- 核心记账、明细、图表、订阅、预算、日历、账单、金融资产、账户、模板、搜索、备份/CSV 导入已跑通（`npm test` 11/11 通过，Dexie 当前 `version(6)`）。
+- 核心记账、明细、图表、订阅、预算、日历、账单、金融资产、账户、模板、搜索、备份/CSV 导入已跑通（`npm test` 11/11 通过，Dexie 当前 `version(7)`）。
 - Wave 1 已落地满血 P4 视觉底座、明细页、底部千鸟格 Dock 栏、记一笔弹窗、P4 风格切页与按压动效，以及 `src/assets/icons/<iconId>.{png,webp,svg}` 自定义图标自动加载机制。
 
 ## 全局执行纪律
@@ -25,35 +25,11 @@
 
 ---
 
-## Phase 1：装备库（游戏卡带 & 电子设备管理）
+## Phase 1 · 装备收藏柜
 
-**目标**：上线个人消费品收藏与回血追踪模块，一步到位采用 P4 视觉风格，并与账单轻联动。
-
-### 1.1 数据层（`src/data/model.ts`, `src/data/gear.ts`, `src/data/repository.ts`, `src/data/backup.ts`）
-- Dexie 升级至 `version(7)`，新增按账本隔离的 `gear` 表（索引 `id, bookId, kind, status`）。
-- 单品模型 `GearItem` 保持极简：
-  - `id`, `name`, `kind: 'game' | 'device'`, `priceFen`, `purchaseDate`
-  - `status: 'using' | 'idle' | 'sold'`, `soldFen?`, `soldDate?`
-  - `note`, `imageData?`, `icon?`, `color?`, `billId?`, `soldBillId?`, `createdAt`
-- 新建纯计算模块 `src/data/gear.ts`：
-  - 汇总统计：总投入、已回血、净花费、在用/吃灰/已出件数。
-  - 单品指标：持有天数（在用/吃灰算至今天，已出算至 `soldDate`）、日均成本（`净花费 / 持有天数`）。
-- 仓库与备份：
-  - `repository.ts` 增加 `saveGear`、`deleteGear`，并在 `Snapshot` 与全量备份 `backup.ts` 中纳入 `gear`（导入旧备份缺 `gear` 时默认空数组，保证现有 11 项测试零破坏）。
-
-### 1.2 页面与交互（`src/pages/Gear.tsx`, `src/pages/Profile.tsx`, `src/pages/BillEditor.tsx`, `src/App.tsx`, `src/styles.css`）
-- **入口**：在「我的」页顶部卡片区新增「装备库」入口卡片（展示件数、总投入、净花费）；在 `ProfileSection` 中接入 `'gear'` 路由。
-- **主视图**：
-  - 顶部 P4 风格汇总双卡（总投入 / 已回血 / 净花费），配合千鸟格与电视彩条点缀。
-  - 分类分段切换（`全部 / 游戏卡带 / 电子设备`）与轻量状态筛选（`全部 / 在用 / 吃灰 / 已出`）。
-  - 单品卡片：采用 P4 道具图鉴卡风格（粗黑框硬阴影、左侧实拍缩略图或图标、右上角倾斜状态印章、主信息展示名称/购入价、底部紧凑展示持有天数与日均成本）。
-- **新增 / 编辑弹窗**：
-  - 复用 `compressBillImage` 支持粘贴、拖拽、选图、拍照上传物品实拍图。
-  - 默认值：状态默认「在用」、购入日期默认今天、分类按当前视角自动预选。
-  - **账单轻联动**：
-    - 新增时提供可选勾选「同步记一笔支出」（勾选后按游戏/数码分类与默认账户同步入账并关联 `billId`）。
-    - 状态切为「已出」时展开卖出回血金额与卖出日期，提供可选勾选「同步记一笔回血收入」（关联 `soldBillId`）。
-    - 在「编辑账单」弹窗（`BillEditor.tsx`）中，对数码/游戏类支出提供轻量动作「收入装备库」，一键预填名称、价格、日期与图片。
+- 分类、持有状态、配件和成本计算按[装备收藏柜](PRODUCT.md#5-装备收藏柜)执行。底部「装备」直达收藏柜，页面见 `src/pages/Gear.tsx` 和 `src/pages/GearEditor.tsx`。
+- `src/data/model.ts` 定义装备与自定义分类，`src/data/gear.ts` 计算整机和配件成本。`src/data/repository.ts` 通过 `billId` 和 `soldBillId` 关联买入与卖出账单。
+- 验收覆盖重复持有提示、配件替换、整机出售、从记一笔关联装备并撤销，以及装备数据的备份与恢复。
 
 ---
 
@@ -70,9 +46,7 @@
 - 新建订阅输入名称时，自动按关键词匹配对应品牌图标与品牌色（如输入 `gpt`、`gemini`、`claude`、`b站`、`网易云` 自动选中，仍可手动切换）。
 
 ### 2.2 订阅页 P4 视觉升级（`src/pages/Subscriptions.tsx`, `src/styles.css`）
-- 概览、日历、全部三视角切换器使用 P4 滑动分段块。
-- 概览顶部扇形票根升级为「P4 电视频道票根」卡片（粗黑框、偏置硬阴影、顶部彩条/千鸟格、品牌大图标、切换时使用 `motion` 弹簧过渡）。
-- 横向日期刻度尺、本月进度条、扣款账户缺口卡、订阅月历网格与全部列表统一为明黄网点底 + 高对比纯白/暖黄硬阴影卡片 + 漫画风「已扣 / 待扣 / 缺口」印章。
+- 页面布局与扣款规则见[契约管理](PRODUCT.md#4-契约管理)。总览使用扇形契约卡册，日历用服务图标和数量角标展示扣款日。
 
 ---
 
@@ -87,7 +61,7 @@
 - 分类排行榜采用硬阴影卡片和粗黑描边进度条，下钻明细弹窗复用 P4 流水行样式。
 
 ### 3.2 我的页与全部二级页（`src/pages/Profile.tsx`, `src/pages/Statements.tsx`, `src/pages/Budgets.tsx`, `src/pages/Calendar.tsx`, `src/pages/Assets.tsx`, `src/pages/Accounts.tsx`, `src/pages/Templates.tsx`, `src/pages/CsvImport.tsx`, `src/styles.css`）
-- 「我的」顶部统计头改为 P4 风格角色状态卡（记账总天数 / 总笔数 + 千鸟格与彩条点缀）；本月总预算环形卡、资产管家卡、装备库卡与功能菜单统一为硬阴影白卡。
+- 「我的」顶部统计头改为 P4 风格角色状态卡（记账总天数 / 总笔数 + 千鸟格与彩条点缀）；本月总预算环形卡、资产管家卡与功能菜单统一为硬阴影白卡。
 - 月/年账单总览、预算管理、记账日历、金融资产与负债、账户管理、记账模板、数据备份与 CSV 导入全部复用统一 P4 顶栏、返回键、硬阴影表单与表格，确保无旧版灰白圆角残留。
 
 ### 3.3 记一笔
