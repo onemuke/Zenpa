@@ -221,32 +221,69 @@ svg { flex: none; vertical-align: middle; }
   color: #efede4; white-space: nowrap;
 }
 .bottom-nav button:focus-visible { outline-color: var(--yellow); outline-offset: -2px; }
-.bottom-nav button[aria-current="page"] { color: var(--yellow); }
-.bottom-nav button:is(:active, [data-pressing]) { color: var(--yellow); }
+.bottom-nav [data-tab] {
+  --tab-color: var(--yellow); --tab-tilt: -9deg;
+  gap: 2px; padding-bottom: 3px; min-width: 0;
+}
+.bottom-nav [data-tab="subscriptions"] { --tab-color: #ce9eff; --tab-tilt: -8deg; }
+.bottom-nav [data-tab="gear"] { --tab-color: #48deff; --tab-tilt: -5deg; }
+.bottom-nav [data-tab="profile"] { --tab-color: #ff7ab6; --tab-tilt: 8deg; }
+.bottom-nav [data-tab]:is([aria-current], :active, [data-pressing]) { color: var(--tab-color); }
 .nav-label, .nav-entry-label {
   font-weight: 900; line-height: 1.1;
   transform: skewX(-9deg) rotate(-4deg);
 }
-.nav-label { position: relative; font-size: .875rem; letter-spacing: .07em; }
-.bottom-nav button[aria-current="page"] .nav-label::after {
-  content: ""; position: absolute; inset: auto -3px -4px; height: 3px; background: currentColor;
-  clip-path: polygon(9% 20%, 100% 0, 91% 100%, 0 100%);
+.nav-label { position: relative; font-size: .875rem; letter-spacing: .07em; padding: 2px 6px; }
+.bottom-nav [aria-current] .nav-label::before {
+  content: ""; position: absolute; inset: -1px -2px; z-index: -1;
+  background: var(--ink); border: 1.5px solid; box-shadow: 2px 2px currentColor;
+  transform: skewX(-5deg);
 }
-.nav-icon { position: relative; isolation: isolate; width: 42px; height: 29px; display: grid; place-items: center; }
-.bottom-nav button[aria-current="page"] .nav-icon { color: var(--ink); }
+.nav-icon {
+  position: relative; isolation: isolate; width: 100%; max-width: 66px; height: 33px;
+  display: grid; grid-template-rows: 100%; place-items: center; pointer-events: none;
+}
+.nav-icon img {
+  grid-area: 1 / 1; width: 33px; height: 33px; rotate: var(--tab-tilt);
+  filter: saturate(.5) drop-shadow(1px 2px var(--ink));
+}
+.bottom-nav [aria-current] .nav-icon img {
+  width: 38px; height: 38px; translate: 0 -4px; filter: drop-shadow(1px 2px var(--ink));
+  animation: sticker-pop 265ms ease-out;
+}
+.nav-icon .nav-card-back { rotate: 12deg; margin-left: 8px; }
+.nav-card-back + img { margin-right: 8px; }
+[data-tab][aria-current] .nav-card-back { rotate: 24deg; }
+[data-tab][aria-current] .nav-card-back + img { rotate: -14deg; }
+:root[data-reduced-motion="false"] [data-tab="subscriptions"] img { transition: rotate 210ms var(--motion-ease); }
+[data-tab="subscriptions"] .nav-indicator svg { color: #ffdf57; }
+.bottom-nav [data-tab]:is(:active, [data-pressing]) .nav-icon { translate: 0 2px; }
 .nav-notice {
-  position: absolute; z-index: 1; top: -6px; left: 27px; display: grid; place-items: center;
+  position: absolute; z-index: 1; top: -6px; right: 0; display: grid; place-items: center;
   min-width: 20px; min-height: 19px; padding: 0 3px; border: 2px solid var(--ink); border-radius: 99px;
   background: #af241b; color: #fff; box-shadow: 1px 1px 0 var(--ink);
   font-size: .7rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums;
 }
 .nav-indicator {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  position: absolute; inset: -9px 1px -3px; z-index: -1;
   animation: nav-indicator-in 160ms var(--motion-ease) both;
 }
 .nav-indicator::before {
-  content: ""; position: absolute; inset: 1px; background: var(--yellow);
-  clip-path: polygon(7% 9%, 100% 0, 91% 86%, 0 100%); box-shadow: inset 0 -3px #c5a300;
+  content: ""; position: absolute; inset: 0; background: var(--p4-dots) 0 0 / 5px 5px, var(--tab-color);
+  clip-path: polygon(0 34%, 23% 32%, 14% 6%, 39% 19%, 56% 0, 64% 16%, 94% 7%, 87% 36%,
+    100% 43%, 84% 59%, 93% 82%, 65% 79%, 48% 100%, 31% 84%, 1% 94%, 13% 65%, 0 58%, 9% 50%);
+}
+.nav-indicator svg {
+  position: absolute; width: 15px; top: 9px; left: 18%; opacity: 0; color: white;
+  animation: nav-twinkle 280ms 40ms ease-out;
+}
+.nav-indicator svg + svg {
+  --spark-x: 14px; width: 12px; left: auto; right: 12%; top: 45%; color: var(--tab-color); animation-delay: 80ms;
+}
+@keyframes nav-twinkle {
+  from { opacity: 0; scale: .4; }
+  38% { opacity: 1; scale: 1.2; }
+  to { opacity: 0; translate: var(--spark-x, -12px) -17px; rotate: 50deg; }
 }
 @keyframes nav-indicator-in {
   from { opacity: .4; transform: scale(.82) rotate(-7deg); }
@@ -312,7 +349,6 @@ svg { flex: none; vertical-align: middle; }
   40% { scale: 1.22; rotate: 7deg; opacity: 1; }
   to { scale: 1.6; rotate: -8deg; opacity: 0; }
 }
-.bottom-nav [aria-current] .nav-icon > svg { animation: sticker-pop 265ms ease-out; }
 @keyframes sticker-pop {
   0% { transform: scale(.72) rotate(-15deg); }
   48% { transform: translateY(-5px) scale(1.22) rotate(10deg); }

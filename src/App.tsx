@@ -5,7 +5,11 @@ import { FeatureIcon, Icon } from './ui/icons'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
-import { Impact, RecordIcon } from './ui/p4'
+import { Impact, RecordIcon, Spark } from './ui/p4'
+import ledgerSticker from './assets/nav/ledger.svg'
+import subscriptionSticker from './assets/nav/subscriptions.svg'
+import gearSticker from './assets/nav/gear.svg'
+import profileSticker from './assets/nav/profile.svg'
 import { localDate } from './data/format'
 import { entryFrom, entryTemplates } from './data/quick-entry'
 import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
@@ -37,10 +41,10 @@ import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
 const destinations = [
-  { id: 'ledger', label: '明细', icon: 'receipt' },
-  { id: 'subscriptions', label: '契约', icon: 'repeat' },
-  { id: 'gear', label: '装备', icon: 'game' },
-  { id: 'profile', label: '我的', icon: 'user' },
+  { id: 'ledger', label: '明细', icon: ledgerSticker },
+  { id: 'subscriptions', label: '契约', icon: subscriptionSticker },
+  { id: 'gear', label: '装备', icon: gearSticker },
+  { id: 'profile', label: '我的', icon: profileSticker },
 ] as const
 type Shortcut = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type MainTab = typeof destinations[number]['id']
@@ -404,15 +408,16 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     const { id, label, icon } = destinations[index]
     const active = page === id
     const hasNotices = id === 'subscriptions' && notices > 0
-    return <button type="button" key={id} aria-current={active ? 'page' : undefined}
+    return <button type="button" key={id} data-tab={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
       onClick={() => {
         if (!active) triggerFeedback('select')
         if (!active || hasNotices) navigate(id, undefined, hasNotices)
       }}>
       <span className="nav-icon">
-        {active && <span className="nav-indicator" aria-hidden="true" />}
-        <Icon name={icon} size={22} active={active} />
+        {active && <span className="nav-indicator" aria-hidden="true"><Spark /><Spark /></span>}
+        {id === 'subscriptions' && <img className="nav-card-back" src={icon} alt="" draggable={false} />}
+        <img src={icon} alt="" draggable={false} />
         {hasNotices && <span className="nav-notice" aria-hidden="true">{notices}</span>}
       </span><span className="nav-label">{label}</span>
     </button>
