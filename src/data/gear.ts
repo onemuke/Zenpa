@@ -1,48 +1,66 @@
 import { daysBetween } from './format'
 import { MAIN_BOOK_ID } from './model'
-import type { Category, GearItem, GearKind, GearStatus } from './model'
+import type { Category, GearItem, GearStatus } from './model'
 
-export const gearKindLabels: Record<GearKind, string> = { game: '游戏卡带', device: '电子设备' }
-export const gearStatusLabels: Record<GearStatus, string> = { using: '在用', idle: '吃灰', sold: '已出' }
-export const gearIcons = { game: 'game', device: 'laptop' } as const
-const purchaseCategories = {
-  game: { id: 'gaming', name: '游戏' },
-  device: { id: 'digital', name: '数码' },
+export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中', retired: '已淘汰', sold: '已出售' }
+
+const purchases = [
+  ['device', 'digital', '数码'], ['game', 'gaming', '游戏'], ['vehicle', 'travel', '交通'],
+  ['home', 'home', '居住'], ['other', 'shopping', '购物'],
+]
+
+function matches(category: Category, bookId: string, id: string, name: string) {
+  return category.id === (bookId === MAIN_BOOK_ID ? id : bookId + '-' + id) || category.name === name
 }
-const saleCategory = { id: 'income-other', name: '其他收入' }
 
-export function gearKindForCategory(category: Category | undefined, bookId: string): GearKind | undefined {
+export function gearKindForCategory(category: Category | undefined, bookId: string) {
   if (category?.type !== 'expense') return
-  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
-  if (category.id === prefix + purchaseCategories.game.id) return 'game'
-  if (category.id === prefix + purchaseCategories.device.id) return 'device'
-  if (category.name === purchaseCategories.game.name) return 'game'
-  if (category.name === purchaseCategories.device.name) return 'device'
+  return purchases.find(([, id, name]) => matches(category, bookId, id, name))?.[0]
 }
 
-export function gearBillCategory(categories: Category[], bookId: string, kind: GearKind, type: 'expense' | 'income') {
-  const target = type === 'expense' ? purchaseCategories[kind] : saleCategory
-  const id = bookId === MAIN_BOOK_ID ? target.id : bookId + '-' + target.id
-  return categories.find(row => row.type === type && row.id === id)
-    ?? categories.find(row => row.type === type && row.name === target.name)
+export function gearBillCategory(categories: Category[], bookId: string, kind: string, type: 'expense' | 'income') {
+  const target = ['hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
+  const [, id, name] = type === 'income' ? ['', 'income-other', '其他收入']
+    : purchases.find(([key]) => key === target) ?? ['', 'expense-other', '其他支出']
+  return categories.find(row => row.type === type && matches(row, bookId, id, name))
 }
 
 export function gearTotals(items: GearItem[]) {
   let invested = 0n
   let recovered = 0n
-  const counts = { using: 0, idle: 0, sold: 0 }
+  let held = 0
   for (const item of items) {
     invested += BigInt(item.priceFen)
-    if (item.status === 'sold') recovered += BigInt(item.soldFen ?? 0)
-    counts[item.status]++
+    recovered += BigInt(item.soldFen ?? 0)
+    if (!item.parentId && item.status === 'using') held++
   }
-  return { invested, recovered, net: invested - recovered, counts }
+  return { invested, recovered, held }
 }
 
-export function gearMetrics(item: GearItem, today: string) {
-  const end = item.status === 'sold' ? item.soldDate ?? today : today
-  const days = Math.max(1, daysBetween(item.purchaseDate, end))
-  const net = item.priceFen - (item.status === 'sold' ? item.soldFen ?? 0 : 0)
+export function gearGroups(items: GearItem[]) {
+  const groups = new Map<string, GearItem[]>()
+  for (const item of items) {
+    if (!item.parentId) continue
+    const parts = groups.get(item.parentId) ?? []
+    parts.push(item)
+    groups.set(item.parentId, parts)
+  }
+  return groups
+}
+
+// 整体出售时，仍在组合内的配件跟随整机结算，卖价只记在整机上。
+export function gearMetrics(item: GearItem, today: string, parts: GearItem[] = []) {
+  const days = Math.max(1, daysBetween(item.purchaseDate, item.endDate ?? today))
+  let current = item.priceFen
+  let net = current - (item.soldFen ?? 0)
+  let count = 0
+  for (const part of parts) {
+    net += part.priceFen - (part.soldFen ?? 0)
+    if (part.status === 'using') {
+      current += part.priceFen
+      count++
+    }
+  }
   const dailyFen = Math.sign(net) * Math.round(Math.abs(net) / days)
-  return { days, dailyFen }
+  return { days, dailyFen, current, net, count }
 }

@@ -10,9 +10,9 @@ import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates } from './quick-entry'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
-  Account, Bill, Book, BillInput, BillType, Budget, Category, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
+  Account, Bill, Book, BillInput, BillType, Budget, Category, GearCategory, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
 } from './model'
-import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, gearKinds, gearStatuses, tagsFromBills, upgradeAccount } from './model'
+import { MAIN_BOOK_ID, MAIN_BOOK_NAME, defaultAccounts, defaultCategories, defaultGearCategories, gearStatuses, tagsFromBills, upgradeAccount } from './model'
 import { defaultHome, isHomePreferences } from './home-preferences'
 import type { HomePreferences } from './home-preferences'
 import { searchKey } from './global-search'
@@ -30,6 +30,7 @@ interface BookRow extends Book {
   suggestionsEnabled?: boolean
   quickAmountsFen?: number[]
   reminder?: ReminderSettings
+  gearCategories?: GearCategory[]
   home?: HomePreferences
 }
 type Stored<T> = T & { bookId: string }
@@ -188,6 +189,7 @@ export function repositoryForBook(bookId: string) {
           suggestionsEnabled: book.suggestionsEnabled ?? true,
           quickAmountsFen: book.quickAmountsFen ?? [],
           reminder: book.reminder ?? defaultReminder,
+          gearCategories: book.gearCategories ?? defaultGearCategories,
           home: book.home ?? defaultHome,
         },
       }
@@ -314,50 +316,90 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
+  async function saveGearCategories(rows: GearCategory[]) {
+    const gearCategories = rows.map(row => {
+      const name = checkName(row.name)
+      const preset = defaultGearCategories.find(category => category.name === name)
+      const usePreset = preset && !rows.some(category => category.id === preset.id)
+      return { id: row.id || (usePreset ? preset.id : id()), name, ...savedIcon(row) }
+    })
+    if (!rows.length) throw new Error('请至少保留一个分类')
+    if (new Set(gearCategories.map(row => searchKey(row.name))).size !== rows.length) throw new Error('此分类已存在')
+    await db.transaction('rw', db.books, db.gear, async () => {
+      const ids = new Set(gearCategories.map(row => row.id))
+      if (await inBook(db.gear).filter(row => !ids.has(row.kind)).first()) throw new Error('请先将该分类中的装备移到其他分类')
+      await db.books.update(bookId, { gearCategories })
+    })
+  }
+
+  async function deleteGear(gearId: string) {
+    await db.transaction('rw', db.gear, async () => {
+      if (!await owned(db.gear, gearId)) return
+      await inBook(db.gear).filter(row => row.parentId === gearId).modify({ parentId: undefined })
+      await db.gear.delete(gearId)
+    })
+  }
+
   async function saveGear(input: GearInput, options: {
     existingId?: string; billId?: string; syncPurchase?: boolean; syncSale?: boolean
+    replace?: { id: string; action: 'detach' | 'retired' | 'sold'; soldFen?: number }
   } = {}) {
     const name = checkName(input.name)
-    const { kind, priceFen, purchaseDate, status, soldDate, soldFen } = input
-    if (!gearKinds.includes(kind) || !gearStatuses.includes(status)) throw new Error('请选择装备分类和状态')
+    const { kind, priceFen, purchaseDate, status, endDate, soldFen, parentId } = input
+    if (!gearStatuses.includes(status)) throw new Error('请选择装备状态')
     if (priceFen !== 0) checkAmount(priceFen)
     if (!validDate(purchaseDate)) throw new Error('请选择有效的购入日期')
+    if (status !== 'using' && (!validDate(endDate) || endDate < purchaseDate)) throw new Error('结束日期须在购入当天或之后')
     if (status === 'sold') {
-      if (!validDate(soldDate) || soldDate < purchaseDate) throw new Error('卖出日期须在购入当天或之后')
-      if (soldFen !== undefined && soldFen !== 0) checkAmount(soldFen)
+      if (input.edition === 'digital') throw new Error('数字版游戏无法出售')
+      if (soldFen !== 0) checkAmount(soldFen ?? 0)
     }
-    const { icon, color } = savedIcon(input)
-
     return db.transaction('rw', [db.gear, db.books, db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
       const book = await db.books.get(bookId)
       if (!book) throw new Error('找不到当前账本')
+      if (!(book.gearCategories ?? defaultGearCategories).some(row => row.id === kind)) throw new Error('请选择装备分类')
       const { defaultAccountId } = book
       const current = options.existingId ? await owned(db.gear, options.existingId) : undefined
       if (options.existingId && !current) throw new Error('这件装备已删除')
+      const parts = current ? await inBook(db.gear).filter(row => row.parentId === current.id).toArray() : []
+      if (parentId) {
+        const parent = await owned(db.gear, parentId)
+        if (!parent || parent.kind === 'game' || parent.parentId || parent.id === current?.id || parts.length) {
+          throw new Error('请选择独立装备')
+        }
+        if (input.edition === 'digital') throw new Error('请选择实体配件')
+        if (parent.status !== 'using' && (current?.parentId !== parentId || !endDate || endDate > parent.endDate!)) {
+          throw new Error('请核对整机结束日期')
+        }
+      }
+      if (parts.length && kind === 'game') throw new Error('请先移出配件')
+      if (endDate && parts.some(part => (part.endDate ?? part.purchaseDate) > endDate)) throw new Error('结束日期早于配件记录')
       const categories = await inBook(db.categories).toArray()
       const item: GearItem = {
-        ...input, name, icon, color, note: input.note.trim(), id: current?.id ?? id(),
+        ...input, ...savedIcon(input), name, note: input.note.trim(), id: current?.id ?? id(),
         createdAt: current?.createdAt ?? new Date().toISOString(),
+        platform: kind === 'game' ? input.platform?.trim() : undefined,
+        edition: kind === 'game' ? input.edition : undefined,
         soldFen: status === 'sold' ? soldFen : undefined,
-        soldDate: status === 'sold' ? soldDate : undefined,
+        endDate: status === 'using' ? undefined : endDate,
         billId: current?.billId, soldBillId: current?.soldBillId,
       }
 
       if (!current && options.billId) {
         const bill = await owned(db.bills, options.billId)
         if (bill?.type !== 'expense' || !gearKindForCategory(categories.find(row => row.id === bill.categoryId), bookId)) {
-          throw new Error('请选择一笔数码或游戏支出')
+          throw new Error('请选择一笔装备支出')
         }
         if (await inBook(db.gear).filter(row => row.billId === bill.id).first()) throw new Error('这笔账单已收入装备库')
         item.billId = bill.id
       }
 
-      async function recordGearBill(type: BillType, amountFen: number, date: string) {
+      async function recordGearBill(type: BillType, amountFen: number, date: string, title = name) {
         const category = gearBillCategory(categories, bookId, kind, type)
         if (!category) throw new Error(type === 'income' ? '请先在分类管理中添加「其他收入」' : '请先在分类管理中添加对应的支出分类')
         const { bill } = await saveBillWithUndo({
           type, amountFen, date, categoryId: category.id, accountId: defaultAccountId,
-          note: type === 'expense' ? name : name + '回血',
+          note: type === 'expense' ? title : title + '回血',
         })
         return bill.id
       }
@@ -365,8 +407,25 @@ export function repositoryForBook(bookId: string) {
       if (options.syncPurchase && !current && !item.billId) {
         item.billId = await recordGearBill('expense', priceFen, purchaseDate)
       }
-      if (options.syncSale && status === 'sold' && soldDate && (!item.soldBillId || !await owned(db.bills, item.soldBillId))) {
-        item.soldBillId = await recordGearBill('income', soldFen ?? 0, soldDate)
+      const replacement = options.replace
+      if (replacement) {
+        const old = await owned(db.gear, replacement.id)
+        if (!old || current || !parentId || old.parentId !== parentId || old.status !== 'using') throw new Error('原配件已变更')
+        if (replacement.action === 'detach') {
+          await db.gear.update(old.id, { parentId: undefined })
+        } else {
+          if (purchaseDate < old.purchaseDate) throw new Error('更换日期早于原配件购入日期')
+          const sale = replacement.action === 'sold' ? replacement.soldFen : undefined
+          if (replacement.action === 'sold') {
+            if (old.edition === 'digital') throw new Error('数字版游戏无法出售')
+            if (sale !== 0) checkAmount(sale ?? 0)
+          }
+          const soldBillId = options.syncSale && sale ? await recordGearBill('income', sale, purchaseDate, old.name) : undefined
+          await db.gear.update(old.id, { status: replacement.action, endDate: purchaseDate, soldFen: sale, soldBillId })
+        }
+      }
+      if (options.syncSale && status === 'sold' && endDate && (!item.soldBillId || !await owned(db.bills, item.soldBillId))) {
+        item.soldBillId = await recordGearBill('income', soldFen ?? 0, endDate)
       }
       await db.gear.put(scoped(item))
       return item
@@ -870,7 +929,7 @@ export function repositoryForBook(bookId: string) {
     observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
       liveQuery(readBillUndo).subscribe({ next, error }),
     readSnapshot, saveBillWithUndo, deleteBills, changeBillCategory, undoBillChange,
-    saveGear, deleteGear: (gearId: string) => deleteOwned(db.gear, gearId),
+    saveGear, deleteGear, saveGearCategories,
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,
     saveCategory, moveCategory, setQuickCategory, moveQuickCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,

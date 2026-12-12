@@ -1,0 +1,226 @@
+import { useState, type ChangeEvent } from 'react'
+import { inputAmount, money, parseAmount } from '../data/format'
+import { gearMetrics } from '../data/gear'
+import { searchKey } from '../data/global-search'
+import { resolveIcon } from '../data/icon-catalog'
+import { compressBillImage } from '../data/image'
+import type { Bill, GearItem, Snapshot } from '../data/model'
+import { DialogPresence } from '../ui/animation'
+import { Confirm, Select, Sheet, useAction } from '../ui/controls'
+import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
+import { useRepository } from '../ui/RepositoryProvider'
+
+export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved }: {
+  data: Snapshot; item?: GearItem; bill?: Bill; kind: string; today: string; close: () => void; notify: (message: string) => void
+  parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired'; saved?: (item: GearItem) => void
+}) {
+  const repository = useRepository()
+  const categories = data.settings.gearCategories
+  const [kind, setKind] = useState(item?.kind ?? categories.find(row => row.id === initialKind)?.id ?? categories[0].id)
+  const [name, setName] = useState(item?.name ?? bill?.note.trim() ?? '')
+  const [platform, setPlatform] = useState(item?.platform ?? '')
+  const [digital, setDigital] = useState(item?.edition === 'digital')
+  const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
+  const status = action ?? item?.status ?? 'using'
+  const [pickingIcon, setPickingIcon] = useState(false)
+  const [icon, setIcon] = useState(item?.icon)
+  const [color, setColor] = useState(item?.color)
+  const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
+  const parts = item ? data.gear.filter(row => row.parentId === item.id) : []
+  const [partsOnly, setPartsOnly] = useState(parts.length > 0 && item?.priceFen === 0)
+  const bundle = item && gearMetrics(item, today, parts)
+  const bundled = bundle?.count ?? 0
+  const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
+    && (!row.parentId || data.gear.some(root => root.id === row.parentId && root.status === 'using')))
+  const [price, setPrice] = useState(item ? inputAmount(item.priceFen) : bill ? inputAmount(bill.amountFen) : '')
+  const [purchaseDate, setPurchaseDate] = useState(item?.purchaseDate ?? bill?.date ?? today)
+  const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
+  const [endDate, setEndDate] = useState(item?.endDate ?? today)
+  const [note, setNote] = useState(item?.note ?? '')
+  const [imageData, setImageData] = useState(item?.imageData ?? bill?.imageData)
+  const [syncPurchase, setSyncPurchase] = useState(false)
+  const [syncSale, setSyncSale] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const task = useAction()
+  const imageTask = useAction()
+  const busy = task.busy || imageTask.busy
+  const sold = status === 'sold' || disposition === 'sold'
+  const saleAlreadyRecorded = data.bills.some(row => row.id === item?.soldBillId)
+  const purchaseAlreadyRecorded = !!bill || data.bills.some(row => row.id === item?.billId)
+  const saleAmount = parseAmount(salePrice)
+  const saleNet = action === 'sold' && bundle && saleAmount !== null ? bundle.net - saleAmount : undefined
+  const title = action === 'sold' ? '出售装备' : action === 'retired' ? '淘汰装备' : item ? '编辑装备'
+    : replace ? '更换配件' : parent ? '新增配件' : bill ? '收入装备库' : '新增装备'
+
+  function attachImage(file: File) {
+    if (busy) return
+    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+  }
+
+  function pickImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (file) attachImage(file)
+  }
+
+  function save() {
+    if (busy) return
+    void task.run(async () => {
+      const priceFen = partsOnly ? 0 : parseAmount(price)
+      if (priceFen === null || (syncPurchase && priceFen === 0)) {
+        throw new Error(syncPurchase ? '同步支出时，购入价须大于 0' : '请输入有效的购入价')
+      }
+      const amount = sold ? saleAmount : undefined
+      if (amount === null || (sold && syncSale && !amount)) {
+        throw new Error(syncSale ? '同步收入时，卖出价须大于 0' : '请输入有效的卖出价')
+      }
+      const result = await repository.saveGear({
+        name, kind, priceFen, purchaseDate, status, note, imageData, icon, color, parentId: parent?.id ?? item?.parentId,
+        soldFen: status === 'sold' ? amount : undefined, endDate: status === 'using' ? undefined : endDate,
+        platform: kind === 'game' ? platform : undefined,
+        edition: kind === 'game' ? digital ? 'digital' : 'physical' : undefined,
+      }, {
+        existingId: item?.id, billId: bill?.id, syncPurchase, syncSale: sold && syncSale && !saleAlreadyRecorded,
+        replace: replace && { id: replace.id, action: disposition, soldFen: amount },
+      })
+      saved?.(result)
+      close()
+      notify(bill ? '已收入装备库' : action === 'sold' ? '装备已出售' : action === 'retired' ? '装备已淘汰' : '装备已保存')
+    })
+  }
+
+  return <>
+    <Sheet title={title} close={close} busy={busy} compact>
+      <form className="sheet-form gear-form" onSubmit={event => { event.preventDefault(); save() }}
+        onPaste={event => {
+          const file = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
+            ?? Array.from(event.clipboardData.items).find(row => row.kind === 'file' && row.type.startsWith('image/'))?.getAsFile()
+          if (file) { event.preventDefault(); attachImage(file) }
+        }}
+        onDragOver={event => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)
+        }}
+        onDrop={event => {
+          setDragging(false)
+          const files = Array.from(event.dataTransfer.files)
+          if (!files.length) return
+          event.preventDefault()
+          attachImage(files.find(file => file.type.startsWith('image/')) ?? files[0])
+        }}>
+        <div className="sheet-scroll gear-fields">
+          {action ? <div className="gear-action-title">
+            <strong>{name}</strong>
+            {!!bundled && <p>{bundled} 件配件将随整机一起{action === 'sold' ? '出售' : '淘汰'}</p>}
+          </div> : <>
+            {parent && <strong>{parent.name}</strong>}
+            <label className="field">{replace ? '新配件名称' : '名称'}<input value={name} required maxLength={200} autoComplete="off"
+              onChange={event => setName(event.currentTarget.value)} /></label>
+            {duplicate && <small role="status">已持有「{duplicate.name}」{duplicate.platform && ' · ' + duplicate.platform}</small>}
+            <label className="field">分类<Select aria-label="装备分类" value={kind} onChange={event => {
+              setKind(event.target.value)
+              if (event.target.value === 'game') setPartsOnly(false)
+            }}>
+              {categories.map(row => <option key={row.id} value={row.id} disabled={row.id === 'game' && !!parts.length}>{row.name}</option>)}
+            </Select></label>
+            {kind === 'game' && <>
+              <div className="segmented gear-kinds" role="group" aria-label="游戏版本">
+                <button type="button" aria-pressed={!digital} onClick={() => setDigital(false)}>实体版</button>
+                <button type="button" aria-pressed={digital} disabled={status === 'sold' || !!parent || !!item?.parentId} onClick={() => setDigital(true)}>数字版</button>
+              </div>
+              <label className="field">平台<input value={platform} maxLength={30} list="gear-platforms"
+                onChange={e => setPlatform(e.target.value)} /></label>
+              <datalist id="gear-platforms">{['Switch', 'Switch 2', 'PS5', 'PS4', 'Steam', 'Xbox', 'Epic'].map(value =>
+                <option key={value} value={value} />)}</datalist>
+            </>}
+            <div className="gear-field-pair">
+              <label className="field">{parts.length ? '基础价' : kind === 'vehicle' ? '成交总价' : '购入价'}
+                <input value={partsOnly ? '0' : price} required disabled={partsOnly} inputMode="decimal" placeholder="¥ 0.00" maxLength={11}
+                  onChange={event => setPrice(event.currentTarget.value)} /></label>
+              <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<input type="date" value={purchaseDate} required min="0001-01-01" max={today}
+                onChange={event => setPurchaseDate(event.currentTarget.value)} /></label>
+            </div>
+            {!parent && !bill && kind !== 'game' && (!item || !!parts.length) && <label className="gear-sync">
+              <input type="checkbox" checked={partsOnly} onChange={event => {
+                setPartsOnly(event.target.checked)
+                if (event.target.checked) setSyncPurchase(false)
+              }} />按配件合计价格
+            </label>}
+            {item && bundle && !!parts.length && <strong>
+              配置合计 {money(bundle.current - item.priceFen + (partsOnly ? 0 : parseAmount(price) ?? 0))}
+            </strong>}
+            {purchaseAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
+              : !item && !partsOnly && <label className="gear-sync">
+                <input type="checkbox" checked={syncPurchase} onChange={event => setSyncPurchase(event.target.checked)} />
+                同步记一笔支出
+              </label>}
+          </>}
+          {replace && <label className="field">原配件 · {replace.name}
+            <Select aria-label="原配件处理" value={disposition} onChange={e => setDisposition(e.target.value as typeof disposition)}>
+              <option value="detach">移回收藏柜</option>
+              {replace.edition !== 'digital' && <option value="sold">同时出售</option>}
+              <option value="retired">同时淘汰</option>
+            </Select>
+          </label>}
+          {(sold || status === 'retired') && <div className="gear-sale">
+            {sold && <label className="field">{replace ? '原配件卖出价' : '卖出价'}<input value={salePrice} required
+              inputMode="decimal" placeholder="¥ 0.00" maxLength={11} onChange={event => setSalePrice(event.target.value)} /></label>}
+            {!replace && <label className="field">{sold ? '卖出日期' : '淘汰日期'}
+              <input type="date" value={endDate} required min={purchaseDate} max={today}
+                onChange={event => setEndDate(event.target.value)} /></label>}
+            {saleNet !== undefined && <strong>{saleNet < 0 ? '赚了 ' : '净花费 '}{money(Math.abs(saleNet))}</strong>}
+            {sold && (saleAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联回血账单</span>
+              : <label className="gear-sync">
+                <input type="checkbox" checked={syncSale} onChange={event => setSyncSale(event.target.checked)} />
+                同步记一笔收入
+              </label>)}
+          </div>}
+          {!action && <>
+            <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.currentTarget.value)} /></label>
+            <div className="gear-photo-field" data-dragging={dragging} role="group" aria-label="装备照片">
+              {imageData ? <img className="gear-photo-preview" src={imageData} alt="装备照片" />
+                : <button type="button" aria-label="更换装备图标" className="gear-icon" onClick={() => setPickingIcon(true)}>
+                  <IconBadge appearance={appearance} size={30} /><Icon name="edit" size={14} />
+                </button>}
+              <label className="secondary-button upload-field"><Icon name="upload" size={18} />{imageData ? '换图' : '选图'}
+                <input type="file" aria-label={imageData ? '换图' : '选图'} accept="image/*" disabled={busy} onChange={pickImage} />
+              </label>
+              <label className="secondary-button upload-field"><RecordIcon name="camera" size={18} />拍照
+                <input type="file" aria-label="拍照" accept="image/*" capture="environment" disabled={busy} onChange={pickImage} />
+              </label>
+              {imageData && <button type="button" className="icon-button danger-text" aria-label="删除照片" disabled={busy}
+                onClick={() => { setImageData(undefined); imageTask.clearError() }}><Icon name="delete" size={19} /></button>}
+            </div>
+            {imageTask.busy && <p role="status" className="gear-image-progress">正在处理图片…</p>}
+          </>}
+        </div>
+        {(task.error || imageTask.error) && <p className="form-error gear-form-error" role="alert">{task.error || imageTask.error}</p>}
+        <footer className="sheet-footer">
+          {item && !action && <button type="button" className="icon-button danger-text" aria-label="删除装备" disabled={busy}
+            onClick={() => setConfirm(true)}><Icon name="delete" size={20} /></button>}
+          <button className="primary-button" type="submit" disabled={busy}>{task.busy ? '保存中…' : action === 'sold' ? '确认出售' : action === 'retired' ? '确认淘汰' : replace ? '确认更换' : '保存装备'}</button>
+        </footer>
+      </form>
+    </Sheet>
+    <DialogPresence>{pickingIcon && <Sheet key="icon" title="装备图标" close={() => setPickingIcon(false)}>
+      <div className="sheet-scroll gear-fields">
+        <AppearancePicker value={resolveIcon(appearance).id} color={appearance?.color}
+          onIcon={setIcon} onColor={tone => { setIcon(resolveIcon(appearance).id); setColor(tone) }} />
+      </div>
+      <footer className="sheet-footer">
+        <button className="secondary-button" type="button" onClick={() => {
+          setIcon(undefined); setColor(undefined); setPickingIcon(false)
+        }}>跟随分类</button>
+        <button className="primary-button" type="button" onClick={() => setPickingIcon(false)}>完成</button>
+      </footer>
+    </Sheet>}</DialogPresence>
+    <DialogPresence>{item && confirm && <Confirm key="gear-delete" title="删除装备？"
+      description={<><strong>{item.name}</strong>{!!parts.length && <p>配件将移回收藏柜和历史装备。</p>}</>} actionLabel="删除装备" close={() => setConfirm(false)}
+      action={async () => { await repository.deleteGear(item.id); close(); notify('装备已删除') }} />}</DialogPresence>
+  </>
+}

@@ -15,7 +15,7 @@ import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
-import { GearEditor } from './Gear'
+import { GearEditor } from './GearEditor'
 
 const entryWholeDigits = 5
 const maxEntryAmountFen = 10 ** (entryWholeDigits + 2) - 1

@@ -3,7 +3,7 @@ import type { HomePreferences } from './home-preferences'
 import type { IconAppearance } from './icon-catalog'
 
 export const APP_VERSION = '0.3.0'
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export const billTypes = ['expense', 'income'] as const
 export type BillType = typeof billTypes[number]
@@ -42,20 +42,36 @@ export interface Bill {
 }
 export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData'>
 
-export const gearKinds = ['game', 'device'] as const
-export type GearKind = typeof gearKinds[number]
-export const gearStatuses = ['using', 'idle', 'sold'] as const
-export type GearStatus = typeof gearStatuses[number]
-
-export interface GearItem extends Pick<IconAppearance, 'icon' | 'color'> {
+export interface GearCategory extends IconAppearance {
   id: string
   name: string
-  kind: GearKind
+}
+
+export const defaultGearCategories: GearCategory[] = [
+  { id: 'device', name: '数码设备', icon: 'phone' },
+  { id: 'hardware', name: '电脑硬件', icon: 'laptop' },
+  { id: 'accessory', name: '外设配件', icon: 'music', color: 'rose' },
+  { id: 'console', name: '游戏设备', icon: 'game' },
+  { id: 'game', name: '游戏收藏', icon: 'game', color: 'amber' },
+  { id: 'home', name: '家电家居', icon: 'home' },
+  { id: 'vehicle', name: '车辆', icon: 'car' },
+  { id: 'other', name: '其他', icon: 'sparkles', color: 'jade' },
+]
+export const gearStatuses = ['using', 'retired', 'sold'] as const
+export type GearStatus = typeof gearStatuses[number]
+
+export interface GearItem extends IconAppearance {
+  id: string
+  name: string
+  kind: string
+  parentId?: string
+  platform?: string
+  edition?: 'physical' | 'digital'
   priceFen: number
   purchaseDate: string
   status: GearStatus
   soldFen?: number
-  soldDate?: string
+  endDate?: string
   note: string
   imageData?: string
   billId?: string
@@ -180,6 +196,7 @@ export interface ReminderSettings {
 }
 
 export interface BookSettings {
+  gearCategories: GearCategory[]
   defaultAccountId: string
   suggestionsEnabled: boolean
   quickAmountsFen: number[]

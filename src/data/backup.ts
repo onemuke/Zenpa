@@ -1,9 +1,9 @@
 import { defaultHome, isHomePreferences } from './home-preferences'
 import {
   APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
-  currencies, gearKinds, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
+  currencies, defaultGearCategories, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
 } from './model'
-import type { Account, Bill, Budget, Category, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
+import type { Account, Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { defaultReminder, validReminderTime } from './reminders'
@@ -88,11 +88,15 @@ function isBill(row: unknown): row is Bill {
 
 function isGearItem(row: unknown): row is GearItem {
   return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
-    && member(gearKinds, row.kind) && member(gearStatuses, row.status)
+    && nonempty(row.kind)
+    && (row.parentId === undefined || nonempty(row.parentId))
+    && (row.platform === undefined || typeof row.platform === 'string')
+    && (row.edition === undefined || row.edition === 'physical' || row.edition === 'digital' && row.status !== 'sold')
+    && (row.kind === 'game' || row.edition === undefined && row.platform === undefined)
+    && member(gearStatuses, row.status)
     && integer(row.priceFen, 0, MAX_AMOUNT) && validDate(row.purchaseDate)
-    && (row.status === 'sold'
-      ? validDate(row.soldDate) && row.soldDate >= row.purchaseDate && (row.soldFen === undefined || integer(row.soldFen, 0, MAX_AMOUNT))
-      : row.soldDate === undefined && row.soldFen === undefined)
+    && (row.status === 'using' ? row.endDate === undefined : validDate(row.endDate) && row.endDate >= row.purchaseDate)
+    && (row.status === 'sold' ? integer(row.soldFen, 0, MAX_AMOUNT) : row.soldFen === undefined)
     && typeof row.note === 'string' && timestamp(row.createdAt)
     && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
     && (row.billId === undefined || nonempty(row.billId))
@@ -267,11 +271,21 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
     dates.add(renewal.dueDate)
     cycles.set(renewal.subscriptionId, dates)
   }
+  const gearCategories = settings.gearCategories === undefined ? defaultGearCategories :
+    readRows(settings.gearCategories, (row): row is GearCategory =>
+      object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row), '装备分类')
+  const gearIds = new Map(gear.map(item => [item.id, item]))
+  if (!gearCategories.length || gear.some(item => {
+    if (!gearCategories.some(category => category.id === item.kind)) return true
+    if (!item.parentId) return false
+    const parent = gearIds.get(item.parentId)
+    return !parent || parent.parentId || parent.kind === 'game' || parent.endDate && (item.endDate ?? item.purchaseDate) > parent.endDate
+  })) throw new Error('装备分类或配件归属有误')
   const home = settings.home ?? defaultHome
   if (!isHomePreferences(home)) throw new Error('备份中的首页设置无效')
   return { bills, gear, transfers, budgets, tags, templates, categories, accounts, subscriptions, renewals, settings: {
     defaultAccountId: settings.defaultAccountId, suggestionsEnabled: settings.suggestionsEnabled ?? true,
-    quickAmountsFen: [...new Set<number>(quickAmounts)], reminder, home,
+    quickAmountsFen: [...new Set<number>(quickAmounts)], reminder, home, gearCategories,
   } }
 }
 
