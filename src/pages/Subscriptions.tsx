@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { LayoutGroup, m } from 'motion/react'
-import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, parseAmount, shortDate, toCnyFen } from '../data/format'
+import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, monthLabel, parseAmount, shiftMonth, shortDate, toCnyFen } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
@@ -56,6 +56,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) }))
   const index = Math.max(0, tickets.findIndex(ticket => ticket.subscription.id === ticketId))
   const next = tickets[0]
+  const nextAmount = next && money(next.amountFen)
   const upcomingTicketsForWeek = tickets.filter(ticket => ticket.daysUntil <= 7)
   const attention = tickets.find(({ subscription }) => attentionNeeded(subscription, renewals, today))
   const attentionId = attention?.subscription.id
@@ -112,7 +113,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     </div></LayoutGroup>
 
     {view === 'overview' && <>
-      <section className="subscription-meter" aria-labelledby="subscription-month-title" data-wide-pending={pendingAmount.length > 12 || undefined}>
+      <section className="subscription-meter" aria-labelledby="subscription-month-title">
         <div className="subscription-meter-main">
           <div className="subscription-meter-labels">
             <h2 id="subscription-month-title" className="binder-heading">本月契约</h2>
@@ -123,9 +124,9 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
           <strong className="subscription-month-amount" style={{ '--month-cost-width': monthlyAmount.length * .67 } as CSSProperties}>{monthlyAmount}</strong>
         </div>
         <div className="subscription-meter-stats">
-          <div><span>生效中</span><strong>{tickets.length} 项</strong></div>
+          <div><span>使用中</span><strong>{tickets.length} 项</strong></div>
           <div className="subscription-meter-annual">
-            <span>年计约</span><strong style={{ '--annual-cost-width': annualCost.length * .67 } as CSSProperties}>{annualCost}</strong>
+            <span>折合年费</span><strong style={{ '--annual-cost-width': annualCost.length * .67 } as CSSProperties}>{annualCost}</strong>
           </div>
         </div>
       </section>
@@ -133,16 +134,20 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
       <section className="subscription-binder" ref={stage} tabIndex={-1} aria-labelledby="subscription-binder-title">
         <div className="binder-section-heading">
           <h2 id="subscription-binder-title" className="binder-heading">我的契约</h2>
+          {tickets.length > 1 && <div className="subscription-arrows">
+            <button type="button" aria-label="上一张契约卡" disabled={index === 0}
+              onClick={() => changeTicket(index - 1)}><Icon name="caret-left" size={18} /></button>
+            <span aria-live="polite"><strong>{twoDigits(index + 1)}</strong> / {twoDigits(tickets.length)}</span>
+            <button type="button" aria-label="下一张契约卡" disabled={index === tickets.length - 1}
+              onClick={() => changeTicket(index + 1)}><Icon name="caret-right" size={18} /></button>
+          </div>}
           <button type="button" className="binder-all" onClick={() => setView('all')}>全部 <Icon name="caret-right" size={15} /></button>
         </div>
-        <div className="subscription-stage">
-          {tickets.length ? <BinderFan tickets={tickets} index={index} paidThisMonth={paidThisMonth} open={open} changeTicket={changeTicket} />
-            : <Empty icon={<Icon name="repeat" />} title="还没有使用中的契约" />}
-        </div>
+        {tickets.length ? <BinderFan tickets={tickets} index={index} paidThisMonth={paidThisMonth} open={open} changeTicket={changeTicket} />
+          : <Empty icon={<Icon name="repeat" />} title="还没有使用中的契约" />}
       </section>
 
-      {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" ref={upcoming} tabIndex={-1} aria-labelledby="subscription-upcoming-title">
-        <h2 id="subscription-upcoming-title" className="binder-heading">待履约提醒</h2>
+      {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" ref={upcoming} tabIndex={-1} aria-label="待履约提醒">
         {upcomingTicketsForWeek.map(({ subscription, daysUntil, amountFen }) => <div className="subscription-due-card" key={subscription.id}>
           <button type="button" className="subscription-due-info" onClick={() => open(subscription)}>
             <span className="subscription-stamp" data-payment={daysUntil <= 0 ? 'due' : 'pending'}>{dueLabel(daysUntil)}</span>
@@ -157,10 +162,11 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
         onClick={() => open(next.subscription)}>
         <span className="subscription-next-label">下一笔</span>
         <span className="subscription-next-copy">
-          <time dateTime={next.subscription.nextRenewalDate}>{shortDate(next.subscription.nextRenewalDate)}（{countdown(next.daysUntil)}）</time>
-          <span className="subscription-next-name">· {next.subscription.name}</span>
+          <span className="subscription-next-name">{next.subscription.name}</span>
+          <time dateTime={next.subscription.nextRenewalDate}>{shortDate(next.subscription.nextRenewalDate)} · {countdown(next.daysUntil)}</time>
         </span>
-        <strong>{money(next.amountFen)}</strong>
+        <strong data-long={nextAmount.length > 11}>{nextAmount}</strong>
+        <Icon name="caret-right" size={16} />
       </button>}
     </>}
 
@@ -224,38 +230,67 @@ function SubscriptionCalendar({ month, day, today, events, summary, onMonth, onD
   }
   const rows = day ? dayEvents.get(day) ?? [] : events
   const totals = day ? monthSubscriptionSummary(rows) : summary
+  const monthTotal = money(summary.totalFen)
+  const monthStatus = !summary.pendingCount ? '已扣清' : summary.paidCount ? '待扣 ' + money(summary.pendingFen) : '全部待扣'
+  const period = day ? shortDate(day) : month === today.slice(0, 7) ? '本月' : Number(month.slice(5)) + '月'
   return <>
     <section className="card subscription-calendar" aria-label="契约日历">
-      <div className="subscription-calendar-header">
-        <MonthControl month={month} onChange={onMonth} />
-        <div className="subscription-month-total"><strong>{money(summary.totalFen)}</strong>
-          <span>{summary.totalCount} 笔 · 待扣 {money(summary.pendingFen)}</span></div>
+      <div className="subscription-calendar-header" data-wide={monthTotal.length > 11 || undefined}>
+        <MonthControl month={month} onChange={onMonth} trigger={show => <div className="subscription-month-picker">
+          <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onMonth(shiftMonth(month, -1))}>
+            <Icon name="caret-left" size={19} />
+          </button>
+          <button className="subscription-month-label" type="button" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={show}>
+            <span>{month.slice(0, 4)}年</span><strong key={month}>{month.slice(5)}</strong>月
+          </button>
+          <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onMonth(shiftMonth(month, 1))}>
+            <Icon name="caret-right" size={19} />
+          </button>
+        </div>} />
+        <div className="subscription-month-total">
+          <strong style={{ '--month-cost-width': monthTotal.length * .67 } as CSSProperties}>{monthTotal}</strong>
+          {summary.totalCount > 0 && <span>{monthStatus}</span>}
+        </div>
       </div>
-      <div className="subscription-calendar-grid">
+      <div className="subscription-calendar-week">
         {weekdays.map(label => <small key={label}>{label}</small>)}
+      </div>
+      <div className="subscription-calendar-grid" key={month}>
         {Array.from({ length: weekdayIndex(month + '-01') }, (_, i) => <span key={i} />)}
         {Array.from({ length: daysInMonth(month) }, (_, i) => {
           const date = month + '-' + twoDigits(i + 1)
           const due = dayEvents.get(date)
-          return <button type="button" key={date} aria-label={dayLabel(date) + (due ? '，' + due.length + ' 笔' : '')}
+          const pending = due?.find(row => !row.paid)
+          const featured = pending ?? due?.[0]
+          return <button type="button" key={date}
+            aria-label={dayLabel(date) + (due ? '，' + due.length + ' 笔，' + (pending ? '有待扣' : '已扣清') : '')}
             aria-current={date === today ? 'date' : undefined} aria-pressed={date === day}
-            data-payment={due ? (due.every(row => row.paid) ? 'paid' : 'pending') : undefined}
+            data-payment={due ? (pending ? 'pending' : 'paid') : undefined}
             onClick={() => onDay(date === day ? null : date)}>
-            <span className="subscription-day-number">{i + 1}</span>
-            {due && <SubscriptionBadge appearance={due[0].subscription} size={22} />}
+            <span className="subscription-day-number">{i + 1}
+              {due && <Icon name={pending ? 'bell' : 'check'} active={!!pending} size={12} />}
+            </span>
+            {featured && <SubscriptionBadge appearance={featured.subscription} size={22} />}
             {due && due.length > 1 && <sup>{due.length}</sup>}
-            {date === today && <span className="subscription-today" aria-hidden="true">今</span>}
+            {date === today && <span className="subscription-today" aria-hidden="true">{due ? '今' : '今天'}</span>}
           </button>
         })}
       </div>
     </section>
     <section className="subscription-calendar-list">
       <div className="binder-section-heading">
-        <h2 className="binder-heading">{day ? shortDate(day) + ' 契约' : '本月契约'}</h2>
-        {day && <button className="binder-all" type="button" onClick={() => onDay(null)}>查看本月全部</button>}
+        <h2 className="binder-heading" aria-live="polite">{period}契约
+          {totals.totalCount > 0 && <small>{totals.totalCount} 笔</small>}
+        </h2>
+        {day ? <button className="binder-all" type="button" onClick={() => onDay(null)}>
+          <Icon name="arrow-left" size={16} />查看整月
+        </button> : totals.paidCount > 0 && totals.pendingCount > 0 && <strong>已扣 {money(totals.paidFen)}</strong>}
       </div>
-      <p className="subscription-list-caption">{totals.totalCount} 笔 · 已扣 {money(totals.paidFen)} · 待扣 {money(totals.pendingFen)}</p>
-      {rows.length ? <div className="subscription-tickets">
+      {day && rows.length > 1 && <p className="subscription-list-caption">
+        {totals.paidCount > 0 && <span>已扣 {money(totals.paidFen)}</span>}
+        {totals.pendingCount > 0 && <span>待扣 {money(totals.pendingFen)}</span>}
+      </p>}
+      {rows.length ? <div className="subscription-tickets" key={day ?? month}>
         {rows.map(event => <TicketRow key={event.id} item={event.subscription} subtitle={dayLabel(event.date)}
           amountFen={event.amountFen} paid={event.paid} open={open}
           pay={!event.paid && event.date <= today && event.date === event.subscription.nextRenewalDate ? pay : undefined} />)}
@@ -301,7 +336,7 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
     }
   }
 
-  return <>
+  return (
     <div className="subscription-fan" data-dragging={dragX !== undefined || undefined}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return
@@ -323,12 +358,13 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
         const drag = dragX ?? 0
         const approaching = slot !== 0 && drag * slot < 0
         const turn = Math.max(-8, Math.min(8, drag * .035))
+        const lean = reduced ? 0 : Math.max(-1, Math.min(1, drag / 115))
         const style = {
           '--slot': slot, '--drag': (slot === 0 ? drag : drag * .32) + 'px',
           '--tilt': (slot === 0 ? -2 + (reduced ? 0 : turn) : slot * 9 + (reduced ? 0 : turn * .25)) + 'deg',
-          '--card-scale': slot === 0 ? 1 : .78 + (approaching ? Math.min(.1, Math.abs(drag) / 900) : 0),
-          '--card-glint': slot === 0 && dragX !== undefined && !reduced
-            ? Math.max(-120, Math.min(120, drag * .9)) + '%' : undefined,
+          '--card-scale': slot === 0 ? 1 - Math.abs(lean) * .05 : .78 + (approaching ? Math.abs(lean) * .13 : 0),
+          '--card-yaw': (slot === 0 ? -lean * 15 : slot * -12 - lean * 8) + 'deg',
+          '--card-glint': lean * 56 + '%',
         } as CSSProperties
         const name = ticket.subscription.name
         return <button type="button" key={ticket.subscription.id} className="subscription-ticket" data-slot={slot} data-tier={ticket.tier}
@@ -338,14 +374,7 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
         </button>
       })}
     </div>
-    <div className="subscription-arrows">
-      <button type="button" aria-label="上一张契约卡" disabled={index === 0}
-        onClick={() => changeTicket(index - 1)}><Icon name="caret-left" size={19} /></button>
-      <span aria-live="polite"><strong>{twoDigits(index + 1)}</strong> / {twoDigits(tickets.length)}</span>
-      <button type="button" aria-label="下一张契约卡" disabled={index === tickets.length - 1}
-        onClick={() => changeTicket(index + 1)}><Icon name="caret-right" size={19} /></button>
-    </div>
-  </>
+  )
 }
 
 function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: number; paid: boolean }) {
@@ -353,25 +382,28 @@ function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: num
   const { id, palette } = resolveIcon(subscription, 'repeat')
   const price = money(amountFen)
   const payment = due ? 'due' : paid ? 'paid' : 'pending'
-  const status = daysUntil < 0 ? '已逾期' : due ? '今日到期' : paid ? '已扣' : dueLabel(daysUntil)
+  const status = payment === 'paid' ? '已扣' : dueLabel(daysUntil)
   const renewal = subscription.period === '30d' ? '每30天 · ' + shortDate(subscription.nextRenewalDate) + '续费'
     : (subscription.period === 1 ? '每月' + subscription.renewalDay + '日续费' : shortDate(subscription.nextRenewalDate) + '续费')
-      + ' · ' + dueLabel(daysUntil)
+      + (payment === 'paid' ? ' · ' + dueLabel(daysUntil) : '')
   return <>
-    <span className="binder-frame" aria-hidden="true"><i /><i /><i /><i /></span>
-    <span className="binder-tags"><span>NO.{twoDigits(number)}</span><span className="binder-rank">{rankLabel(ticket)}</span></span>
+    <span className="binder-tags"><span>NO.{twoDigits(number)}</span>
+      <span className="binder-rank">{rankLabel(ticket)}</span>
+    </span>
     <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink } as CSSProperties}>
       {subscription.imageData ? <img className="binder-cover" src={subscription.imageData} alt="" draggable={false} /> : <>
-        <span className="binder-watermark" aria-hidden="true"><RecordIcon name={id} size={128} /></span>
+        <span className="binder-watermark" aria-hidden="true"><RecordIcon name={id} size={144} /></span>
         <span className="binder-emblem"><RecordIcon name={id} size={96} /></span>
       </>}
-      <span className="binder-glint" aria-hidden="true" />
       <span className="subscription-stamp" data-payment={payment}>{status}</span>
     </span>
     <span className="binder-name">{subscription.name}</span>
     <span className="binder-price"><strong style={{ '--binder-price-width': price.length * .67 } as CSSProperties}>{price}</strong>
-      <span>/{cycleUnits[subscription.period]}</span></span>
-    <span className="binder-renewal">{renewal}</span>
+      <span>/{cycleUnits[subscription.period]}</span>
+      {price.length + cycleUnits[subscription.period].length <= 10 && <span className="binder-seal" aria-hidden="true" />}
+    </span>
+    <span className="binder-renewal"><Icon name="calendar-clock" size={13} />{renewal}</span>
+    <span className="binder-glint" aria-hidden="true" />
   </>
 }
 
