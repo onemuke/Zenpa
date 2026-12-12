@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { shiftMonth } from '../data/format'
-import { triggerFeedback } from '../native/feedback'
 
 const threshold = 64
 
@@ -35,7 +34,6 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       if (gesture.edgeY === undefined) return
       const distance = Math.max(0, (touch.clientY - gesture.edgeY) * (direction === 'up' ? -1 : 1))
       if (distance && event.cancelable) event.preventDefault()
-      if (distance >= threshold && !gesture.armed) triggerFeedback('select')
       gesture.armed = distance >= threshold
       setPull(distance > 8 ? { direction, distance, target: shiftMonth(month, direction === 'up' ? -1 : 1) } : undefined)
     }

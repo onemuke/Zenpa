@@ -79,7 +79,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const changeTicket = (target: number) => {
     const ticket = tickets[target]
     if (!ticket || target === index) return
-    triggerFeedback('select')
+    triggerFeedback('card')
     setTicketId(ticket.subscription.id)
   }
 
@@ -100,7 +100,11 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     </button></P4HeroTitle>
     <LayoutGroup id="subscription-tabs"><div className="segmented subscription-tabs" role="group" aria-label="契约视角">
       {(Object.keys(views) as (keyof typeof views)[]).map(key => <button type="button" key={key}
-        aria-pressed={key === activeView} onClick={() => { setView(key); setDay(null) }}>
+        aria-pressed={key === activeView} onClick={() => {
+          if (key !== view) triggerFeedback('select')
+          setView(key)
+          setDay(null)
+        }}>
         {key === activeView && <m.span className="subscription-tab-active" aria-hidden="true"
           layoutId={reduced ? undefined : 'active-view'} transition={motionSpring} />}
         {views[key]}
@@ -161,7 +165,11 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     </>}
 
     {view === 'calendar' && <SubscriptionCalendar month={month} day={day} today={today} events={events} summary={summary}
-      onMonth={value => { setMonth(value); setDay(null) }} onDay={setDay} open={open} pay={setPayment} />}
+      onMonth={value => {
+        if (value !== month) triggerFeedback('card')
+        setMonth(value)
+        setDay(null)
+      }} onDay={setDay} open={open} pay={setPayment} />}
 
     {view === 'all' && <>
       <div className="binder-section-heading">

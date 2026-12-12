@@ -168,6 +168,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const undoLast = (undoId: string) => void undoTask.run(async () => {
     try {
       const kind = await repository.undoBillChange(undoId)
+      triggerFeedback('undo')
       setHighlight(undefined)
       setUndo(current => current?.id === undoId ? undefined : current)
       notify(kind === 'delete' ? '已恢复删除的账单' : kind === 'category' ? '已还原账单分类' : '已撤销保存')
@@ -253,6 +254,13 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     setMonth(value)
   }, [month, page])
 
+  const browseMonth = useCallback((value: string) => {
+    if (value === (profileBudgetMonth ?? month)) return
+    triggerFeedback('card')
+    if (profileBudgetMonth) setProfileBudgetMonth(value)
+    else selectMonth(value)
+  }, [month, profileBudgetMonth, selectMonth])
+
   function refreshBill(bill: Bill) {
     setData(current => current && { ...current, bills: [...current.bills.filter(row => row.id !== bill.id), bill] })
   }
@@ -265,7 +273,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     const totals = sameMonth && previous.type !== bill.type ? [previous.type, bill.type]
       : sameMonth && previous.amountFen === bill.amountFen ? [] : [bill.type]
     setHighlight({ id: bill.id, sequence: ++highlightSequence.current, totals })
-    triggerFeedback('success')
+    triggerFeedback(bill.type === 'income' ? 'income' : 'success')
     setToast({ text: message, undoId, posted: true })
   }
 
@@ -341,7 +349,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open" exit="exit">
-              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={selectMonth}
+              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={browseMonth}
                 search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
                 chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
                 actions={{ add: date => openEditor({ date }), edit: (bill, field) => setQuickEdit({ bill, field }),
@@ -368,11 +376,11 @@ function BookApp({ workspace }: { workspace: Workspace }) {
                   navigate(icon, undefined, false, { icon, x: left + width / 2, y: top + height / 2 })
                 }} />}
               {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
-                openMonth={value => { selectMonth(value); navigate('ledger') }} />}
+                openMonth={value => { browseMonth(value); navigate('ledger') }} />}
               {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
-                onMonth={selectMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
+                onMonth={browseMonth} back={() => navigate('ledger')} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })} />}
               {page === 'budgets' && <Budgets data={data} month={profileBudgetMonth ?? month}
-                onMonth={profileBudgetMonth ? setProfileBudgetMonth : selectMonth} back={() => navigate('ledger')} notify={notify} />}
+                onMonth={browseMonth} back={() => navigate('ledger')} notify={notify} />}
               {page === 'statistics' && <Statistics data={data} today={today} initial={chart}
                 back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
               {page === 'subscriptions' && <Subscriptions data={data} today={today} jump={reminderJump} notify={notify}
@@ -436,7 +444,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
             if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelEntryPress()
           }} onPointerUp={cancelEntryPress} onPointerCancel={cancelEntryPress} onPointerLeave={cancelEntryPress}
           onContextMenu={event => event.preventDefault()}
-          onClick={recordEntry}>
+          onClick={() => { triggerFeedback('select'); recordEntry() }}>
           <svg className="entry-charge" viewBox="0 0 76 76" aria-hidden="true">
             <circle cx="38" cy="38" r="34" pathLength="1" />
           </svg>
