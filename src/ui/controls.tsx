@@ -1,5 +1,4 @@
 import { Icon } from './icons'
-import { P4HeroTitle } from './p4'
 import { LayoutGroup, m, usePresence } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -8,7 +7,7 @@ import type { BillType } from '../data/model'
 import { monthLabel, shiftMonth } from '../data/format'
 import { useBackHandler } from '../native/back-stack'
 
-import { DialogPresence, motionSpring, sheetMotion, useAnimationPreference } from './animation'
+import { DialogPresence, editorMotion, motionSpring, sheetMotion, useAnimationPreference } from './animation'
 
 export function useAction() {
   const pending = useRef(false)
@@ -45,12 +44,11 @@ export function SubHeader({ title, back, action, backLabel = '我的' }: {
   title: string; back: () => void; action?: ReactNode; backLabel?: string
 }) {
   return <header className="p4-sub-hero">
-    <P4HeroTitle title={title}>
-      <button type="button" className="icon-button ledger-back-button" aria-label={'返回' + backLabel} onClick={back}>
-        <Icon name="arrow-left" size={20} />
-      </button>
-      {action && <div className="p4-sub-action">{action}</div>}
-    </P4HeroTitle>
+    <button type="button" className="icon-button ledger-back-button" aria-label={'返回' + backLabel} onClick={back}>
+      <Icon name="arrow-left" size={20} />
+    </button>
+    <h1>{title}</h1>
+    {action && <div className="p4-sub-action">{action}</div>}
   </header>
 }
 
@@ -192,7 +190,7 @@ export function Sheet({ title, close, onBack, children, busy, compact = false, f
   return (
     <m.dialog ref={dialog} className={fullHeight ? 'sheet full-sheet' : compact ? 'sheet compact-sheet' : 'sheet'}
       aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
-      data-sheet-state={present ? 'open' : 'closing'} variants={sheetMotion} initial={reduced ? false : 'enter'}
+      data-sheet-state={present ? 'open' : 'closing'} variants={fullHeight && !reduced ? editorMotion : sheetMotion} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : 'closing'}
       transition={reduced ? { duration: 0 } : motionSpring}
       onAnimationComplete={state => { if (!present && state === 'closing') finishExit() }}

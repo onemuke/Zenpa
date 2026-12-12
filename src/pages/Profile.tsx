@@ -1,10 +1,9 @@
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
-import { lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react'
-import type { ChangeEvent } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
+import type { ChangeEvent, CSSProperties } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
-import { assetPositions } from '../data/assets'
 import { createBackup, createCsv, readBackup } from '../data/backup'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
@@ -21,64 +20,49 @@ import { Accounts } from './Accounts'
 import { Templates } from './Templates'
 import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
-import { Impact, P4HeroTitle, Spark } from '../ui/p4'
+import { P4HeroTitle } from '../ui/p4'
 
-const Assets = lazy(() => import('./Assets'))
-
-export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'assets' | 'import'
+export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'import'
 const sections = [
-  { id: 'accounts', name: '账户管理', icon: 'wallet' },
   { id: 'categories', name: '分类管理', icon: 'categories' },
   { id: 'templates', name: '记账模板', icon: 'bookmark' },
   { id: 'backup', name: '数据备份', icon: 'database' },
   { id: 'settings', name: '设置', icon: 'settings' },
+  { id: 'accounts', name: '账户管理', icon: 'wallet' },
 ] as const
+const profileCount = new Intl.NumberFormat('zh-CN')
 
 export function Profile({ data, today, section, navigate, notify }: {
   data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void; notify: (value: string) => void
 }) {
   if (section === 'accounts') return <Accounts data={data} back={() => navigate()} notify={notify} />
-  if (section === 'assets') return <Suspense fallback={<p className="load-state" role="status">正在加载资产…</p>}>
-    <Assets data={data} back={() => navigate()} />
-  </Suspense>
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
   if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} notify={notify} />
   if (section === 'settings') return <Settings data={data} today={today} back={() => navigate()} notify={notify} />
 
-  const { net, totalAssets, totalLiabilities } = assetPositions(data, today)
   const totals = [
     { label: '记账总天数', value: new Set(data.bills.map(row => row.date)).size, unit: '天' },
     { label: '记账总笔数', value: data.bills.length, unit: '笔' },
   ]
 
   return (
-    <>
+    <div className="profile-home">
       <header className="profile-hero">
         <P4HeroTitle title="我的" />
         <dl className="profile-totals">
-          {totals.map(({ label, value, unit }) => <div key={label}>
-            <dt>{label}</dt>
-            <dd data-long={value > 999}>
-              <Impact className="profile-total-impact" />
-              <strong>{value}</strong><small>{unit}</small>
-            </dd>
-          </div>)}
+          {totals.map(({ label, value, unit }) => {
+            const formatted = profileCount.format(value)
+            return <div key={label}>
+              <dt className="profile-label">{label}</dt>
+              <dd><strong style={{ '--profile-number-width': formatted.length * .7 } as CSSProperties}>{formatted}</strong><small>{unit}</small></dd>
+            </div>
+          })}
         </dl>
       </header>
       <MonthlyBudget data={data} month={today.slice(0, 7)} open={() => navigate('budgets')} />
-      <button type="button" className="card profile-card profile-assets" onClick={() => navigate('assets')}>
-        <span className="profile-card-title">
-          <strong>资产管家<Spark className="profile-asset-spark" /></strong><Icon name="caret-right" size={17} />
-        </span>
-        <span className="profile-asset-values">
-          <span data-negative={net < 0n}><small>净资产</small><strong>{money(net)}</strong></span>
-          <span><small>资产</small><strong>{money(totalAssets)}</strong></span>
-          <span><small>负债</small><strong>{money(totalLiabilities)}</strong></span>
-        </span>
-      </button>
-      <section className="profile-links" aria-label="账本管理">
+      <section className="card profile-links" aria-label="账本管理">
         {sections.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
           type="button" onClick={() => navigate(id)}>
           <span className="record-icon"><Icon name={icon} /></span>
@@ -86,7 +70,7 @@ export function Profile({ data, today, section, navigate, notify }: {
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>)}
       </section>
-    </>
+    </div>
   )
 }
 
@@ -95,31 +79,23 @@ function MonthlyBudget({ data, month, open }: { data: Snapshot; month: string; o
   const budget = budgets.find(row => row.categoryId === '') ?? {
     id: '', month, categoryId: '', amountFen: budgets.reduce((sum, row) => sum + row.amountFen, 0),
   }
-  if (!budget.amountFen) return <button type="button" className="record-row profile-entry profile-budget-entry" onClick={open}>
+  if (!budget.amountFen) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
     <span className="record-icon"><Icon name="gauge" /></span>
     <span className="row-copy"><strong>设置本月预算</strong></span>
     <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
-  const { limit, used, remaining, over } = budgetUsage(budget, monthlySpending(data.bills, month))
+  const { limit, used, remaining, rate, over } = budgetUsage(budget, monthlySpending(data.bills, month))
   const percent = over ? 0 : Number((remaining * 100n + limit / 2n) / limit)
-  return <button type="button" className="card profile-card" onClick={open}>
-    <span className="profile-card-title"><strong>本月总预算</strong><Icon name="caret-right" size={17} /></span>
-    <span className="profile-budget-values" data-over={over}>
-      <span className="profile-budget-ring">
-        <svg viewBox="0 0 104 104" aria-hidden="true">
-          <circle cx="52" cy="52" r="45" />
-          {(over || percent > 0) && <circle cx="52" cy="52" r="45" pathLength="100"
-            strokeDasharray={over ? '100 0' : percent + ' 100'} transform="rotate(-90 52 52)" />}
-        </svg>
-        <span>{over ? <strong>已超支</strong> : <><small>剩余</small><strong>{percent}%</strong></>}</span>
-      </span>
-      <span className="profile-budget-figures">
-        <span><small>{over ? '超支金额' : '剩余预算'}</small><strong>{money(over ? -remaining : remaining)}</strong></span>
-        <span><small>本月预算</small><strong>{money(limit)}</strong></span>
-        <span><small>本月支出</small><strong>{money(used)}</strong></span>
-      </span>
+  return <button type="button" className="card profile-budget-card" data-over={over} onClick={open}>
+    <span className="profile-budget-heading">
+      <strong className="profile-label">本月总预算</strong>
+      <span className="profile-budget-status">{over ? '已超支' : `剩余 ${percent}%`}</span>
+      <Icon name="caret-right" size={16} />
     </span>
+    <span className="profile-budget-amount">{over ? '超支' : '剩余'} <strong>{money(over ? -remaining : remaining)}</strong></span>
+    <span className="profile-budget-meter" aria-hidden="true"><span style={{ width: Math.min(rate, 100) + '%' }} /></span>
+    <span className="profile-budget-meta"><span>预算 <strong>{money(limit)}</strong></span><span>已花 <strong>{money(used)}</strong></span></span>
   </button>
 }
 
@@ -279,8 +255,9 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
     <>
       <SubHeader title="设置" back={back} />
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
-      <section className="card settings-card">
-        <label className="field">默认记账账户<Select value={data.settings.defaultAccountId} disabled={task.busy}
+      <section className="card settings-card settings-group" aria-labelledby="entry-settings-title">
+        <h2 id="entry-settings-title" className="profile-label">记账与提醒</h2>
+        <label className="setting-toggle setting-account"><strong>默认记账账户</strong><Select value={data.settings.defaultAccountId} disabled={task.busy}
           onChange={event => {
             const accountId = event.currentTarget.value
             void task.run(async () => { await repository.saveDefaultAccount(accountId); notify('默认账户已更新') })
@@ -288,8 +265,8 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           {data.accounts.filter(row => !row.disabled).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
         </Select></label>
         <label className="setting-toggle">
-          <span><strong>智能模板联想</strong></span>
-          <input type="checkbox" role="switch" aria-label="智能模板联想" checked={data.settings.suggestionsEnabled} disabled={task.busy}
+          <span><strong>历史备注推荐</strong></span>
+          <input type="checkbox" role="switch" checked={data.settings.suggestionsEnabled} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked
               void task.run(() => repository.saveSuggestionsEnabled(enabled))
@@ -297,7 +274,7 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
         </label>
         <label className="setting-toggle">
           <span><strong>每日记账提醒</strong></span>
-          <input type="checkbox" role="switch" aria-label="每日记账提醒" checked={reminder.enabledSince !== null} disabled={task.busy}
+          <input type="checkbox" role="switch" checked={reminder.enabledSince !== null} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked
               void task.run(async () => {
@@ -306,18 +283,16 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
               })
             }} />
         </label>
-        {reminder.enabledSince !== null && <label className="field reminder-time">提醒时间
+        {reminder.enabledSince !== null && <label className="setting-toggle reminder-time"><strong>提醒时间</strong>
           <input type="time" value={reminder.time} disabled={task.busy} onChange={event => {
             const time = event.currentTarget.value
             if (validReminderTime(time)) void task.run(() => repository.saveReminder({ time }))
           }} />
         </label>}
         <MonthlyReminders data={data} today={today} notify={notify} />
-        <label className="setting-toggle">
-          <span><strong>减少动态效果</strong>{motion.systemReduced && <small>跟随系统设置</small>}</span>
-          <input type="checkbox" role="switch" checked={motion.reduced} disabled={motion.systemReduced}
-            aria-label="减少动态效果" onChange={event => motion.setReduced(event.currentTarget.checked)} />
-        </label>
+      </section>
+      <section className="card settings-card settings-group" aria-labelledby="feel-settings-title">
+        <h2 id="feel-settings-title" className="profile-label">手感与偏好</h2>
         <label className="setting-toggle">
           <span><strong>按键音效</strong></span>
           <input type="checkbox" role="switch" checked={sound}
@@ -328,6 +303,11 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           <input type="checkbox" role="switch" checked={haptics}
             onChange={event => { setHaptics(event.currentTarget.checked); setHapticsEnabled(event.currentTarget.checked) }} />
         </label>}
+        <label className="setting-toggle">
+          <span><strong>减少动态效果</strong>{motion.systemReduced && <small>跟随系统设置</small>}</span>
+          <input type="checkbox" role="switch" checked={motion.reduced} disabled={motion.systemReduced}
+            aria-label="减少动态效果" onChange={event => motion.setReduced(event.currentTarget.checked)} />
+        </label>
         <div className="version-row"><span>应用版本</span><span>{APP_VERSION}</span></div>
       </section>
     </>
@@ -340,7 +320,7 @@ function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: stri
   const [editing, setEditing] = useState<'new' | MonthlyReminder | null>(null)
   const schedules = data.settings.reminder.schedules ?? []
 
-  return <section className="card monthly-settings" aria-labelledby="monthly-settings-title">
+  return <section className="monthly-settings" aria-labelledby="monthly-settings-title">
     <div className="section-heading">
       <h3 id="monthly-settings-title">固定日程提醒</h3>
       <button type="button" className="icon-button" aria-label="新增日程" disabled={task.busy} onClick={() => setEditing('new')}>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, money, monthLabel, summarize } from '../data/format'
@@ -100,42 +100,48 @@ function LedgerSummaryArt() {
     </defs>
 
     {/* Left Plate: Income */}
-    <g clipPath={`url(#${incomeClip})`}>
-      <rect x="4" y="12" width="196" height="98" fill={`url(#${creamGrad})`} />
-      <rect x="4" y="12" width="196" height="98" fill={`url(#${creamDots})`} mask={`url(#${creamMask})`} />
-      <path d="M 4 14 L 198 14 L 198 31 L 4 46 Z" fill={`url(#${houndstooth})`} />
-    </g>
-    <path d={INCOME_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
-
-    {/* Right Plate: Expense */}
-    <g clipPath={`url(#${expenseClip})`}>
-      <rect x="148" y="0" width="220" height="114" fill={`url(#${yellowGrad})`} />
-      <rect x="148" y="0" width="220" height="114" fill={`url(#${goldDots})`} mask={`url(#${goldMask})`} />
-      <path d="M 178 10 L 365 0 L 364 24 L 175 34 Z" fill={`url(#${stripes})`} />
-
-      <g transform="translate(274 96) rotate(-7.6)">
-        <rect x="-112" y="-11.4" width="224" height="1.25" fill="#e62e2d" />
-        <rect x="-112" y="-10.15" width="224" height="1.25" fill="#ff9d00" />
-        <rect x="-112" y="-8.9" width="224" height="1.25" fill="#ffe000" />
-        <rect x="-112" y="-7.65" width="224" height="1.25" fill="#24c96b" />
-        <rect x="-112" y="-6.4" width="224" height="1.25" fill="#00b8f4" />
-        <rect x="-112" y="-5.15" width="224" height="1.25" fill="#2d6bff" />
-        <rect x="-112" y="-3.9" width="224" height="1.4" fill="#ffffff" />
-        <rect x="-92" y="-2.5" width="26" height="16" fill="#ffffff" />
-        <rect x="-66" y="-2.5" width="26" height="16" fill="#ffe000" />
-        <rect x="-40" y="-2.5" width="26" height="16" fill="#00d2ff" />
-        <rect x="-14" y="-2.5" width="26" height="16" fill="#2ce074" />
-        <rect x="12" y="-2.5" width="26" height="16" fill="#ff3b9a" />
-        <rect x="38" y="-2.5" width="26" height="16" fill="#ff3b30" />
-        <rect x="64" y="-2.5" width="28" height="16" fill="#2d6bff" />
+    <g className="summary-income">
+      <g clipPath={`url(#${incomeClip})`}>
+        <rect x="4" y="12" width="196" height="98" fill={`url(#${creamGrad})`} />
+        <rect x="4" y="12" width="196" height="98" fill={`url(#${creamDots})`} mask={`url(#${creamMask})`} />
+        <path d="M 4 14 L 198 14 L 198 31 L 4 46 Z" fill={`url(#${houndstooth})`} />
       </g>
+      <path d={INCOME_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
     </g>
-    <path d={EXPENSE_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
+    {/* Right Plate: Expense */}
+    <g className="summary-expense">
+      <g clipPath={`url(#${expenseClip})`}>
+        <rect x="148" y="0" width="220" height="114" fill={`url(#${yellowGrad})`} />
+        <rect x="148" y="0" width="220" height="114" fill={`url(#${goldDots})`} mask={`url(#${goldMask})`} />
+        <path d="M 178 10 L 365 0 L 364 24 L 175 34 Z" fill={`url(#${stripes})`} />
 
+        <g transform="translate(274 96) rotate(-7.6)">
+          <g className="summary-bars">
+            <rect x="-112" y="-11.4" width="224" height="1.25" fill="#e62e2d" />
+            <rect x="-112" y="-10.15" width="224" height="1.25" fill="#ff9d00" />
+            <rect x="-112" y="-8.9" width="224" height="1.25" fill="#ffe000" />
+            <rect x="-112" y="-7.65" width="224" height="1.25" fill="#24c96b" />
+            <rect x="-112" y="-6.4" width="224" height="1.25" fill="#00b8f4" />
+            <rect x="-112" y="-5.15" width="224" height="1.25" fill="#2d6bff" />
+            <rect x="-112" y="-3.9" width="224" height="1.4" fill="#ffffff" />
+            <rect x="-92" y="-2.5" width="26" height="16" fill="#ffffff" />
+            <rect x="-66" y="-2.5" width="26" height="16" fill="#ffe000" />
+            <rect x="-40" y="-2.5" width="26" height="16" fill="#00d2ff" />
+            <rect x="-14" y="-2.5" width="26" height="16" fill="#2ce074" />
+            <rect x="12" y="-2.5" width="26" height="16" fill="#ff3b9a" />
+            <rect x="38" y="-2.5" width="26" height="16" fill="#ff3b30" />
+            <rect x="64" y="-2.5" width="28" height="16" fill="#2d6bff" />
+          </g>
+        </g>
+      </g>
+      <path d={EXPENSE_PANEL} fill="none" stroke="#111111" strokeWidth="6.4" strokeLinejoin="miter" strokeMiterlimit="6" />
+    </g>
     {/* Comic Impact Spark */}
-    <path d={IMPACT_OUTER} fill="#111111" stroke="#111111" strokeWidth="1.5" strokeLinejoin="miter" strokeMiterlimit="8" />
-    <path d={IMPACT_MID} fill="#ffd219" />
-    <path d={IMPACT_CORE} fill="#fffbe2" />
+    <g className="summary-impact">
+      <path d={IMPACT_OUTER} fill="#111111" stroke="#111111" strokeWidth="1.5" strokeLinejoin="miter" strokeMiterlimit="8" />
+      <path d={IMPACT_MID} fill="#ffd219" />
+      <path d={IMPACT_CORE} fill="#fffbe2" />
+    </g>
   </svg>
 }
 
@@ -169,15 +175,21 @@ function LedgerDays({ bills, data, today, editBill, mask, actions }: {
 
 export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
-  editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id']) => void
+  editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], button: HTMLButtonElement) => void
   actions: Omit<LedgerActions, 'openId' | 'setOpen'>; chart: (type: Bill['type']) => void
-  highlight?: { id: string; sequence: number }
+  highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
 }) {
   const page = useRef<HTMLDivElement>(null)
   const current = today.slice(0, 7)
   const latest = useMemo(() => data.bills.reduce((last, bill) => bill.date.slice(0, 7) > last ? bill.date.slice(0, 7) : last, current), [data.bills, current])
-  const pull = useMonthPull(page, month, latest, onMonth)
+  const [tuning, setTuning] = useState<'up' | 'down'>()
+  const tuneMonth = useCallback((value: string) => {
+    if (value === month) return
+    setTuning(value < month ? 'up' : 'down')
+    onMonth(value)
+  }, [month, onMonth])
+  const pull = useMonthPull(page, month, latest, tuneMonth)
   const repository = useRepository()
   const maskTask = useAction()
   const reminderTask = useAction()
@@ -187,17 +199,18 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const spending = monthlySpending(monthBills, month)
   const overBudget = data.budgets.some(row => row.month === month && budgetUsage(row, spending).over)
 
-  return <div className="ledger-page" ref={page}>
+  return <div className="ledger-page" ref={page} data-tuning={tuning}>
     <header className="ledger-hero">
       <P4HeroTitle title="明细">
-        <MonthControl month={month} onChange={onMonth} trigger={open =>
-          <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
-            <Television tuning>
+        <MonthControl month={month} onChange={tuneMonth} trigger={open =>
+          <button type="button" className="ledger-month" data-armed={pull?.armed}
+            style={{ '--scan': (pull?.reveal ?? 0) / 50 } as CSSProperties} aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
+            <Television key={month} tuning>
               <span>{Number(month.slice(0, 4))}年</span>
               <strong>{Number(month.slice(5))}月 <Icon name="caret-down" size={11} /></strong>
             </Television>
           </button>} />
-        {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => onMonth(current)}>今</button>}
+        {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>今</button>}
         <div className="ledger-tools">
           <button type="button" className="icon-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={22} /></button>
           <button type="button" className="icon-button" aria-label={maskAmounts ? '显示金额' : '隐藏金额'}
@@ -210,19 +223,20 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         <LedgerSummaryArt />
         {summaryCards.map(({ type, label }) => {
           const amount = maskAmounts ? '••••' : amountText(totals[type], 2, true)
+          const refreshed = highlight?.totals.includes(type)
           const digits = amount.replace(/[.,]/g, '').length
           const amountWidth = digits * .68 + (amount.length - digits) * .28 + .25
           return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
             aria-label={'查看' + label + '图表'} onClick={() => chart(type)}>
             <span className="ledger-total-label">{label}</span>
-            <span className="ledger-total-amount" key={highlight?.sequence ?? 0} data-refreshed={highlight ? '' : undefined}
+            <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}
               style={{ '--amount-width': amountWidth } as CSSProperties}>{amount}</span>
           </button>
         })}
       </div>
       <nav className="ledger-shortcuts" aria-label="快捷入口">
         {shortcuts.map(({ id, label }) =>
-          <button type="button" key={id} onClick={() => shortcut(id)}
+          <button type="button" key={id} onClick={event => shortcut(id, event.currentTarget)}
             aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
             <span className="ledger-shortcut-icon">
               <FeatureIcon name={id} size={29} />

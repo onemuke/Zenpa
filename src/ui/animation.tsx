@@ -2,23 +2,21 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import type { ReactNode } from 'react'
 import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react'
 
-export const motionTime = { micro: 0.13, page: 0.195, sheet: 0.22, close: 0.18, row: 0.16, data: 0.36 }
+export const motionTime = { micro: 0.13, page: 0.22, sheet: 0.22, close: 0.18, row: 0.16, data: 0.36 }
 export const motionEase = [0.2, 0.75, 0.25, 1] as const
 export const motionSpring = { type: 'spring', stiffness: 470, damping: 39, mass: 0.85 } as const
 export const pressSpring = { type: 'spring', stiffness: 630, damping: 23, mass: .55 } as const
-export function pageMotion(direction: 1 | -1) {
-  return {
-    initial: { opacity: .45, x: direction * 36, skewX: direction * -4 },
-    animate: { opacity: 1, x: 0, skewX: 0 },
-    transition: { duration: motionTime.page, ease: [0.15, 0.8, 0.28, 1] as const },
-  }
+export const pageMotion = {
+  enter: (direction: number) => ({ opacity: 0, x: direction * 55 }),
+  open: { opacity: 1, x: 0, transition: { duration: motionTime.page, ease: motionEase, delay: .075 } },
+  exit: (direction: number) => ({
+    opacity: 0, x: direction * -60, pointerEvents: 'none' as const, transition: { duration: .075 },
+  }),
 }
-export function tabSweepMotion(direction: 1 | -1) {
-  return {
-    initial: { x: direction > 0 ? '-100%' : '100vw' },
-    animate: { x: direction > 0 ? '100vw' : '-100%' },
-    transition: { duration: .22, ease: [0.3, 0.05, 0.65, 0.98] as const },
-  }
+export const editorMotion = {
+  enter: { y: '12%', scale: .85, rotate: -4, opacity: 0 },
+  open: { y: '0%', scale: 1, rotate: 0, opacity: 1, transition: { duration: .205, ease: motionEase } },
+  closing: { y: '32%', scale: .86, rotate: 5, opacity: 0, transition: { duration: .16, ease: [.55, 0, .85, .45] as const } },
 }
 export const sheetMotion = {
   enter: { y: '100%' },

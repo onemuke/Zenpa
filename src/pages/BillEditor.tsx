@@ -34,6 +34,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
 }) {
   const repository = useRepository()
   const initialAmount = bill?.amountFen ?? preset?.amountFen
+  const [posted, setPosted] = useState(false)
+  const [amountAction, setAmountAction] = useState<{ action: 'type' | 'erase' | 'result'; removed?: string }>()
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
@@ -127,6 +129,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     if (task.busy || imageTask.busy || !category) return
     if (needsCalculation && amount !== null && !exceedsEntryLimit) {
       triggerFeedback('key')
+      setAmountAction({ action: 'result' })
       setExpression(inputAmount(amount))
       focusAmount()
       return
@@ -139,6 +142,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       const result = await repository.saveBillWithUndo({
         type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
       }, bill, templateId, preset?.scheduleId ? { id: preset.scheduleId, month: preset.date.slice(0, 7) } : undefined)
+      setPosted(true)
       saved(result.bill, result.undo.id)
     })
   }
@@ -147,6 +151,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     if (task.busy || imageTask.busy) return
     void task.run(async () => {
       const result = await repository.saveBillWithUndo({ ...entryFrom(template, date), amountFen: template.amountFen }, undefined, template.id)
+      setPosted(true)
       saved(result.bill, result.undo.id)
     })
   }
@@ -165,7 +170,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     triggerFeedback('key')
     task.clearError()
     focusAmount()
-    setExpression(value => appendAmountKey(value, key, entryWholeDigits))
+    const next = appendAmountKey(expression, key, entryWholeDigits)
+    if (next === expression) return
+    setAmountAction(key === 'Backspace' ? { action: 'erase', removed: expression.slice(-1) } : { action: 'type' })
+    setExpression(next)
   }
 
   function keyboard(event: KeyboardEvent<HTMLFormElement>) {
@@ -214,7 +222,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
 
   return <>
     <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight>
-      <form className="editor-form" onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
+      <form className="editor-form" data-posted={posted || undefined} data-new={!bill && !preset || undefined}
+        onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
         onPaste={event => {
           const file = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
             ?? Array.from(event.clipboardData.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
@@ -255,8 +264,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
                   whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
                   onClick={event => selectCategory(row.id, event.currentTarget)}>
                   <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
-                  {active && <m.span className="category-spark" initial={reduced ? false : { scale: .55 }}
-                    animate={{ scale: 1 }} transition={pressSpring}><Spark /></m.span>}
+                  {active && <span className="category-spark"><Spark /><Spark /><Spark /></span>}
                   <span className="editor-category-label">{row.name}</span>
                 </m.button>
               })}
@@ -280,7 +288,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           </section>}
         </div>
         <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
-          initial={reduced ? false : { opacity: 0, y: 14 }}
+          initial={reduced ? false : { opacity: .6, y: 28 }}
           animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
           transition={{ duration: reduced ? 0 : .18 }}>
           <div className="editor-amount-row">
@@ -298,7 +306,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
               <div className="editor-amount-field">
                 <div className="editor-amount-display" aria-hidden="true">
-                  <span>{displayAmount}</span>
+                  <span key={expression} data-action={amountAction?.action} data-removed={amountAction?.removed}>
+                    {displayAmount.slice(0, -1)}<span>{displayAmount.slice(-1)}</span>
+                  </span>
                 </div>
                 <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill || !!preset}
                   value={expression} placeholder="0.00" />
