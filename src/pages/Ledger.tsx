@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from 'motion/react'
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, compactMoney, shortDate, monthLabel, summarize } from '../data/format'
@@ -119,17 +119,45 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     setTuning(value < month ? 'up' : 'down')
     onMonth(value)
   }, [month, onMonth])
-  const pull = useMonthPull(page, month, latest, tuneMonth)
+  const { pull, scan, offset } = useMonthPull(page, month, latest, tuneMonth)
   const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
-  const totals = summarize(monthBills)
+  const totals = useMemo(() => summarize(monthBills), [monthBills])
   const balance = compactMoney(totals.balance)
-  const spending = monthlySpending(monthBills, month)
-  const overBudget = data.budgets.some(row => row.month === month && budgetUsage(row, spending).over)
+  const overBudget = useMemo(() => {
+    const budgets = data.budgets.filter(row => row.month === month)
+    if (!budgets.length) return false
+    const spending = monthlySpending(monthBills, month)
+    return budgets.some(row => budgetUsage(row, spending).over)
+  }, [monthBills, month, data.budgets])
   const volume = totals.income + totals.expense
   const gaugeState = volume === 0n ? 'empty' : totals.income === 0n ? 'expense-only' : totals.expense === 0n ? 'income-only' : 'split'
   const incomeShare = gaugeState === 'split'
     ? Math.min(94, Math.max(6, Number((totals.income * 1000n) / volume) / 10))
     : gaugeState === 'income-only' ? 100 : 0
+  const gauge = useRef<HTMLDivElement>(null)
+  const previousShare = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const bar = gauge.current
+    const from = previousShare.current
+    previousShare.current = gaugeState === 'empty' ? undefined : incomeShare
+    if (!bar || reduced || from === undefined || from === incomeShare || gaugeState === 'empty') return
+    // 用最终宽度绘制纹理，只在过渡期间缩放两个色块。
+    const timing = { duration: 260, easing: 'cubic-bezier(' + motionEase.join(',') + ')' }
+    const animations: Animation[] = []
+    if (incomeShare) animations.push(bar.firstElementChild!.animate(
+      { scale: [from / incomeShare + ' 1', '1 1'] }, timing))
+    if (incomeShare < 100) animations.push(bar.lastElementChild!.animate(
+      { scale: [(100 - from) / (100 - incomeShare) + ' 1', '1 1'] }, timing))
+    const divider = bar.querySelector('.ledger-gauge-clash')
+    if (divider && from > 0 && from < 100) animations.push(divider.animate(
+      { translate: [(from - incomeShare) * bar.clientWidth / 100 + 'px', '0px'] }, timing))
+    bar.toggleAttribute('data-shifting', true)
+    animations[0].onfinish = () => bar.removeAttribute('data-shifting')
+    return () => {
+      bar.removeAttribute('data-shifting')
+      animations.forEach(animation => animation.cancel())
+    }
+  }, [incomeShare, gaugeState, reduced])
   const balanceSign = totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
 
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
@@ -138,8 +166,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
       </P4HeroTitle>
       <section className="ledger-summary" aria-label={monthLabel(month) + '收支总览'}
-        data-sign={balanceSign} data-armed={pull?.armed}
-        style={{ '--scan': (pull?.reveal ?? 0) / 50 } as CSSProperties}>
+        data-sign={balanceSign} data-armed={pull?.armed}>
         <div className="ledger-deck">
           <DeckAntennas key={month} />
           <div className="ledger-deck-top">
@@ -190,14 +217,14 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               })}
               <span className="ledger-screen-slash" aria-hidden="true" />
             </div>
-            <div className="ledger-gauge" data-state={gaugeState} style={{ '--income-share': incomeShare + '%' } as CSSProperties} aria-hidden="true">
+            <div ref={gauge} className="ledger-gauge" data-state={gaugeState} style={{ '--income-share': incomeShare + '%' } as CSSProperties} aria-hidden="true">
               <span className="ledger-gauge-in" />
               {gaugeState === 'split' && <span className="ledger-gauge-clash" />}
               <span className="ledger-gauge-out" />
             </div>
             <span className="ledger-screen-glare" aria-hidden="true" />
             <span className="ledger-screen-scanlines" aria-hidden="true" />
-            <span className="ledger-screen-static" key={month} aria-hidden="true" />
+            <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
           </div>
           <div className="ledger-balance" data-sign={balanceSign}>
             <span className="ledger-balance-label">
@@ -225,9 +252,9 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
     </Empty>}
-    {pull && <div className="ledger-pull-hint" data-direction={pull.direction} data-armed={pull.armed}
-      style={{ '--pull-distance': pull.reveal + 'px' } as CSSProperties} role="status">
+    {pull && <m.div className="ledger-pull-hint" data-direction={pull.direction} data-armed={pull.armed}
+      style={{ '--pull-distance': offset } as CSSProperties} role="status">
       {pull.armed ? '松手' : pull.direction === 'up' ? '上拉' : '下拉'}查看 {Number(pull.target.slice(5))} 月
-    </div>}
+    </m.div>}
   </div>
 }

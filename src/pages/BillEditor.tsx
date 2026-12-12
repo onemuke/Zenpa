@@ -2,7 +2,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
-import { entryHistory } from '../data/entry-history'
+import { recentAccountId } from '../data/entry-history'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
@@ -12,7 +12,7 @@ import { triggerFeedback } from '../native/feedback'
 import { AmountKeys } from '../ui/AmountKeys'
 import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
 import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
-import { Confirm, Select, Sheet, useAction } from '../ui/controls'
+import { Confirm, Select, Sheet, useAction, useEventCallback } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
@@ -40,8 +40,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [amountAction, setAmountAction] = useState<{ action: 'type' | 'erase' | 'result'; removed?: string }>()
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
-  const history = useMemo(() => entryHistory(data, bill?.id), [data, bill?.id])
-  const [accountId, setAccountId] = useState(bill?.accountId ?? (preset ? preset.accountId : history.recentAccount?.id) ?? data.settings.defaultAccountId)
+  const [accountId, setAccountId] = useState(() => bill?.accountId ?? (preset ? preset.accountId : recentAccountId(data)) ?? data.settings.defaultAccountId)
   const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [noteFocused, setNoteFocused] = useState(false)
@@ -74,7 +73,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }, [data.categories, saleCategory])
   const category = categories.find(row => row.id === categoryId)
   const type = category?.type ?? bill?.type ?? preset?.type ?? 'expense'
-  const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
   const availableAccounts = data.accounts.filter(row => !row.disabled || row.id === bill?.accountId)
   const quickTemplates = useMemo(() => bill ? [] : entryTemplates(data), [bill, data])
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
@@ -111,7 +109,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const balance = remaining !== undefined ? remaining - BigInt(amount ?? 0) : undefined
   const suggestions = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
-    return suggestEntryNotes(data.templates, data.bills.filter(row => row.id !== bill?.id), { type, categoryId: selectedId, note })
+    return suggestEntryNotes(data.templates, bill ? data.bills.filter(row => row.id !== bill.id) : data.bills, { type, categoryId: selectedId, note })
   }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, type, note])
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
@@ -261,6 +259,33 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     })
   }
 
+  const chooseCategory = useEventCallback(selectCategory)
+  const selectTemplate = useEventCallback(saveQuickTemplate)
+  const categoryGrid = useMemo(() => {
+    const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
+    return <div className="editor-category-scroll" ref={categoryList}>
+      {!!quickTemplates.length && <EntryTemplates templates={quickTemplates.slice(0, 6)} data={data}
+        busy={task.busy || imageTask.busy} select={selectTemplate} />}
+      {!selectedId && task.error && <p className="form-error" role="alert">{task.error}</p>}
+      {sections.map(section => <section className="editor-category-section" key={section.type}>
+        <h3 className="editor-section-title" data-type={section.type}><span>{section.label}</span></h3>
+        <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
+          {categories.filter(row => row.type === section.type).map(row => {
+            const active = row.id === selectedId
+            return <m.button type="button" key={row.id} aria-pressed={active}
+              whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
+              onClick={event => chooseCategory(row, event.currentTarget)}>
+              <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
+              {active && <span className="category-spark"><Spark /><Spark /><Spark /></span>}
+              <span className="editor-category-label">{row.name}</span>
+            </m.button>
+          })}
+        </div>
+      </section>)}
+    </div>
+  }, [bill?.source, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
+
+  const pressKey = useEventCallback(press)
   function press(key: string) {
     if (task.busy) return
     setNoteFocused(false)
@@ -358,26 +383,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             disabled={task.busy || imageTask.busy} onClick={() => setPanel('templates')}>
             <Icon name="bookmark" size={22} /></button>}
         </header>
-        <div className="editor-category-scroll" ref={categoryList}>
-          {!!quickTemplates.length && <EntryTemplates templates={quickTemplates.slice(0, 6)} data={data}
-            busy={task.busy || imageTask.busy} select={saveQuickTemplate} />}
-          {!category && task.error && <p className="form-error" role="alert">{task.error}</p>}
-          {sections.map(section => <section className="editor-category-section" key={section.type}>
-            <h3 className="editor-section-title" data-type={section.type}><span>{section.label}</span></h3>
-            <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
-              {categories.filter(row => row.type === section.type).map(row => {
-                const active = row.id === selectedId
-                return <m.button type="button" key={row.id} aria-pressed={active}
-                  whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
-                  onClick={event => selectCategory(row, event.currentTarget)}>
-                  <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
-                  {active && <span className="category-spark"><Spark /><Spark /><Spark /></span>}
-                  <span className="editor-category-label">{row.name}</span>
-                </m.button>
-              })}
-            </div>
-          </section>)}
-        </div>
+        {categoryGrid}
         <AnimatePresence initial={false}>{category && <m.section className="editor-amount-panel" key="amount-panel"
           initial={reduced ? false : { opacity: .6, y: 28 }}
           animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
@@ -452,7 +458,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               onClick={() => setNote(text)}><span>{text}</span></button>)}
           </m.div>}
           {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
-          <AmountKeys press={press} busy={task.busy} date={billDateLabel(date)} calculate={needsCalculation}
+          <AmountKeys press={pressKey} busy={task.busy} date={billDateLabel(date)} calculate={needsCalculation}
             canComplete={!imageTask.busy && !!expression} />
         </m.section>}</AnimatePresence>
         {!category && imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}

@@ -1,0 +1,76 @@
+/* Cold launch */
+.startup {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none; contain: strict;
+  display: grid; place-items: center; background: var(--yellow);
+}
+.startup-playing { background: transparent; display: block; }
+.startup-curtain {
+  position: absolute; top: 0; bottom: 0; left: 0; width: calc(100vw + 20vh);
+  transform-origin: top left; will-change: transform;
+  transform: translate3d(-18vh, 0, 0) skewX(9deg);
+  animation: startup-exit 205ms 845ms ease-in both;
+}
+.startup-mask { position: absolute; inset: 0; overflow: hidden; background: var(--yellow); }
+.startup-stage {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 100vw;
+  display: grid; place-items: center; transform-origin: top left; will-change: transform;
+  transform: translate3d(18vh, 0, 0) skewX(-9deg);
+  animation: startup-counter 205ms 845ms ease-in both;
+}
+.startup-cut {
+  position: absolute; top: 0; bottom: 0; left: -34vw; width: 34vw;
+  background: var(--p4-bars); border-inline: 8px solid var(--ink);
+}
+.startup-mark {
+  position: relative; width: min(71vw, 61vh, 360px); aspect-ratio: .93;
+  will-change: transform; animation: startup-zoom 245ms 805ms ease-in both;
+}
+.startup-tv { display: block; width: 100%; will-change: transform; animation: startup-pop 450ms both; }
+.startup-screen { animation: startup-hide 1ms 424ms forwards; }
+.startup-light { transform-origin: 510px 700px; animation: startup-light 130ms 130ms both; }
+.startup-signal { animation: startup-flash 95ms 200ms step-end both; }
+.startup-yen { transform-origin: 510px 700px; animation: startup-stamp 132ms 292ms both; }
+.startup-ray { animation: startup-hide 1ms 380ms both; }
+.startup-ray:nth-child(2) { animation-delay: 425ms; }
+.startup-ray:nth-child(3) { animation-delay: 470ms; }
+.startup-title {
+  position: absolute; width: 100%; left: 0; bottom: 1%; overflow: visible;
+  will-change: transform, opacity;
+  transform: rotate(-6deg) skewX(-19deg); animation: startup-title 210ms 400ms both;
+}
+.startup-testcard { animation: startup-stamp 115ms 525ms both; transform-box: fill-box; transform-origin: center; }
+@keyframes startup-pop {
+  0% { transform: translate3d(0, 12%, 0) rotate(15deg) scale(.05); }
+  25% { transform: rotate(-3deg) scale(1.07); }
+  42%, 74%, 100% { transform: none; }
+  81% { transform: translate3d(0, 2%, 0) rotate(3deg) scale(.96); }
+  91% { transform: rotate(-2deg) scale(1.02); }
+}
+@keyframes startup-light {
+  0% { transform: scale(0, .012); }
+  40% { transform: scale(1, .012); }
+  100% { transform: none; }
+}
+@keyframes startup-flash { 0%, 100% { opacity: 0; } 1% { opacity: 1; } }
+@keyframes startup-stamp {
+  0% { opacity: 0; transform: scale(2); }
+  12% { opacity: 1; }
+  65% { transform: scale(.93); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes startup-hide { to { opacity: 0; } }
+@keyframes startup-title {
+  from { transform: translate3d(-115%, 44%, 0) rotate(-6deg) skewX(-19deg); opacity: 0; }
+  40% { opacity: 1; }
+  75% { transform: translate3d(5%, -3%, 0) rotate(-6deg) skewX(-19deg); }
+  to { transform: rotate(-6deg) skewX(-19deg); }
+}
+@keyframes startup-zoom { to { transform: scale(2.2) rotate(-5deg); } }
+@keyframes startup-exit {
+  from { transform: translate3d(-18vh, 0, 0) skewX(9deg); }
+  to { transform: translate3d(calc(100vw + 34vw + 2vh), 0, 0) skewX(9deg); }
+}
+@keyframes startup-counter {
+  from { transform: translate3d(18vh, 0, 0) skewX(-9deg); }
+  to { transform: translate3d(calc(-100vw - 34vw - 2vh), 0, 0) skewX(-9deg); }
+}

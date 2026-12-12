@@ -6,7 +6,7 @@ import { triggerFeedback } from '../native/feedback'
 import { AmountKeys } from './AmountKeys'
 import { BillDateSheet, billDateLabel } from './BillDateSheet'
 import { DialogPresence } from './animation'
-import { Sheet, useAction } from './controls'
+import { Sheet, useAction, useEventCallback } from './controls'
 import { CategoryBadge, Icon } from './icons'
 
 export function QuickBillEdit({ bill, field, categories, close, save }: {
@@ -21,7 +21,7 @@ export function QuickBillEdit({ bill, field, categories, close, save }: {
   const amount = evaluateAmountExpression(expression)
   const dateLabel = billDateLabel(date)
 
-  function press(key: string) {
+  const press = useEventCallback((key: string) => {
     if (key === 'Enter') {
       if (amount !== null) void task.run(() => save({ amountFen: amount, date }))
       return
@@ -29,7 +29,7 @@ export function QuickBillEdit({ bill, field, categories, close, save }: {
     triggerFeedback('key')
     setFresh(false)
     setExpression(value => key === 'clear' ? '' : appendAmountKey(fresh && /^[\d.]$/.test(key) ? '' : value, key, 8))
-  }
+  })
 
   return <>
     <Sheet title={field === 'category' ? '快速换分类' : '快速改金额'} close={close} busy={task.busy} compact>

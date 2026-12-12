@@ -2,7 +2,7 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { FeatureIcon, Icon } from './ui/icons'
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
 import { Impact, RecordIcon, Spark } from './ui/p4'
@@ -11,7 +11,7 @@ import subscriptionSticker from './assets/nav/subscriptions.svg'
 import gearSticker from './assets/nav/gear.svg'
 import profileSticker from './assets/nav/profile.svg'
 import { localDate } from './data/format'
-import { entryFrom, entryTemplates } from './data/quick-entry'
+import { entryFrom, entryTemplates, usableTemplate } from './data/quick-entry'
 import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
 import type { Bill, Snapshot, Template, Workspace } from './data/model'
@@ -26,19 +26,20 @@ import { Startup } from './ui/Startup'
 import { EntryTemplateSheet } from './pages/EntryChoices'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
-import { Calendar } from './pages/Calendar'
-import { Budgets } from './pages/Budgets'
-import { Gear } from './pages/Gear'
 import { Ledger } from './pages/Ledger'
-import { Statements } from './pages/Statements'
-import Statistics from './pages/Statistics'
-import { Profile } from './pages/Profile'
 import type { ProfileSection } from './pages/Profile'
-import { Subscriptions } from './pages/Subscriptions'
-import { errorText, useAction } from './ui/controls'
+import { errorText, useAction, useEventCallback } from './ui/controls'
 import { QuickBillEdit } from './ui/QuickBillEdit'
 import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
+
+const Calendar = lazy(() => import('./pages/Calendar').then(module => ({ default: module.Calendar })))
+const Budgets = lazy(() => import('./pages/Budgets').then(module => ({ default: module.Budgets })))
+const Gear = memo(lazy(() => import('./pages/Gear').then(module => ({ default: module.Gear }))))
+const Statements = lazy(() => import('./pages/Statements').then(module => ({ default: module.Statements })))
+const Statistics = lazy(() => import('./pages/Statistics'))
+const Profile = memo(lazy(() => import('./pages/Profile').then(module => ({ default: module.Profile }))))
+const Subscriptions = memo(lazy(() => import('./pages/Subscriptions').then(module => ({ default: module.Subscriptions }))))
 
 const destinations = [
   { id: 'ledger', label: '明细', icon: ledgerSticker },
@@ -151,8 +152,8 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
   const ready = !!data
 
   useLayoutEffect(() => {
-    if (page === 'ledger' && ready) window.scrollTo(0, ledgerScroll.current)
-  }, [page, ready])
+    if (ready) window.scrollTo(0, page === 'ledger' ? ledgerScroll.current : 0)
+  }, [page, profile, ready])
 
   useEffect(() => {
     if (reduced) setSweep(undefined)
@@ -188,7 +189,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
 
   useEffect(() => {
     if (data && !startupActive) syncMonthWidget(data)
-  }, [data, month, today, startupActive])
+  }, [data, today, startupActive])
 
   useEffect(() => {
     if (!data || startupActive || !Capacitor.isNativePlatform()) return
@@ -216,7 +217,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
   const reminderSettings = data?.settings.reminder
   const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
   const dismissal = useAction()
-  const notify = (text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed })
+  const notify = useCallback((text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed }), [])
   const undoLast = (undoId: string) => void undoTask.run(async () => {
     try {
       const kind = await repository.undoBillChange(undoId)
@@ -229,34 +230,37 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       throw cause
     }
   })
-  const notices = data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0
+  const notices = useMemo(() => data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0,
+    [data, today])
+  const templates = useMemo(() => templateOpen && data ? entryTemplates(data) : [], [templateOpen, data])
 
-  function navigate(target: Page, section?: ProfileSection, reminders = false, launch?: Launch) {
+  const navigate = useEventCallback((target: Page, section?: ProfileSection, reminders = false, launch?: Launch) => {
     clearExitHint()
-    if (target !== 'statistics') setChart(undefined)
-    if (page !== target || profile !== section) {
-      const fromTab = Math.max(0, destinations.findIndex(tab => tab.id === page))
-      const toTab = destinations.findIndex(tab => tab.id === target)
-      const toMain = toTab !== -1 && !section
-      const betweenTabs = toMain && fromTab !== toTab
-      const goingBack = toMain || (profile === 'import' && section === 'backup')
-      const direction = betweenTabs ? (toTab > fromTab ? 1 : -1) : (goingBack ? -1 : 1)
-      setHighlight(undefined)
-      setPageDirection(direction)
-      setTabAnimated(true)
-      setSweep(current => reduced ? undefined : { id: (current?.id ?? 0) + 1, tabs: betweenTabs, launch })
-    }
-    if (isMainTab(target) && !section) {
-      setMountedTabs(current => current.has(target) ? current : new Set(current).add(target))
-    }
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
-    if (target === 'calendar') setCalendarDate('')
-    setPage(target)
-    setProfile(section)
-    setProfileBudgetMonth(undefined)
-    setReminderJump(value => reminders ? value + 1 : 0)
-    if (target !== 'ledger') window.scrollTo(0, 0)
-  }
+    startTransition(() => {
+      if (target !== 'statistics') setChart(undefined)
+      if (page !== target || profile !== section) {
+        const fromTab = Math.max(0, destinations.findIndex(tab => tab.id === page))
+        const toTab = destinations.findIndex(tab => tab.id === target)
+        const toMain = toTab !== -1 && !section
+        const betweenTabs = toMain && fromTab !== toTab
+        const goingBack = toMain || (profile === 'import' && section === 'backup')
+        const direction = betweenTabs ? (toTab > fromTab ? 1 : -1) : (goingBack ? -1 : 1)
+        setHighlight(undefined)
+        setPageDirection(direction)
+        setTabAnimated(true)
+        setSweep(current => reduced ? undefined : { id: (current?.id ?? 0) + 1, tabs: betweenTabs, launch })
+      }
+      if (isMainTab(target) && !section) {
+        setMountedTabs(current => current.has(target) ? current : new Set(current).add(target))
+      }
+      if (target === 'calendar') setCalendarDate('')
+      setPage(target)
+      setProfile(section)
+      setProfileBudgetMonth(target === 'budgets' && page === 'profile' ? today.slice(0, 7) : undefined)
+      setReminderJump(value => reminders ? value + 1 : 0)
+    })
+  })
 
   function clearExitHint() {
     if (!exitBackUntil.current) return
@@ -301,10 +305,10 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     return () => { void listener.then(handle => handle.remove()).catch(() => {}) }
   }, [])
 
-  function openEditor(selection: EditorSelection = {}) {
+  const openEditor = useEventCallback((selection: EditorSelection = {}) => {
     clearExitHint()
     setEditor({ ...selection, session: ++editorSequence.current })
-  }
+  })
 
   const selectMonth = useCallback((value: string) => {
     if (value === month) return
@@ -425,25 +429,47 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
 
   const isMainView = !profile && isMainTab(page)
   const subpageKey = isMainView ? '' : page + (page === 'profile' ? ':' + (profile ?? '') : '')
-  const ledgerActions = {
+  const recorded = useCallback((bill: Bill) => {
+    refreshBill(bill)
+    triggerFeedback('success')
+    notify('扣款已记入账单')
+  }, [notify])
+  const navigateProfile = useCallback((value?: ProfileSection | 'budgets') => {
+    if (value === 'budgets') navigate('budgets')
+    else navigate('profile', value)
+  }, [navigate])
+  const repeat = useEventCallback((bill: Bill) => void quickAction.run(async () => {
+    try {
+      const result = await repository.saveBillWithUndo({ ...entryFrom(bill, page === 'calendar' ? bill.date : today), amountFen: bill.amountFen })
+      finishBill(result.bill, result.undo.id, '已再记一笔')
+    } catch (error) { notify(errorText(error), undefined, true) }
+  }))
+  const remove = useEventCallback((bill: Bill) => void quickAction.run(async () => {
+    try {
+      const change = await repository.deleteBills([bill.id])
+      triggerFeedback('danger')
+      notify('已删除账单', change?.id)
+    } catch (error) { notify(errorText(error), undefined, true) }
+  }))
+  const ledgerActions = useMemo(() => ({
     add: (date: string) => openEditor({ date }),
     edit: (bill: Bill, field: 'category' | 'amount') => setQuickEdit({ bill, field }),
-    busy: quickAction.busy,
-    highlight: highlight?.id,
-    repeat: (bill: Bill) => void quickAction.run(async () => {
-      try {
-        const result = await repository.saveBillWithUndo({ ...entryFrom(bill, page === 'calendar' ? bill.date : today), amountFen: bill.amountFen })
-        finishBill(result.bill, result.undo.id, '已再记一笔')
-      } catch (error) { notify(errorText(error), undefined, true) }
-    }),
-    remove: (bill: Bill) => void quickAction.run(async () => {
-      try {
-        const change = await repository.deleteBills([bill.id])
-        triggerFeedback('danger')
-        notify('已删除账单', change?.id)
-      } catch (error) { notify(errorText(error), undefined, true) }
-    }),
-  }
+    busy: quickAction.busy, highlight: highlight?.id, repeat, remove,
+  }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
+
+  const ledger = useMemo(() => data && (
+    <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
+      search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
+      chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
+      actions={ledgerActions}
+      reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
+        preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
+      })}
+      shortcut={(icon, button) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        navigate(icon, undefined, false, { icon, x: left + width / 2, y: top + height / 2 })
+      }} />
+  ), [data, ledgerSession, month, today, browseMonth, openEditor, navigate, highlight, ledgerActions, monthlyReminders])
 
   return (
     <RepositoryContext.Provider value={repository}>
@@ -453,27 +479,17 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
           {readError ? <div className="card load-state" role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
           </div> : !data ? null : (
-            <>
+            <Suspense fallback={null}>
               {(mountedTabs.has('ledger') || page === 'ledger') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'ledger')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
-                  search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
-                  chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
-                  actions={ledgerActions}
-                  reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
-                    preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
-                  })}
-                  shortcut={(icon, button) => {
-                    const { left, top, width, height } = button.getBoundingClientRect()
-                    navigate(icon, undefined, false, { icon, x: left + width / 2, y: top + height / 2 })
-                  }} />
+                {ledger}
               </div>}
               {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <Subscriptions data={data} today={today} jump={reminderJump} notify={notify}
-                  recorded={bill => { refreshBill(bill); triggerFeedback('success'); notify('扣款已记入账单') }} />
+                  recorded={recorded} />
               </div>}
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
@@ -483,12 +499,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Profile data={data} today={today} section={undefined} notify={notify} navigate={value => {
-                  if (value === 'budgets') {
-                    navigate('budgets')
-                    setProfileBudgetMonth(today.slice(0, 7))
-                  } else navigate('profile', value)
-                }} />
+                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} />
               </div>}
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
@@ -501,12 +512,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
                   back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
-                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={value => {
-                  if (value === 'budgets') {
-                    navigate('budgets')
-                    setProfileBudgetMonth(today.slice(0, 7))
-                  } else navigate('profile', value)
-                }} />}
+                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} />}
               </m.div>}
               {reminder && <section className="reminder-banner card" aria-label="记账提醒">
                 <span className="record-icon"><Icon name="bell" size={19} /></span>
@@ -527,7 +533,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
                   <Icon name="close" size={18} />
                 </button>
               </section>}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
@@ -550,7 +556,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
             entryPress.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => {
               guardLongPressRelease()
               triggerFeedback('select')
-              if (data && entryTemplates(data).length) { quickAction.clearError(); setTemplateOpen(true) }
+              if (data && data.templates.some(row => usableTemplate(data, row))) { quickAction.clearError(); setTemplateOpen(true) }
               else openEditor()
             }, 350) }
           }} onPointerMove={event => {
@@ -567,7 +573,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
         </m.button>
         {tab(2)}{tab(3)}
       </nav>}
-      <DialogPresence>{data && templateOpen && <EntryTemplateSheet templates={entryTemplates(data)} data={data}
+      <DialogPresence>{data && templateOpen && <EntryTemplateSheet templates={templates} data={data}
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
       <DialogPresence>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}

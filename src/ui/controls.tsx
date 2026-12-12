@@ -7,6 +7,13 @@ import { useBackHandler } from '../native/back-stack'
 
 import { DialogPresence, editorMotion, motionSpring, sheetMotion, useAnimationPreference } from './animation'
 
+// 保持传给缓存子树的事件引用稳定，触发时读取最近一次提交的状态。
+export function useEventCallback<Args extends unknown[]>(handler: (...args: Args) => void) {
+  const latest = useRef(handler)
+  useLayoutEffect(() => { latest.current = handler })
+  return useCallback((...args: Args) => latest.current(...args), [])
+}
+
 export function useAction() {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)

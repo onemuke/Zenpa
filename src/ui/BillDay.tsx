@@ -1,5 +1,5 @@
 import { m } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
 import { billTypeLabels } from '../data/model'
@@ -24,10 +24,10 @@ export type LedgerActions = {
 }
 
 type SwipeActions = LedgerActions & {
-  openId?: string; setOpen: (id?: string) => void
+  setOpen: (id?: string) => void
 }
 
-export function LedgerDays({ emptyDate, bills, data, today, editBill, actions }: {
+export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, today, editBill, actions }: {
   emptyDate?: string; bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; actions: LedgerActions
 }) {
   const [openId, setOpen] = useState<string>()
@@ -50,29 +50,34 @@ export function LedgerDays({ emptyDate, bills, data, today, editBill, actions }:
     }
     return marks
   }, [data.gear])
-  const days = new Map<string, Bill[]>()
-  if (!bills.length && emptyDate) days.set(emptyDate, [])
-  for (const bill of bills) {
-    const day = days.get(bill.date)
-    if (day) day.push(bill)
-    else days.set(bill.date, [bill])
-  }
+  const categories = useMemo(() => new Map(data.categories.map(row => [row.id, row])), [data.categories])
+  const days = useMemo(() => {
+    const groups = new Map<string, Bill[]>()
+    if (!bills.length && emptyDate) groups.set(emptyDate, [])
+    for (const bill of bills) {
+      const day = groups.get(bill.date)
+      if (day) day.push(bill)
+      else groups.set(bill.date, [bill])
+    }
+    return [...groups]
+  }, [bills, emptyDate])
+  const swipeActions = useMemo(() => ({ ...actions, setOpen }), [actions])
+  const openDate = openId && bills.find(row => row.id === openId)?.date
   return <div className="ledger-days" aria-label="流水明细">
-    {[...days].map(([date, records]) =>
-      <BillDay key={date} date={date} bills={records} data={data} today={today} editBill={editBill}
-        entrances={entrances} gearMarks={gearMarks} actions={{ ...actions, openId, setOpen }} />)}
+    {days.map(([date, records]) =>
+      <BillDay key={date} date={date} bills={records} categories={categories} today={today} editBill={editBill}
+        entrances={entrances} gearMarks={gearMarks} actions={swipeActions} openId={date === openDate ? openId : undefined} />)}
   </div>
-}
+})
 
-function BillDay({ date, bills, data, editBill, today, entrances, gearMarks, actions }: {
-  date: string; bills: Bill[]; data: Snapshot; editBill: (bill: Bill) => void; today: string
+const BillDay = memo(function BillDay({ date, bills, categories, editBill, today, entrances, gearMarks, actions, openId }: {
+  date: string; bills: Bill[]; categories: ReadonlyMap<string, Snapshot['categories'][number]>; editBill: (bill: Bill) => void; today: string
   entrances: ReadonlyMap<string, number>
   gearMarks: ReadonlyMap<string, BillMark>
-  actions: SwipeActions
+  actions: SwipeActions; openId?: string
 }) {
   const { reduced } = useAnimationPreference()
   const day = summarize(bills)
-  const categories = new Map(data.categories.map(row => [row.id, row]))
   return <section className="card bill-day" data-empty={!bills.length || undefined}>
     <header>
       <h3 data-today={date === today || undefined}>
@@ -92,20 +97,19 @@ function BillDay({ date, bills, data, editBill, today, entrances, gearMarks, act
       const description = bill.note ? name : ''
       const amount = (bill.type === 'income' ? '+' : '−') + compactMoney(bill.amountFen)
       const index = reduced ? undefined : entrances.get(bill.id)
-      return <LedgerBillRow key={bill.id} bill={bill} actions={actions} category={category} title={bill.note || name}
+      return <LedgerBillRow key={bill.id} bill={bill} open={openId === bill.id} actions={actions} category={category} title={bill.note || name}
         mark={bill.source === 'subscription' ? 'subscription' : gearMarks.get(bill.id)}
         description={description} amount={amount} index={index} editBill={editBill} />
     })}
   </section>
-}
+})
 
 const actionWidth = 148
 
-function LedgerBillRow({ bill, actions, category, title, mark, description, amount, index, editBill }: {
-  bill: Bill; actions: SwipeActions; category: Snapshot['categories'][number] | undefined
+const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, category, title, mark, description, amount, index, editBill }: {
+  bill: Bill; open: boolean; actions: SwipeActions; category: Snapshot['categories'][number] | undefined
   title: string; mark?: BillMark; description: string; amount: string; index?: number; editBill: (bill: Bill) => void
 }) {
-  const open = actions.openId === bill.id
   const [drag, setDrag] = useState<number>()
   const pointer = useRef<{ id: number; x: number; y: number; offset: number; shift: number; locked: boolean }>(undefined)
   const suppress = useRef(false)
@@ -173,4 +177,4 @@ function LedgerBillRow({ bill, actions, category, title, mark, description, amou
         onClick={() => activate(() => actions.edit(bill, 'amount'))}>{amount}</button>
     </div>
   </m.div>
-}
+})

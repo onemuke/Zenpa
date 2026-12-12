@@ -62,6 +62,7 @@ export function appendAmountKey(value: string, key: string, wholeDigits: number)
 }
 
 export function orderTemplates<T extends Template>(templates: T[], bills: Bill[]) {
+  if (templates.length < 2) return [...templates]
   const usage = new Map<string, { count: number; latest: string }>()
   for (const bill of bills) {
     if (!bill.templateId) continue
@@ -120,11 +121,13 @@ export type EntryLink =
   | { type: 'subscribe'; name: string; period: Period }
   | { type: 'schedule'; schedule: MonthlyReminder }
 
+export function usableTemplate(data: Snapshot, row: Template) {
+  return data.accounts.some(account => account.id === row.accountId && !account.disabled)
+    && data.categories.some(category => category.id === row.categoryId && category.type === row.type)
+}
+
 export function entryTemplates(data: Snapshot) {
-  return orderTemplates(data.templates.filter(row =>
-    data.accounts.some(account => account.id === row.accountId && !account.disabled)
-    && data.categories.some(category => category.id === row.categoryId && category.type === row.type),
-  ), data.bills)
+  return orderTemplates(data.templates.filter(row => usableTemplate(data, row)), data.bills)
 }
 
 export function resaleCategory(bookId: string) {

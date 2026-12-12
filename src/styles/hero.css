@@ -1,0 +1,88 @@
+.app-shell:has(> .tab-backdrop) {
+  --tab-paper: radial-gradient(circle, #11111112 .85px, transparent 1.15px) 0 0 / 7px 7px;
+  isolation: isolate; background: var(--yellow);
+}
+.app-shell:has(> .tab-backdrop)::after {
+  content: ""; position: fixed; inset: 0 0 auto; z-index: 3; height: var(--safe-top);
+  max-width: inherit; margin-inline: auto; pointer-events: none; background: var(--tab-paper), var(--yellow);
+}
+.tab-backdrop {
+  position: fixed; z-index: -1; inset: 0; margin-inline: auto; max-width: inherit;
+  pointer-events: none; overflow: clip;
+  background: var(--tab-paper),
+    linear-gradient(114deg, #ef9d0052 0 12%, transparent 12.1% 16%, #ef9d0033 16.1% 19%, transparent 19.1%) left 0 top 68% / 12% 22% no-repeat,
+    linear-gradient(114deg, transparent 0 80%, #ef9d0033 80.1% 83%, transparent 83.1% 87%, #ef9d0052 87.1%) right 0 top 79% / 15% 26% no-repeat;
+}
+.tab-backdrop::before, .tab-backdrop::after {
+  content: ""; position: absolute; inset: var(--safe-top) 0 0;
+}
+.tab-backdrop::before {
+  background: repeating-conic-gradient(from -12deg at 17% 46px,
+    #ffad0070 0deg 4deg, transparent 4.2deg 11deg, #fff98e8c 11.2deg 13deg,
+    transparent 13.2deg 17deg, #ffbe0080 17.2deg 24deg, transparent 24.2deg 36deg);
+  mask-image: linear-gradient(transparent, black 20px, black 110px, transparent 65%);
+}
+.tab-backdrop::after {
+  background: var(--p4-check) 0 0 / 18px 18px, #ffb900;
+  mask-image: radial-gradient(ellipse 45% 24% at 103% 21%, #000b, transparent),
+    radial-gradient(ellipse 29% 26% at -4% 57%, #0009, transparent);
+}
+.ledger-page {
+  --p4-dots: radial-gradient(circle, #11111113 .8px, transparent 1.1px);
+  min-width: 0; min-height: calc(100dvh - var(--bottom-nav-clearance)); padding-inline: var(--safe-left) var(--safe-right);
+}
+.ledger-hero { padding: 0 var(--page-gutter) 16px; }
+.p4-page-hero {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: clamp(5px, 2vw, 14px);
+  min-width: 0; min-height: calc(88px + var(--safe-top));
+  margin-inline: calc(-1 * var(--page-gutter)); padding: calc(8px + var(--safe-top)) var(--page-gutter) 6px;
+}
+.p4-hero-title {
+  position: relative; display: grid; flex: none; margin: 0 4px 0 3px; rotate: -8deg;
+  font-size: clamp(2.15rem, 11.9vw, 4.2rem); font-weight: 950; letter-spacing: -.065em; line-height: 1.12; white-space: nowrap;
+}
+.p4-hero-title > span { grid-area: 1 / 1; }
+.p4-title-outline {
+  position: relative; z-index: 0; color: var(--ink); -webkit-text-stroke: clamp(5px, .2em, 9px) var(--ink);
+  text-shadow: 0 2px 0 #ffe000, 1px 2px 0 #ffe000, 3px 3px 0 var(--ink);
+}
+.p4-title-face {
+  position: relative; z-index: 1; color: #ffdc28;
+}
+.p4-title-face::after {
+  content: attr(data-text); position: absolute; inset: 0; color: var(--surface);
+  clip-path: polygon(0 0, 100% 0, 100% 38%, 0 68%); pointer-events: none;
+}
+.p4-title-spark { position: absolute; z-index: 2; width: clamp(17px, 5vw, 27px); right: -10px; top: -11px; color: white; }
+.p4-title-outline { animation: title-hit 210ms 45ms var(--motion-ease) backwards; }
+.p4-title-face {
+  animation: title-hit 215ms 72ms var(--motion-ease) backwards;
+}
+@keyframes title-hit {
+  from { opacity: 0; transform: translate3d(-48px, 6px, 0); }
+  56% { opacity: 1; transform: translate3d(5px, -1px, 0); }
+  84% { transform: translate3d(-1px, 0, 0); }
+}
+.p4-title-spark { animation: star-hit 225ms 160ms ease-out backwards; }
+@keyframes star-hit {
+  from { scale: 0; rotate: -65deg; }
+  52% { scale: 1.5; rotate: 12deg; }
+}
+.page-tab .p4-hero-title::before {
+  content: ""; position: absolute; z-index: -1; inset: -.14em -.5em -.18em -.35em;
+  background: var(--p4-check) 0 0 / 12px 12px, var(--ink);
+  clip-path: polygon(0 8%, 24% 18%, 20% 2%, 44% 13%, 54% 0, 56% 12%, 85% 4%,
+    80% 23%, 100% 14%, 88% 44%, 99% 48%, 84% 63%, 91% 89%, 68% 81%,
+    61% 100%, 44% 85%, 19% 99%, 21% 84%, 1% 89%, 10% 65%, 0 55%, 12% 42%);
+}
+.page-tab .p4-title-outline { text-shadow: 2px 3px var(--ink), 4px 5px #ff2185; }
+.p4-hero-action, .icon-button.ledger-search-button {
+  border: 2.5px solid var(--ink); border-radius: 0; background: white; color: var(--ink);
+  box-shadow: 2px 3px var(--ink), 4px 5px #ff2185; transform: skewX(-7deg) rotate(-3deg);
+}
+.p4-hero-action {
+  margin-left: auto; margin-right: 3px; flex: none; white-space: nowrap; padding-inline: 9px;
+  font-size: .875rem; gap: 4px; font-weight: 890;
+}
+.icon-button.ledger-search-button { width: 44px; height: 44px; flex: none; margin: 0 5px 0 auto; }
+.ledger-search-button:is(:active, [data-pressing]) { background-color: var(--yellow); }

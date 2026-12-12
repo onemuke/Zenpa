@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
@@ -16,13 +16,15 @@ import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Select, Sheet, SubHeader, useAction } from '../ui/controls'
-import { Accounts } from './Accounts'
 import { Templates } from './Templates'
-import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
 import { P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { SortableList } from '../ui/SortableList'
 import { BudgetUsage } from './Budgets'
+
+const Accounts = lazy(() => import('./Accounts').then(module => ({ default: module.Accounts })))
+
+const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
 
 export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'import'
 const sections = [

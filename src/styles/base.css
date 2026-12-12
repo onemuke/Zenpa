@@ -1,0 +1,24 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  overflow-x: clip; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+input:not([readonly]), textarea:not([readonly]), [contenteditable="true"] {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+body { margin: 0; min-width: 280px; }
+body:has(dialog[open]) { overflow: hidden; }
+button, input, select { font: inherit; }
+button {
+  color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: translate var(--motion-micro) var(--motion-ease);
+}
+button:disabled { cursor: default; opacity: .5; transition: none; }
+button, select { touch-action: manipulation; }
+input, select { min-width: 0; color: var(--ink); }
+input:invalid { box-shadow: none; }
+:focus-visible { outline: 2px solid #997300; outline-offset: 3px; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h2 { font-size: 1.125rem; line-height: 1.4; letter-spacing: -.02em; }
+h3 { font-size: 1rem; }
+svg { flex: none; vertical-align: middle; }

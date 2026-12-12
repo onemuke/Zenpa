@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { monthDates } from '../data/calendar'
 import { MonthGrid } from '../ui/MonthGrid'
@@ -50,8 +50,8 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const { subscriptions, renewals } = data
   const activeView = view === 'all' ? 'overview' : view
   const currentMonth = today.slice(0, 7)
-  const tickets = upcomingTickets(subscriptions, renewals, today)
-    .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) }))
+  const tickets = useMemo(() => upcomingTickets(subscriptions, renewals, today)
+    .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) })), [subscriptions, renewals, today])
   const index = Math.max(0, tickets.findIndex(ticket => ticket.subscription.id === ticketId))
   const next = tickets[0]
   const nextAmount = next && money(next.amountFen)
@@ -82,7 +82,9 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
     setTicketId(ticket.subscription.id)
   }
 
-  const events = monthSubscriptionEvents(subscriptions, renewals, view === 'calendar' ? month : currentMonth, today)
+  const eventMonth = view === 'calendar' ? month : currentMonth
+  const events = useMemo(() => monthSubscriptionEvents(subscriptions, renewals, eventMonth, today),
+    [subscriptions, renewals, eventMonth, today])
   const summary = monthSubscriptionSummary(events)
   const monthlyAmount = money(summary.totalFen)
   const pendingAmount = money(summary.pendingFen)
@@ -347,7 +349,7 @@ function BinderFan({ tickets, index, paidThisMonth, open, changeTicket }: {
   )
 }
 
-function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: number; paid: boolean }) {
+const BinderCard = memo(function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: number; paid: boolean }) {
   const { subscription, amountFen, daysUntil, due } = ticket
   const { id, palette } = resolveIcon(subscription, 'repeat')
   const price = money(amountFen)
@@ -375,7 +377,7 @@ function BinderCard({ ticket, number, paid }: { ticket: BinderEntry; number: num
     <span className="binder-renewal"><Icon name="calendar-clock" size={13} />{renewal}</span>
     <span className="binder-glint" aria-hidden="true" />
   </>
-}
+})
 
 function SubscriptionBadge({ appearance, size }: { appearance: IconAppearance & { imageData?: string }; size?: number }) {
   return appearance.imageData

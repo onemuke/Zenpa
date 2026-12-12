@@ -1,28 +1,19 @@
 import { useState } from 'react'
 import type { IconProps } from '@phosphor-icons/react'
-import { AirplaneIcon } from '@phosphor-icons/react/dist/csr/Airplane'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
 import { ArrowDownLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowDownLeft'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { ArrowUUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpLeft'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { BackspaceIcon } from '@phosphor-icons/react/dist/csr/Backspace'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
-import { BarbellIcon } from '@phosphor-icons/react/dist/csr/Barbell'
-import { BasketIcon } from '@phosphor-icons/react/dist/csr/Basket'
 import { BellSimpleIcon } from '@phosphor-icons/react/dist/csr/BellSimple'
-import { BicycleIcon } from '@phosphor-icons/react/dist/csr/Bicycle'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { BookmarkIcon } from '@phosphor-icons/react/dist/csr/Bookmark'
 import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/csr/BookmarkSimple'
-import { BriefcaseIcon } from '@phosphor-icons/react/dist/csr/Briefcase'
-import { BusIcon } from '@phosphor-icons/react/dist/csr/Bus'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { CalendarCheckIcon } from '@phosphor-icons/react/dist/csr/CalendarCheck'
-import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
-import { CarIcon } from '@phosphor-icons/react/dist/csr/Car'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
@@ -30,57 +21,34 @@ import { ChartLineUpIcon } from '@phosphor-icons/react/dist/csr/ChartLineUp'
 import { ChartPieSliceIcon } from '@phosphor-icons/react/dist/csr/ChartPieSlice'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
-import { CloudIcon } from '@phosphor-icons/react/dist/csr/Cloud'
-import { CoffeeIcon } from '@phosphor-icons/react/dist/csr/Coffee'
-import { CreditCardIcon } from '@phosphor-icons/react/dist/csr/CreditCard'
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database'
-import { DeviceMobileIcon } from '@phosphor-icons/react/dist/csr/DeviceMobile'
-import { DogIcon } from '@phosphor-icons/react/dist/csr/Dog'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { FadersHorizontalIcon } from '@phosphor-icons/react/dist/csr/FadersHorizontal'
 import { FileCsvIcon } from '@phosphor-icons/react/dist/csr/FileCsv'
-import { FilmStripIcon } from '@phosphor-icons/react/dist/csr/FilmStrip'
-import { ForkKnifeIcon } from '@phosphor-icons/react/dist/csr/ForkKnife'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/csr/GameController'
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge'
-import { GiftIcon } from '@phosphor-icons/react/dist/csr/Gift'
-import { HeartIcon } from '@phosphor-icons/react/dist/csr/Heart'
-import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
-import { LaptopIcon } from '@phosphor-icons/react/dist/csr/Laptop'
 import { LightningIcon } from '@phosphor-icons/react/dist/csr/Lightning'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { MoneyIcon } from '@phosphor-icons/react/dist/csr/Money'
-import { MusicNotesIcon } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
-import { PawPrintIcon } from '@phosphor-icons/react/dist/csr/PawPrint'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { PiggyBankIcon } from '@phosphor-icons/react/dist/csr/PiggyBank'
-import { PillIcon } from '@phosphor-icons/react/dist/csr/Pill'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { PushPinSlashIcon } from '@phosphor-icons/react/dist/csr/PushPinSlash'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
 import { RepeatIcon } from '@phosphor-icons/react/dist/csr/Repeat'
-import { ShoppingBagIcon } from '@phosphor-icons/react/dist/csr/ShoppingBag'
-import { ShoppingCartIcon } from '@phosphor-icons/react/dist/csr/ShoppingCart'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
-import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
-import { SuitcaseIcon } from '@phosphor-icons/react/dist/csr/Suitcase'
-import { TShirtIcon } from '@phosphor-icons/react/dist/csr/TShirt'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
-import { TrainIcon } from '@phosphor-icons/react/dist/csr/Train'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, isBrandIcon, resolveIcon } from '../data/icon-catalog'
-import type { BrandIconId, IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
+import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
 import { BrandIcon } from './brand-icons'
 
@@ -134,49 +102,6 @@ const functions = {
   'hide': EyeSlashIcon,
 } as const
 
-const records = {
-  utensils: ForkKnifeIcon,
-  coffee: CoffeeIcon,
-  basket: BasketIcon,
-  bag: ShoppingBagIcon,
-  shirt: TShirtIcon,
-  home: HouseIcon,
-  heart: HeartIcon,
-  pet: DogIcon,
-  paw: PawPrintIcon,
-  pill: PillIcon,
-  cart: ShoppingCartIcon,
-  bus: BusIcon,
-  train: TrainIcon,
-  car: CarIcon,
-  plane: AirplaneIcon,
-  bicycle: BicycleIcon,
-  suitcase: SuitcaseIcon,
-  game: GameControllerIcon,
-  music: MusicNotesIcon,
-  film: FilmStripIcon,
-  dumbbell: BarbellIcon,
-  gift: GiftIcon,
-  sparkles: SparkleIcon,
-  wallet: WalletIcon,
-  bank: BankIcon,
-  credit: CreditCardIcon,
-  cash: MoneyIcon,
-  return: ArrowUUpLeftIcon,
-  repeat: RepeatIcon,
-  receipt: ReceiptIcon,
-  piggy: PiggyBankIcon,
-  briefcase: BriefcaseIcon,
-  laptop: LaptopIcon,
-  book: BookOpenIcon,
-  cloud: CloudIcon,
-  phone: DeviceMobileIcon,
-  pencil: PencilSimpleIcon,
-  camera: CameraIcon,
-  zap: LightningIcon,
-  more: DotsThreeIcon,
-} satisfies Record<Exclude<RecordIconId, BrandIconId>, typeof DotsThreeIcon>
-
 const customIcons = import.meta.glob<string>('../assets/icons/*.{png,webp,svg}', { eager: true, import: 'default' })
 const features = {
   statements: 'receipt',
@@ -207,16 +132,11 @@ export function FeatureIcon({ name, size = 20 }: { name: keyof typeof features; 
   return <Icon name={features[name]} size={size} />
 }
 
-export function RecordIcon({ name, size = 20, active = false }: { name?: string; size?: number; active?: boolean }) {
+export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {
   const { id } = resolveIcon({ icon: name })
-  const asset = customIcon(id)
-  if (asset) return <img className="record-icon-image" width={size} height={size} src={asset}
-    alt="" aria-hidden="true" draggable={false} data-icon={id} />
   if (isBrandIcon(id)) return <BrandIcon name={id} size={size} />
-  const Glyph = records[id]
-  const weight = active ? 'fill' : 'bold'
-  return <Glyph size={size} weight={weight} aria-hidden="true" focusable="false"
-    data-icon={id} data-weight={weight} />
+  return <img className="record-icon-image" width={size} height={size} src={customIcon(id)}
+    alt="" aria-hidden="true" draggable={false} data-icon={id} />
 }
 
 export function IconBadge({ appearance, fallback, size = 20, className = 'record-icon', active }: {

@@ -1,7 +1,8 @@
+import { memo } from 'react'
 import { Icon } from './icons'
 import { Spark } from './p4'
 
-export function AmountKeys({ press, busy, canComplete, date, calculate }: {
+export const AmountKeys = memo(function AmountKeys({ press, busy, canComplete, date, calculate }: {
   press: (key: string) => void; busy: boolean; canComplete: boolean; date?: string; calculate?: boolean
 }) {
   const action = date ? 'date' : 'clear'
@@ -26,4 +27,4 @@ export function AmountKeys({ press, busy, canComplete, date, calculate }: {
         : <span className={/^\d$/.test(key) ? 'editor-digit' : undefined}>{key}</span>}
     </button>)}
   </div>
-}
+})

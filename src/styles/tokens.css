@@ -1,0 +1,42 @@
+@font-face {
+  font-family: Rubik;
+  src: url('../assets/fonts/Rubik-BlackItalic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  unicode-range: U+002B-002E, U+0030-0039, U+00A5, U+2212;
+}
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: Rubik, Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #111111;
+  background: #f8f5e9;
+  font-synthesis: none;
+  color-scheme: light;
+  --ink: #111111;
+  --muted: #45453d;
+  --surface: #ffffff;
+  --border: #d9d3c1;
+  --soft: #f4f0e4;
+  --yellow: #ffe000;
+  --yellow-hover: #ffd400;
+  --yellow-soft: #fff6cc;
+  --green: #23654f;
+  --red: #ab362d;
+  --radius: 5px;
+  --outline: 2px solid var(--ink);
+  --hard-shadow: 3px 3px 0 var(--ink);
+  --press-offset: 2px 2px;
+  --p4-dots: radial-gradient(circle, #1111112b 0.9px, transparent 1.2px);
+  --p4-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23fff' fill-opacity='.13' d='M0 0h6L0 6zm8 0v5l5-5h3v6l-6 6H6v4H0l6-6V6zm8 8v5l-3 3H8z'/%3E%3C/svg%3E");
+  --p4-stripes: repeating-linear-gradient(124deg, var(--ink) 0 7px, transparent 7px 15px);
+  --p4-bars: linear-gradient(90deg, #00d2ff 0 16.67%, #ffe000 16.67% 33.33%, #ff3b9a 33.33% 50%, #2ce074 50% 66.67%, #2d6bff 66.67% 83.33%, #ff3b30 83.33%);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
+  --bottom-nav-clearance: calc(clamp(107px, 30vw, 124px) + var(--safe-bottom));
+}
+:root[data-android] { background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow); }
+:root[data-native-keyboard] { --safe-bottom: 0px; }

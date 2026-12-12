@@ -206,7 +206,7 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   const firstPoint = points.findIndex(point => point.amountFen === maxPointFen)
   const [active, setActive] = useState<number>()
   const [focusIndex, setFocusIndex] = useState(firstPoint)
-  const [anchorX, setAnchorX] = useState<number | null>(0)
+  const anchor = useRef<HTMLDivElement>(null)
   const trend = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
@@ -218,7 +218,6 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   const selected = active === undefined ? undefined : points[active]
   const point = active === undefined ? undefined : coordinates[active]
   const pointX = point?.x
-  const visible = anchorX !== null
   const typeLabel = billTypeLabels[type]
   useBackHandler(!!selected, () => setActive(undefined))
 
@@ -231,24 +230,29 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   useLayoutEffect(() => {
     const strip = scroller.current
     const graph = plot.current
-    if (pointX === undefined || !strip || !graph) return
+    const layer = anchor.current
+    const card = popup.current
+    if (pointX === undefined || !strip || !graph || !layer || !card) return
+    let visible = false
     const updateAnchor = () => {
       const x = pointX / 100 * graph.clientWidth - strip.scrollLeft
-      setAnchorX(x < 0 || x > strip.clientWidth ? null : x)
+      const inside = x >= 0 && x <= strip.clientWidth
+      layer.hidden = !inside
+      if (inside) {
+        layer.style.setProperty('--point-x', x + 'px')
+        if (!visible) {
+          card.removeAttribute('data-below')
+          card.toggleAttribute('data-below', card.getBoundingClientRect().top < 70)
+        }
+      }
+      visible = inside
     }
     updateAnchor()
     strip.addEventListener('scroll', updateAnchor, { passive: true })
     const observer = new ResizeObserver(updateAnchor)
     observer.observe(strip)
     return () => { observer.disconnect(); strip.removeEventListener('scroll', updateAnchor) }
-  }, [pointX])
-
-  useLayoutEffect(() => {
-    const card = popup.current
-    if (!card) return
-    card.removeAttribute('data-below')
-    card.toggleAttribute('data-below', card.getBoundingClientRect().top < 70)
-  }, [selected, visible])
+  }, [pointX, selected])
 
   useEffect(() => {
     if (!selected) return
@@ -296,8 +300,8 @@ function Trend({ stats, yearly, type, categories, editBill }: {
         </div>
       </div>
     </div>
-      {point && selected && visible && <div className="stats-popup-anchor"
-        style={{ '--point-x': anchorX + 'px', '--point-y': point.y + '%' } as CSSProperties}>
+      {point && selected && <div ref={anchor} className="stats-popup-anchor"
+        style={{ '--point-y': point.y + '%' } as CSSProperties}>
         <div className="stats-popup" ref={popup} role="group" aria-label={selected.label + '交易'}>
           {selected.count > 0 ? <>
             <div className="stats-popup-heading"><strong>最大 {selected.topBills.length} 笔交易</strong>

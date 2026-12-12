@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { money } from '../data/format'
 import { gearGroups, gearMetrics, gearStatusLabels, gearTotals } from '../data/gear'
 import { searchKey } from '../data/global-search'
@@ -54,13 +54,13 @@ export function Gear({ data, today, notify }: GearProps) {
   const [edit, setEdit] = useState<Edit>()
   const { gear, settings: { gearCategories: categories } } = data
   const kind = categories.find(row => row.id === filter)?.id ?? ''
-  const groups = gearGroups(gear)
-  const byId = new Map(gear.map(row => [row.id, row]))
-  const totals = gearTotals(gear)
+  const groups = useMemo(() => gearGroups(gear), [gear])
+  const byId = useMemo(() => new Map(gear.map(row => [row.id, row])), [gear])
+  const totals = useMemo(() => gearTotals(gear), [gear])
   const current = byId.get(selected)
   const term = searchKey(query)
   const history = view === 'history'
-  const cards = gear.filter(item => {
+  const cards = useMemo(() => gear.filter(item => {
     if ((item.status !== 'using') !== history) return false
     if (kind && item.kind !== kind) return false
     if (item.parentId && item.status === 'using') {
@@ -75,7 +75,7 @@ export function Gear({ data, today, notify }: GearProps) {
       if (sort === 'name') return a.item.name.localeCompare(b.item.name, 'zh-CN')
       const order = b.item.purchaseDate.localeCompare(a.item.purchaseDate) || b.item.createdAt.localeCompare(a.item.createdAt)
       return sort === 'recent' ? order : -order
-    })
+    }), [gear, history, kind, term, byId, today, groups, sort])
   function closePanel() { setPanel(undefined) }
   function closeSearch() { setSearching(false); setQuery('') }
   return <div className="gear-page">

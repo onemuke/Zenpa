@@ -25,7 +25,7 @@ export function queryBills(bills: Bill[], month: string, filters: BillFilters) {
     && (!tagId || bill.tagIds?.includes(tagId))
     && (minimum == null || bill.amountFen >= minimum)
     && (maximum == null || bill.amountFen <= maximum)
-    && bill.note.toLocaleLowerCase().includes(note),
+    && (!note || bill.note.toLocaleLowerCase().includes(note)),
   ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
   return { results, error }
 }

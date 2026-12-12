@@ -1,0 +1,29 @@
+.app-shell {
+  --page-gutter: clamp(14px, 4.2vw, 36px);
+  max-width: 940px; min-height: 100dvh;
+  margin: 0 auto;
+  overflow-x: clip;
+  padding: max(20px, var(--safe-top)) max(var(--page-gutter), var(--safe-right))
+    var(--bottom-nav-clearance) max(var(--page-gutter), var(--safe-left));
+}
+.main-content { display: grid; gap: 16px; min-width: 0; }
+.page-content { display: grid; gap: inherit; min-width: 0; }
+.app-shell[data-booting] *, .app-shell[data-booting] *::before, .app-shell[data-booting] *::after { animation: none !important; }
+.page-tab[hidden] { display: none; }
+.page-tab[data-tab-enter="forward"] { animation: page-tab-in-forward 180ms var(--motion-ease) both; }
+.page-tab[data-tab-enter="back"] { animation: page-tab-in-back 180ms var(--motion-ease) both; }
+@keyframes page-tab-in-forward {
+  from { opacity: .35; transform: translate3d(26px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes page-tab-in-back {
+  from { opacity: .35; transform: translate3d(-26px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+.card, .primary-button, .secondary-button, .danger-button, .icon-button, .ledger-page > .empty .empty-icon { border: var(--outline); border-radius: var(--radius); box-shadow: var(--hard-shadow); }
+.card { min-width: 0; background: var(--surface); }
+.section-heading { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.section-heading h2 { display: flex; align-items: center; gap: 8px; }
+.section-heading > span { color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.load-state { text-align: center; padding: 44px 20px; color: var(--muted); }
+.load-state button { margin: 16px auto 0; }

@@ -27,7 +27,7 @@ export const feedbackMotion = {
 
 const preferenceKey = 'zenpa-reduce-motion'
 const query = '(prefers-reduced-motion: reduce)'
-const cssNames = ['micro', 'sheet', 'close', 'data'] as const
+const cssNames = ['micro', 'sheet', 'close'] as const
 const AnimationContext = createContext({
   reduced: false, systemReduced: false, setReduced: (_: boolean) => {},
 })

@@ -1,0 +1,17 @@
+.import-file[data-dragging] { background: var(--yellow-soft); box-shadow: 4px 4px var(--ink); }
+.import-categories { display: grid; gap: 5px; min-width: 0; }
+.import-mapping > summary { cursor: pointer; width: fit-content; min-height: 44px; align-content: center; font-size: .875rem; font-weight: 750; }
+.import-column-grid { padding-block: 8px 4px; }
+.import-category {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 47%);
+  gap: 5px 9px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border);
+}
+.import-category input {
+  grid-column: 2; width: 100%; min-height: 44px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.import-category .form-error { grid-column: 1 / -1; }
+
+.auto-backup {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.auto-backup .row-copy { flex-basis: 155px; }
