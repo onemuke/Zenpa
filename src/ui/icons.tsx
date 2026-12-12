@@ -117,6 +117,7 @@ const functions = {
   'pause': PauseIcon,
   'play': PlayIcon,
   'edit': PencilSimpleIcon,
+  'lightning': LightningIcon,
   'delete': TrashIcon,
   'backspace': BackspaceIcon,
   'upload': UploadSimpleIcon,

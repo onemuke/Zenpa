@@ -1,13 +1,13 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { CategoryBadge, FeatureIcon, Icon } from './ui/icons'
+import { FeatureIcon, Icon } from './ui/icons'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
 import { Impact, RecordIcon } from './ui/p4'
-import { localDate, money } from './data/format'
-import { entryFrom, orderTemplates } from './data/quick-entry'
+import { localDate } from './data/format'
+import { entryFrom, entryTemplates } from './data/quick-entry'
 import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
 import type { Bill, Snapshot, Template, Workspace } from './data/model'
@@ -19,6 +19,7 @@ import { triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
 import { Startup } from './ui/Startup'
+import { EntryTemplateSheet } from './pages/EntryChoices'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
@@ -30,7 +31,7 @@ import Statistics from './pages/Statistics'
 import { Profile } from './pages/Profile'
 import type { ProfileSection } from './pages/Profile'
 import { Subscriptions } from './pages/Subscriptions'
-import { errorText, Sheet, useAction } from './ui/controls'
+import { errorText, useAction } from './ui/controls'
 import { QuickBillEdit } from './ui/QuickBillEdit'
 import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
@@ -389,7 +390,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
 
   async function recordTemplate(template: Template) {
     const input = entryFrom(template, today)
-    if (!template.amountFen) {
+    if (!template.fixedAmount || !template.amountFen) {
       setTemplateOpen(false)
       openEditor({ preset: { ...input, templateId: template.id } })
       return
@@ -544,7 +545,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
             entryPress.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => {
               guardLongPressRelease()
               triggerFeedback('select')
-              if (data?.templates.length) { quickAction.clearError(); setTemplateOpen(true) }
+              if (data && entryTemplates(data).length) { quickAction.clearError(); setTemplateOpen(true) }
               else openEditor()
             }, 350) }
           }} onPointerMove={event => {
@@ -561,17 +562,9 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
         </m.button>
         {tab(2)}{tab(3)}
       </nav>}
-      <DialogPresence>{data && templateOpen && <Sheet title="模板速记" compact busy={quickAction.busy} close={() => setTemplateOpen(false)}>
-        <div className="sheet-scroll template-quick-list">
-          {orderTemplates(data.templates, data.bills).slice(0, 6).map(template => <button type="button" className="record-row"
-            key={template.id} disabled={quickAction.busy} onClick={() => void quickAction.run(() => recordTemplate(template))}>
-            <CategoryBadge category={data.categories.find(category => category.id === template.categoryId)} type={template.type} />
-            <span className="row-copy"><strong>{template.name}</strong></span>
-            {template.amountFen !== undefined && <strong className="row-money">{money(template.amountFen)}</strong>}
-          </button>)}
-          {quickAction.error && <p className="form-error" role="alert">{quickAction.error}</p>}
-        </div>
-      </Sheet>}</DialogPresence>
+      <DialogPresence>{data && templateOpen && <EntryTemplateSheet templates={entryTemplates(data)} data={data}
+        busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
+        select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
       <DialogPresence>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
         categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
           const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes }, quickEdit.bill)

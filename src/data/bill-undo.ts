@@ -1,4 +1,4 @@
-import type { Bill } from './model'
+import type { Bill, GearItem, Subscription } from './model'
 
 export interface BillUndoInfo {
   id: string
@@ -10,6 +10,9 @@ export interface BillUndoRecord extends BillUndoInfo {
   bookId: string
   before: Bill[]
   after: Bill[]
+  link?: { type: 'purchase' | 'sale'; item: GearItem }
+    | { type: 'renew' | 'subscribe'; item: Subscription; dueDate: string }
+    | { type: 'schedule'; id: string; month: string; previous?: string }
 }
 
 export function billFingerprint(bill?: Bill) {

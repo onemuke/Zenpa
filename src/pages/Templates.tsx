@@ -10,12 +10,12 @@ import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
 
-export function Templates({ data, back, notify }: {
-  data: Snapshot; back: () => void; notify: (value: string) => void
+export function Templates({ data, back, notify, backLabel }: {
+  data: Snapshot; back: () => void; notify: (value: string) => void; backLabel?: string
 }) {
   const [editing, setEditing] = useState<Template | 'new' | null>(null)
   return <>
-    <SubHeader title="记账模板" back={back} action={<button type="button" className="primary-button header-action"
+    <SubHeader title="记账模板" back={back} backLabel={backLabel} action={<button type="button" className="primary-button header-action"
       onClick={() => setEditing('new')}><Icon name="plus" size={17} />新增模板</button>} />
     <TemplateList data={data} edit={setEditing} />
     <DialogPresence>{editing && <TemplateEditor key="template" data={data} item={editing === 'new' ? undefined : editing}

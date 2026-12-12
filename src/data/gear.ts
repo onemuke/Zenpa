@@ -19,6 +19,10 @@ export function gearKindForCategory(category: Category | undefined, bookId: stri
 }
 
 export function gearBillCategory(categories: Category[], bookId: string, kind: string, type: 'expense' | 'income') {
+  if (type === 'income') {
+    const resale = categories.find(row => row.type === type && matches(row, bookId, 'resale', '二手出售'))
+    if (resale) return resale
+  }
   const target = ['hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
   const [, id, name] = type === 'income' ? ['', 'income-other', '其他收入']
     : purchases.find(([key]) => key === target) ?? ['', 'expense-other', '其他支出']

@@ -103,8 +103,8 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
 
-export function Sheet({ title, close, onBack, children, busy, compact = false, fullHeight = false }: {
-  title: string; close: () => void; onBack?: () => boolean; children: ReactNode
+export function Sheet({ title, close, onBack, children, headingAction, busy, compact = false, fullHeight = false }: {
+  title: string; close: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode
   busy?: boolean; compact?: boolean; fullHeight?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -177,6 +177,7 @@ export function Sheet({ title, close, onBack, children, busy, compact = false, f
       <div className="sheet-surface" inert={!present}>
         {!fullHeight && <header className="sheet-heading">
           <h2 id={headingId}>{title}</h2>
+          {headingAction}
           <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>
             <Icon name="close" size={21} />
           </button>

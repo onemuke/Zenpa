@@ -1,6 +1,7 @@
 import { localDate, MAX_AMOUNT, parseAmount } from './format'
 import { searchKey } from './global-search'
-import type { Bill, BillInput, BillType, Category, Template } from './model'
+import { MAIN_BOOK_ID, defaultCategories } from './model'
+import type { Bill, BillInput, BillType, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
 
 export function suggestEntryNotes(templates: Template[], bills: Bill[], query: {
   type: BillType; categoryId: string; note: string
@@ -110,4 +111,38 @@ export function entryFrom(source: Bill | Template, today = localDate()): Omit<Bi
     type: source.type, date: today, categoryId: source.categoryId, accountId: source.accountId,
     note: source.note, tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
   }
+}
+
+export type EntryLink =
+  | { type: 'purchase'; gear: GearInput }
+  | { type: 'sale'; gear: GearItem }
+  | { type: 'renew'; subscription: Subscription }
+  | { type: 'subscribe'; name: string; period: Period }
+  | { type: 'schedule'; schedule: MonthlyReminder }
+
+export function entryTemplates(data: Snapshot) {
+  return orderTemplates(data.templates.filter(row =>
+    data.accounts.some(account => account.id === row.accountId && !account.disabled)
+    && data.categories.some(category => category.id === row.categoryId && category.type === row.type),
+  ), data.bills)
+}
+
+export function resaleCategory(bookId: string) {
+  const row = defaultCategories.find(category => category.id === 'resale')!
+  return { ...row, id: bookId === MAIN_BOOK_ID ? row.id : bookId + '-' + row.id }
+}
+
+export function commonAmounts(bills: Bill[], categoryId: string, today: string) {
+  const counts = new Map<number, { count: number; latest: string }>()
+  const start = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
+  for (const bill of bills) {
+    if (bill.categoryId !== categoryId || bill.date < start || bill.date > today || bill.subscriptionId) continue
+    const entry = counts.get(bill.amountFen) ?? { count: 0, latest: '' }
+    entry.count++
+    if (entry.latest < bill.date) entry.latest = bill.date
+    counts.set(bill.amountFen, entry)
+  }
+  return [...counts].filter(([, row]) => row.count >= 2)
+    .sort(([, a], [, b]) => b.count - a.count || b.latest.localeCompare(a.latest))
+    .slice(0, 4).map(([amount]) => amount)
 }

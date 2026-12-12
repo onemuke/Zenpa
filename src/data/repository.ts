@@ -7,7 +7,8 @@ import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
 import { gearBillCategory, gearKindForCategory } from './gear'
-import { orderQuickCategories, orderTemplates } from './quick-entry'
+import { orderQuickCategories, orderTemplates, resaleCategory, type EntryLink } from './quick-entry'
+import { subscriptionAppearance } from './subscriptions'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
   Account, Bill, Book, BillInput, BillType, Budget, Category, GearCategory, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
@@ -208,9 +209,9 @@ export function repositoryForBook(bookId: string) {
     if (record) return { id: record.id, kind: record.kind, count: record.count }
   }
 
-  async function rememberBillChange(kind: BillUndoInfo['kind'], before: Bill[], after: Bill[]) {
+  async function rememberBillChange(kind: BillUndoInfo['kind'], before: Bill[], after: Bill[], link?: BillUndoRecord['link']) {
     const change = { id: id(), kind, count: Math.max(before.length, after.length) }
-    await db.billUndo.put({ ...change, bookId, before, after })
+    await db.billUndo.put({ ...change, bookId, before, after, link })
     return change
   }
 
@@ -244,7 +245,7 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function undoBillChange(token: string) {
-    return db.transaction('rw', [db.bills, db.billUndo, db.accounts, db.categories, db.renewals, db.tags], async () => {
+    return db.transaction('rw', [db.bills, db.billUndo, db.accounts, db.categories, db.renewals, db.tags, db.gear, db.books, db.subscriptions], async () => {
       const change = await db.billUndo.get(bookId)
       if (!change || change.id !== token) throw new Error('这项操作已无法撤销')
       const after = new Map(change.after.map(row => [row.id, row]))
@@ -261,6 +262,30 @@ export function repositoryForBook(bookId: string) {
       const references = await Promise.all([db.tags.bulkGet(tagIds), db.categories.bulkGet(categories), db.accounts.bulkGet(accounts)])
       if (references.some(rows => rows.some(row => row?.bookId !== bookId))) {
         throw new Error('账单关联的账户、分类或标签已移除，无法撤销')
+      }
+      const link = change.link
+      if (link?.type === 'purchase' || link?.type === 'sale') {
+        const current = await owned(db.gear, link.item.id)
+        if (!current || JSON.stringify(withoutBook(current)) !== JSON.stringify(link.item)) {
+          throw new Error('装备已变更，无法撤销')
+        }
+        if (link.type === 'purchase') {
+          if (await inBook(db.gear).filter(row => row.parentId === current.id).first()) throw new Error('装备已添加配件，无法撤销')
+          await db.gear.delete(current.id)
+        } else {
+          await db.gear.update(current.id, { status: 'using', endDate: undefined, soldFen: undefined, soldBillId: undefined })
+        }
+      } else if (link?.type === 'renew' || link?.type === 'subscribe') {
+        const current = await owned(db.subscriptions, link.item.id)
+        if (!current || JSON.stringify(withoutBook(current)) !== JSON.stringify(link.item)) {
+          throw new Error('契约已变更，无法撤销')
+        }
+        await db.renewals.delete(change.after[0].id)
+        if (link.type === 'subscribe') await db.subscriptions.delete(current.id)
+        else await db.subscriptions.update(current.id, { nextRenewalDate: link.dueDate })
+      } else if (link?.type === 'schedule') {
+        await updateMonthlyReminders(rows => rows.map(row => row.id === link.id && row.handledMonth === link.month
+          ? { ...row, handledMonth: link.previous } : row))
       }
       await db.bills.bulkDelete(ids.filter(id => !before.has(id)))
       await db.bills.bulkPut(change.before.map(scoped))
@@ -290,14 +315,23 @@ export function repositoryForBook(bookId: string) {
         fields.tagIds = tagIds
       }
       if (!existing) {
+        if (type === 'income' && categoryId === resaleCategory(bookId).id && !await owned(db.categories, categoryId)) {
+          await db.categories.add(scoped(resaleCategory(bookId)))
+        }
         await checkReferences(categoryId, accountId, type)
-        if (monthlyReminder && !await markMonthlyReminderHandled(monthlyReminder.id, monthlyReminder.month)) {
-          throw new Error('这项提醒本月已处理或已删除')
+        let link: BillUndoRecord['link']
+        if (monthlyReminder) {
+          const book = await db.books.get(bookId)
+          const schedule = book?.reminder?.schedules?.find(row => row.id === monthlyReminder.id)
+          if (!schedule?.enabled || schedule.categoryId !== categoryId || !await markMonthlyReminderHandled(monthlyReminder.id, monthlyReminder.month)) {
+            throw new Error('这项提醒已处理或已变更')
+          }
+          link = { type: 'schedule', ...monthlyReminder, previous: schedule.handledMonth }
         }
         const bill: Bill = { ...fields, id: id(), source: 'manual', createdAt: new Date().toISOString() }
         if (templateId && await owned(db.templates, templateId)) bill.templateId = templateId
         await db.bills.add(scoped(bill))
-        const undo = await rememberBillChange('save', [], [bill])
+        const undo = await rememberBillChange('save', [], [bill], link)
         return { bill, undo }
       }
       const current = await owned(db.bills, existing.id)
@@ -313,6 +347,50 @@ export function repositoryForBook(bookId: string) {
       await db.bills.put(scoped(updated))
       const undo = await rememberBillChange('save', [withoutBook(current)], [updated])
       return { bill: updated, undo }
+    })
+  }
+
+  async function saveLinkedEntry(input: BillInput, link: EntryLink) {
+    if (link.type === 'schedule') {
+      return saveBillWithUndo(input, undefined, undefined, { id: link.schedule.id, month: input.date.slice(0, 7) })
+    }
+    const { date, amountFen, categoryId, accountId } = input
+    if (date > localDate()) throw new Error('请选择今天或之前的日期')
+    if (input.type !== (link.type === 'sale' ? 'income' : 'expense')) throw new Error('请选择对应的收支分类')
+    const stores = [db.bills, db.billUndo, db.categories, db.accounts, db.renewals, ...(link.type === 'renew' || link.type === 'subscribe'
+      ? [db.subscriptions] : [db.gear, db.books, db.tags, db.templates])]
+    return db.transaction('rw', stores, async () => {
+      if (link.type === 'renew' || link.type === 'subscribe') {
+        if (link.type === 'subscribe' && await inBook(db.subscriptions).filter(row =>
+          row.status === 'active' && searchKey(row.name) === searchKey(link.name)).first()) {
+          throw new Error('已有同名契约，请选择已有契约扣款')
+        }
+        const subscription = link.type === 'renew' ? link.subscription : await saveSubscription({
+          name: link.name, ...subscriptionAppearance(link.name), status: 'active', amountMinor: amountFen,
+          currency: 'CNY', period: link.period, categoryId, accountId, startedAt: date, nextRenewalDate: date,
+          trialEndDate: '', lastUsedDate: '', reminderDays: 3, note: '',
+        })
+        const bill = await confirmRenewal(subscription, amountFen, date, true, input)
+        const updated = await owned(db.subscriptions, subscription.id)
+        if (!updated || updated.categoryId !== categoryId) throw new Error('契约分类已变更，请重新选择')
+        const undo = await rememberBillChange('save', [], [bill], {
+          type: link.type, item: withoutBook(updated), dueDate: subscription.nextRenewalDate,
+        })
+        return { bill, undo }
+      }
+      const result = await saveBillWithUndo(input)
+      let item: GearItem
+      if (link.type === 'purchase') {
+        item = await saveGear({ ...link.gear, priceFen: amountFen, purchaseDate: date }, { billId: result.bill.id })
+      } else {
+        const current = await owned(db.gear, link.gear.id)
+        if (!current || current.status !== 'using' || current.soldBillId) throw new Error('装备已变更，请重新选择')
+        item = await saveGear({ ...withoutBook(current), status: 'sold', soldFen: amountFen, endDate: date }, { existingId: current.id })
+        item.soldBillId = result.bill.id
+        await db.gear.update(item.id, { soldBillId: item.soldBillId })
+      }
+      await db.billUndo.update(bookId, { link: { type: link.type, item } })
+      return result
     })
   }
 
@@ -738,7 +816,7 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function confirmRenewal(selected: Subscription, amountFen: number, paidDate: string, allowEarly = false) {
+  async function confirmRenewal(selected: Subscription, amountFen: number, paidDate: string, allowEarly = false, entry?: BillInput) {
     checkAmount(amountFen)
     const today = localDate()
     if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
@@ -749,12 +827,13 @@ export function repositoryForBook(bookId: string) {
       const dueDate = selected.nextRenewalDate
       const existing = await db.renewals.where('[subscriptionId+dueDate]').equals([current.id, dueDate]).first()
       if (existing || current.nextRenewalDate !== dueDate) throw new Error('此续费周期已处理，请关闭后查看最新日期')
-      await checkReferences(current.categoryId, current.accountId, 'expense')
+      const accountId = entry?.accountId ?? current.accountId
+      await checkReferences(current.categoryId, accountId, 'expense')
       const nextDate = nextRenewal(dueDate, current.period, current.renewalDay)
       const bill: Bill = {
         id: id(), subscriptionId: current.id, source: 'subscription', type: 'expense', amountFen,
-        categoryId: current.categoryId, accountId: current.accountId, date: paidDate,
-        note: current.name + (current.note ? ' · ' + current.note : ''), createdAt: new Date().toISOString(),
+        categoryId: current.categoryId, accountId, date: paidDate, imageData: entry?.imageData,
+        note: entry?.note || current.name + (current.note ? ' · ' + current.note : ''), createdAt: new Date().toISOString(),
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
       await db.bills.add(scoped(bill))
@@ -928,7 +1007,7 @@ export function repositoryForBook(bookId: string) {
     saveTransfer, deleteTransfer: (transferId: string) => deleteOwned(db.transfers, transferId),
     observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
       liveQuery(readBillUndo).subscribe({ next, error }),
-    readSnapshot, saveBillWithUndo, deleteBills, changeBillCategory, undoBillChange,
+    readSnapshot, saveBillWithUndo, saveLinkedEntry, deleteBills, changeBillCategory, undoBillChange,
     saveGear, deleteGear, saveGearCategories,
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,

@@ -227,7 +227,7 @@ export const defaultCategories: Category[] = [
 ].map(([id, name, icon], order) => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))
 defaultCategories.push(...[
   ['salary', '工资', 'briefcase'], ['bonus', '奖金', 'gift'], ['side-job', '兼职', 'laptop'],
-  ['refund', '退款', 'return'], ['income-other', '其他收入', 'more'],
+  ['refund', '退款', 'return'], ['resale', '二手出售', 'bag'], ['income-other', '其他收入', 'more'],
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))
 
 export const defaultAccounts: Account[] = [

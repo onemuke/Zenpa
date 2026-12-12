@@ -4,27 +4,31 @@ import { gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
-import type { Bill, GearItem, Snapshot } from '../data/model'
+import type { Bill, GearInput, GearItem, Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 
-export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved }: {
+export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved, draft }: {
+  draft?: { gear: Partial<GearInput>; select: (gear: GearInput) => void }
   data: Snapshot; item?: GearItem; bill?: Bill; kind: string; today: string; close: () => void; notify: (message: string) => void
   parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired'; saved?: (item: GearItem) => void
 }) {
   const repository = useRepository()
   const categories = data.settings.gearCategories
-  const [kind, setKind] = useState(item?.kind ?? categories.find(row => row.id === initialKind)?.id ?? categories[0].id)
-  const [name, setName] = useState(item?.name ?? bill?.note.trim() ?? '')
-  const [platform, setPlatform] = useState(item?.platform ?? '')
-  const [digital, setDigital] = useState(item?.edition === 'digital')
+  const seed = item ?? draft?.gear
+  const [group, setGroup] = useState(seed?.parentId ?? '')
+  const groups = draft || bill ? data.gear.filter(row => !row.parentId && row.status === 'using' && row.kind !== 'game') : []
+  const [kind, setKind] = useState(seed?.kind ?? categories.find(row => row.id === initialKind)?.id ?? categories[0].id)
+  const [name, setName] = useState(seed?.name ?? bill?.note.trim() ?? '')
+  const [platform, setPlatform] = useState(seed?.platform ?? '')
+  const [digital, setDigital] = useState(seed?.edition === 'digital')
   const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
   const status = action ?? item?.status ?? 'using'
   const [pickingIcon, setPickingIcon] = useState(false)
-  const [icon, setIcon] = useState(item?.icon)
-  const [color, setColor] = useState(item?.color)
+  const [icon, setIcon] = useState(seed?.icon)
+  const [color, setColor] = useState(seed?.color)
   const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
   const parts = item ? data.gear.filter(row => row.parentId === item.id) : []
   const [partsOnly, setPartsOnly] = useState(parts.length > 0 && item?.priceFen === 0)
@@ -32,12 +36,12 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const bundled = bundle?.count ?? 0
   const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
     && (!row.parentId || data.gear.some(root => root.id === row.parentId && root.status === 'using')))
-  const [price, setPrice] = useState(item ? inputAmount(item.priceFen) : bill ? inputAmount(bill.amountFen) : '')
-  const [purchaseDate, setPurchaseDate] = useState(item?.purchaseDate ?? bill?.date ?? today)
+  const [price, setPrice] = useState(seed?.priceFen !== undefined ? inputAmount(seed.priceFen) : bill ? inputAmount(bill.amountFen) : '')
+  const [purchaseDate, setPurchaseDate] = useState(seed?.purchaseDate ?? bill?.date ?? today)
   const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
   const [endDate, setEndDate] = useState(item?.endDate ?? today)
-  const [note, setNote] = useState(item?.note ?? '')
-  const [imageData, setImageData] = useState(item?.imageData ?? bill?.imageData)
+  const [note, setNote] = useState(seed?.note ?? '')
+  const [imageData, setImageData] = useState(seed?.imageData ?? bill?.imageData)
   const [syncPurchase, setSyncPurchase] = useState(false)
   const [syncSale, setSyncSale] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -51,7 +55,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const saleAmount = parseAmount(salePrice)
   const saleNet = action === 'sold' && bundle && saleAmount !== null ? bundle.net - saleAmount : undefined
   const title = action === 'sold' ? '出售装备' : action === 'retired' ? '淘汰装备' : item ? '编辑装备'
-    : replace ? '更换配件' : parent ? '新增配件' : bill ? '收入装备库' : '新增装备'
+    : replace ? '更换配件' : parent ? '新增配件' : bill || draft ? '收入装备库' : '新增装备'
 
   function attachImage(file: File) {
     if (busy) return
@@ -75,12 +79,19 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
       if (amount === null || (sold && syncSale && !amount)) {
         throw new Error(syncSale ? '同步收入时，卖出价须大于 0' : '请输入有效的卖出价')
       }
-      const result = await repository.saveGear({
-        name, kind, priceFen, purchaseDate, status, note, imageData, icon, color, parentId: parent?.id ?? item?.parentId,
+      const gear: GearInput = {
+        name, kind, priceFen, purchaseDate, status, note, imageData, icon, color, parentId: parent?.id ?? (group || undefined),
         soldFen: status === 'sold' ? amount : undefined, endDate: status === 'using' ? undefined : endDate,
         platform: kind === 'game' ? platform : undefined,
         edition: kind === 'game' ? digital ? 'digital' : 'physical' : undefined,
-      }, {
+      }
+      if (draft) {
+        if (!name.trim() || priceFen <= 0) throw new Error('请填写名称和购入价')
+        draft.select(gear)
+        close()
+        return
+      }
+      const result = await repository.saveGear(gear, {
         existingId: item?.id, billId: bill?.id, syncPurchase, syncSale: sold && syncSale && !saleAlreadyRecorded,
         replace: replace && { id: replace.id, action: disposition, soldFen: amount },
       })
@@ -131,7 +142,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             {kind === 'game' && <>
               <div className="segmented gear-kinds" role="group" aria-label="游戏版本">
                 <button type="button" aria-pressed={!digital} onClick={() => setDigital(false)}>实体版</button>
-                <button type="button" aria-pressed={digital} disabled={status === 'sold' || !!parent || !!item?.parentId} onClick={() => setDigital(true)}>数字版</button>
+                <button type="button" aria-pressed={digital} disabled={status === 'sold' || !!parent || !!item?.parentId} onClick={() => { setGroup(''); setDigital(true) }}>数字版</button>
               </div>
               <label className="field">平台<input value={platform} maxLength={30} list="gear-platforms"
                 onChange={e => setPlatform(e.target.value)} /></label>
@@ -145,7 +156,13 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<input type="date" value={purchaseDate} required min="0001-01-01" max={today}
                 onChange={event => setPurchaseDate(event.currentTarget.value)} /></label>
             </div>
-            {!parent && !bill && kind !== 'game' && (!item || !!parts.length) && <label className="gear-sync">
+            {!!groups.length && !(kind === 'game' && digital) && <label className="field">所属装备
+              <Select aria-label="所属装备" value={group} onChange={event => setGroup(event.target.value)}>
+                <option value="">独立装备</option>
+                {groups.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </Select>
+            </label>}
+            {!draft && !parent && !bill && kind !== 'game' && (!item || !!parts.length) && <label className="gear-sync">
               <input type="checkbox" checked={partsOnly} onChange={event => {
                 setPartsOnly(event.target.checked)
                 if (event.target.checked) setSyncPurchase(false)
@@ -155,7 +172,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               配置合计 {money(bundle.current - item.priceFen + (partsOnly ? 0 : parseAmount(price) ?? 0))}
             </strong>}
             {purchaseAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
-              : !item && !partsOnly && <label className="gear-sync">
+              : !draft && !item && !partsOnly && <label className="gear-sync">
                 <input type="checkbox" checked={syncPurchase} onChange={event => setSyncPurchase(event.target.checked)} />
                 同步记一笔支出
               </label>}
@@ -203,7 +220,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         <footer className="sheet-footer">
           {item && !action && <button type="button" className="icon-button danger-text" aria-label="删除装备" disabled={busy}
             onClick={() => setConfirm(true)}><Icon name="delete" size={20} /></button>}
-          <button className="primary-button" type="submit" disabled={busy}>{task.busy ? '保存中…' : action === 'sold' ? '确认出售' : action === 'retired' ? '确认淘汰' : replace ? '确认更换' : '保存装备'}</button>
+          <button className="primary-button" type="submit" disabled={busy}>{task.busy ? '保存中…' : action === 'sold' ? '确认出售' : action === 'retired' ? '确认淘汰' : replace ? '确认更换' : draft ? '带入账单' : '保存装备'}</button>
         </footer>
       </form>
     </Sheet>
