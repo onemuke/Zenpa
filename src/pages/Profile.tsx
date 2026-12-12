@@ -12,7 +12,7 @@ import { workspaceRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
 import type { BillType, Category, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
 import { getAutoBackupState, observeAutoBackup, writeAutoBackup } from '../native/auto-backup'
-import { requestBookieNotifications } from '../native/notifications'
+import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
@@ -195,7 +195,7 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在准备备份…')
-            download(`Bookie-备份-${localDate()}.json`, createBackup(await workspaceRepository.createWorkspaceBackup()), 'application/json;charset=utf-8')
+            download(`钱波-备份-${localDate()}.json`, createBackup(await workspaceRepository.createWorkspaceBackup()), 'application/json;charset=utf-8')
             notify('已开始下载 JSON 备份')
           })}>
           <span className="record-icon"><Icon name="download" size={20} /></span>
@@ -203,13 +203,13 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={() => fileInput.current?.click()}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>从 JSON 恢复</strong><small>选择 Bookie 导出的备份文件</small></span>
+          <span className="row-copy"><strong>从 JSON 恢复</strong><small>选择钱波导出的备份文件</small></span>
         </button>
         <input ref={fileInput} type="file" hidden accept=".json,application/json" onChange={pick} />
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在读取账单…')
-            download(`Bookie-账单-${localDate()}.csv`, createCsv(await repository.readSnapshot()), 'text/csv;charset=utf-8')
+            download(`钱波-账单-${localDate()}.csv`, createCsv(await repository.readSnapshot()), 'text/csv;charset=utf-8')
             notify('已开始下载账单 CSV')
           })}>
           <span className="record-icon"><Icon name="csv" size={20} /></span>
@@ -224,7 +224,7 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
       {Capacitor.isNativePlatform() && <section className="card settings-card auto-backup">
         <div className="row-copy">
           <strong>自动备份</strong>
-          <small>Documents/Bookie/</small>
+          <small>Documents/Zenpa/</small>
           <small>{backup.at ? '上次备份 ' + new Date(backup.at).toLocaleString('zh-CN') : '尚未备份'}
             {backup.failed && ' · 待重试'}</small>
         </div>
@@ -279,7 +279,7 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
               const enabled = event.currentTarget.checked
               void task.run(async () => {
                 await repository.saveReminder({ enabled })
-                if (enabled) void requestBookieNotifications(notify)
+                if (enabled) void requestZenpaNotifications(notify)
               })
             }} />
         </label>
@@ -344,7 +344,7 @@ function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: stri
                 const enabled = event.currentTarget.checked
                 void task.run(async () => {
                   await repository.setMonthlyReminderEnabled(row.id, enabled)
-                  if (enabled) void requestBookieNotifications(notify)
+                  if (enabled) void requestZenpaNotifications(notify)
                 })
               }} />
           </label>
@@ -388,7 +388,7 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
             accountId: account?.id, amountFen, note, enabled: item?.enabled ?? true }, item?.id)
           close()
           notify('日程已保存')
-          if (item?.enabled !== false) void requestBookieNotifications(notify)
+          if (item?.enabled !== false) void requestZenpaNotifications(notify)
         })
       }}>
         <div className="sheet-scroll field-grid monthly-reminder-form">

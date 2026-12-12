@@ -28,7 +28,7 @@ export const feedbackMotion = {
   exit: { opacity: 0, y: 3, transition: { duration: motionTime.micro, ease: motionEase } },
 }
 
-const preferenceKey = 'bookie-reduce-motion'
+const preferenceKey = 'zenpa-reduce-motion'
 const query = '(prefers-reduced-motion: reduce)'
 const cssNames = ['micro', 'sheet', 'close', 'data'] as const
 const AnimationContext = createContext({

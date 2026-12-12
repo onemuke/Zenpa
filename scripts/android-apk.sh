@@ -8,12 +8,12 @@ if [ ! -f android/keystore.properties ]; then
 fi
 
 if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = Darwin ]; then
-  if bookie_jdk=$(/usr/libexec/java_home -F -v 21 2>/dev/null); then
-    export JAVA_HOME="$bookie_jdk"
+  if zenpa_jdk=$(/usr/libexec/java_home -F -v 21 2>/dev/null); then
+    export JAVA_HOME="$zenpa_jdk"
   elif command -v brew >/dev/null 2>&1; then
-    bookie_jdk="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
-    if [ -x "$bookie_jdk/bin/java" ]; then
-      export JAVA_HOME="$bookie_jdk"
+    zenpa_jdk="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
+    if [ -x "$zenpa_jdk/bin/java" ]; then
+      export JAVA_HOME="$zenpa_jdk"
     fi
   fi
 fi

@@ -31,7 +31,7 @@ const legacyBill = {
   date, note: '旧数据', source: 'manual', createdAt: '2025-03-01T08:00:00.000Z',
 }
 async function createLegacyDatabase() {
-  const old = new Dexie('bookie')
+  const old = new Dexie('zenpa')
   old.version(1).stores({
     bills: 'id, date, categoryId, accountId', categories: 'id, type', accounts: 'id',
     subscriptions: 'id, categoryId, accountId', renewals: 'id, &[subscriptionId+dueDate], subscriptionId', settings: 'id',
@@ -51,7 +51,7 @@ async function createLegacyDatabase() {
   await old.table('settings').add({ id: 'app', defaultAccountId: 'wechat' })
   old.close()
   return JSON.stringify({
-    format: 'bookie-backup', version: '0.1.0', schemaVersion: 1, exportedAt: legacyBill.createdAt,
+    format: 'zenpa-backup', version: '0.1.0', schemaVersion: 1, exportedAt: legacyBill.createdAt,
     data: { bills: [legacyBill], accounts, categories, subscriptions: [], renewals: [], settings: { defaultAccountId: 'wechat' } },
   })
 }

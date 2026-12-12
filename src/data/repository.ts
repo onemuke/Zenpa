@@ -37,7 +37,7 @@ type Stored<T> = T & { bookId: string }
 const legacyLedgerTables = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates'] as const
 const ledgerTables = [...legacyLedgerTables, 'gear'] as const
 
-class BookieDatabase extends Dexie {
+class ZenpaDatabase extends Dexie {
   declare tags: Table<Stored<Tag>, string>
   declare templates: Table<Stored<Template>, string>
   declare budgets: Table<Stored<Budget>, string>
@@ -53,7 +53,7 @@ class BookieDatabase extends Dexie {
   declare settings: Table<SettingsRow, 'app'>
 
   constructor() {
-    super('bookie')
+    super('zenpa')
     this.version(1).stores({
       bills: 'id, date, categoryId, accountId',
       categories: 'id, type',
@@ -104,7 +104,7 @@ class BookieDatabase extends Dexie {
   }
 }
 
-const db = new BookieDatabase()
+const db = new ZenpaDatabase()
 const id = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')

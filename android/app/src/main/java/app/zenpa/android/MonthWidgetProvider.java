@@ -1,4 +1,4 @@
-package app.bookie.android;
+package app.zenpa.android;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -19,9 +19,9 @@ import java.util.Calendar;
 import java.util.Locale;
 
 public class MonthWidgetProvider extends AppWidgetProvider {
-    static final String RECORD = "app.bookie.android.widget.RECORD";
-    static final String LEDGER = "app.bookie.android.widget.LEDGER";
-    private static final String ROLLOVER = "app.bookie.android.widget.ROLLOVER";
+    static final String RECORD = "app.zenpa.android.widget.RECORD";
+    static final String LEDGER = "app.zenpa.android.widget.LEDGER";
+    private static final String ROLLOVER = "app.zenpa.android.widget.ROLLOVER";
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
 
     static SharedPreferences preferences(Context context) {

@@ -1,4 +1,4 @@
-package app.bookie.android;
+package app.zenpa.android;
 
 import android.graphics.Color;
 import android.os.Build;
@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
         bars.setAppearanceLightNavigationBars(false);
 
         WebView webView = getBridge().getWebView();
+        webView.setBackgroundColor(getColor(R.color.zenpa_yellow));
         View container = (View) webView.getParent();
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         container.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -87,7 +88,7 @@ public class MainActivity extends BridgeActivity {
                 root.style.setProperty('--native-safe-left', '%spx');
                 root.style.setProperty('--native-safe-right', '%spx');
                 root.toggleAttribute('data-native-keyboard', %s);
-                window.dispatchEvent(new Event('bookie:insets'));
+                window.dispatchEvent(new Event('zenpa:insets'));
             })();
             """, safeArea.top / density, safeArea.bottom / density,
                 safeArea.left / density, safeArea.right / density, keyboardVisible), null);

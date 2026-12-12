@@ -1,4 +1,4 @@
-package app.bookie.android;
+package app.zenpa.android;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -10,6 +10,20 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "MonthWidget")
 public class MonthWidgetPlugin extends Plugin {
+    private static boolean firstLaunch = true;
+    private boolean awaitingLaunch = true;
+    private String widgetAction;
+
+    @PluginMethod
+    public synchronized void launch(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("mode", widgetAction != null ? widgetAction : firstLaunch ? "cold" : "resume");
+        firstLaunch = false;
+        awaitingLaunch = false;
+        widgetAction = null;
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void sync(PluginCall call) {
         boolean masked = call.getBoolean("masked", true);
@@ -33,14 +47,18 @@ public class MonthWidgetPlugin extends Plugin {
     }
 
     @Override
-    protected void handleOnNewIntent(Intent intent) {
+    protected synchronized void handleOnNewIntent(Intent intent) {
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         String action = intent.getAction();
         if (!MonthWidgetProvider.RECORD.equals(action) && !MonthWidgetProvider.LEDGER.equals(action)) return;
         intent.setAction(null);
+        String target = MonthWidgetProvider.RECORD.equals(action) ? "record" : "ledger";
+        if (awaitingLaunch) {
+            widgetAction = target;
+            return;
+        }
         JSObject event = new JSObject();
-        event.put("action", MonthWidgetProvider.RECORD.equals(action) ? "record" : "ledger");
-        // BridgeActivity also delivers the initial intent here, before React has mounted.
+        event.put("action", target);
         notifyListeners("open", event, true);
     }
 }

@@ -133,15 +133,15 @@ function readRows<T extends { id: string }>(
 
 export function createBackup(data: WorkspaceBackup) {
   return JSON.stringify({
-    format: 'bookie-backup', version: APP_VERSION, schemaVersion: SCHEMA_VERSION,
+    format: 'zenpa-backup', version: APP_VERSION, schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(), data,
   }, null, 2)
 }
 
 export function readBackup(json: string): WorkspaceBackup {
   let file: unknown
-  try { file = JSON.parse(json.replace(/^\uFEFF/, '')) } catch { throw new Error('请选择有效的 Bookie JSON 备份文件') }
-  if (!object(file) || file.format !== 'bookie-backup') throw new Error('请选择 Bookie 导出的 JSON 备份文件')
+  try { file = JSON.parse(json.replace(/^\uFEFF/, '')) } catch { throw new Error('请选择有效的钱波 JSON 备份文件') }
+  if (!object(file) || file.format !== 'zenpa-backup') throw new Error('请选择钱波导出的 JSON 备份文件')
   if (!nonempty(file.version) || !timestamp(file.exportedAt)) throw new Error('备份文件缺少版本或导出时间')
   if (typeof file.schemaVersion !== 'number' || !Number.isInteger(file.schemaVersion) || file.schemaVersion < 1 || file.schemaVersion > SCHEMA_VERSION) throw new Error('此备份的数据结构版本与当前版本不兼容')
   if (!object(file.data)) throw new Error('备份文件缺少数据')

@@ -5,9 +5,9 @@ import { localDate, validDate } from '../data/format'
 import { workspaceRepository } from '../data/repository'
 
 const directory = Directory.Documents
-const folder = 'Bookie'
-const backupKey = 'bookie:auto-backup'
-const backupEvent = 'bookie:auto-backup-status'
+const folder = 'Zenpa'
+const backupKey = 'zenpa:auto-backup'
+const backupEvent = 'zenpa:auto-backup-status'
 type BackupState = { day?: string; digest?: string; at?: number; failed?: boolean }
 
 function readState(): BackupState {
@@ -37,7 +37,7 @@ export function writeAutoBackup(manual = false) {
     const snapshot = await workspaceRepository.createWorkspaceBackup()
     const checksum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(snapshot))))
     const digest = Array.from(checksum, byte => byte.toString(16).padStart(2, '0')).join('')
-    const path = folder + '/bookie-backup-' + day + '.json'
+    const path = folder + '/zenpa-backup-' + day + '.json'
     const exists = state.day === day && state.digest === digest && await Filesystem.stat({ path, directory })
       .then(() => true).catch(() => false)
     if (!exists) {
@@ -53,7 +53,7 @@ export function writeAutoBackup(manual = false) {
     }
     if (!exists || state.failed) {
       const { files } = await Filesystem.readdir({ path: folder, directory })
-      const backups = files.filter(file => file.type === 'file' && /^bookie-backup-\d{4}-\d{2}-\d{2}\.json$/.test(file.name)
+      const backups = files.filter(file => file.type === 'file' && /^zenpa-backup-\d{4}-\d{2}-\d{2}\.json$/.test(file.name)
         && validDate(file.name.slice(14, 24))).map(file => file.name).sort().reverse()
       for (const file of backups.slice(3)) await Filesystem.deleteFile({ path: folder + '/' + file, directory })
       if (state.failed) updateState({ ...state, failed: false })

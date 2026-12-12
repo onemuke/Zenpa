@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Bookie</string>
-    <string name="title_activity_main">Bookie</string>
-    <string name="package_name">app.bookie.android</string>
-    <string name="custom_url_scheme">app.bookie.android</string>
+    <string name="app_name">钱波</string>
+    <string name="title_activity_main">钱波</string>
+    <string name="package_name">app.zenpa.android</string>
+    <string name="custom_url_scheme">app.zenpa.android</string>
     <string name="widget_name">本月收支</string>
     <string name="widget_month">%1$d月</string>
     <string name="widget_expense">本月支出</string>

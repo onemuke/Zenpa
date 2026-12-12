@@ -13,7 +13,7 @@ import {
 } from '../data/subscriptions'
 import type { SubscriptionEvent } from '../data/subscriptions'
 import { triggerFeedback } from '../native/feedback'
-import { requestBookieNotifications } from '../native/notifications'
+import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, motionSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Empty, MonthControl, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
@@ -209,7 +209,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
         setFilter('all')
         setTicketId(item.id)
         open(item)
-        if (item.status === 'active') void requestBookieNotifications(notify)
+        if (item.status === 'active') void requestZenpaNotifications(notify)
       }} />}</DialogPresence>
     <DialogPresence>{payment && <PaymentEditor key="quick-payment" item={payment} today={today}
       allowEarly={payment.nextRenewalDate > today} close={() => setPayment(null)}

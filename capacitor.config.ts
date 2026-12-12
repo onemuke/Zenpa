@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
-  appId: 'app.bookie.android',
-  appName: 'Bookie',
+  appId: 'app.zenpa.android',
+  appName: '钱波',
   webDir: 'dist',
   server: { androidScheme: 'https', hostname: 'localhost' },
   android: { backgroundColor: '#ffe000' },

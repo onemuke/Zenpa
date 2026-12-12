@@ -13,7 +13,7 @@ const browserPath = process.env.CHROME_PATH || [
 if (!browserPath) throw new Error('请安装 Chrome，或通过 CHROME_PATH 指定 Chromium 可执行文件')
 if (!globalThis.WebSocket) throw new Error('运行浏览器测试需要 Node.js 22 或以上')
 
-const profile = await mkdtemp(resolve('.bookie-test-'))
+const profile = await mkdtemp(resolve('.zenpa-test-'))
 let vite
 let browser
 let socket

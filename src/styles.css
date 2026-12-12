@@ -2785,3 +2785,64 @@ button.stats-radar-label:hover, button.stats-radar-label:focus-visible { border-
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
 }
 .auto-backup .row-copy { flex-basis: 155px; }
+
+/* Cold launch */
+.startup {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none;
+  display: grid; place-items: center; background: var(--yellow);
+}
+.startup-playing { animation: startup-exit 205ms 845ms ease-in both; }
+.startup-playing::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 34vw; transform-origin: top left;
+  background: var(--p4-bars); border-inline: 8px solid var(--ink);
+  animation: startup-cut 205ms 845ms ease-in both;
+}
+.startup-mark { position: relative; width: min(71vw, 61vh, 360px); aspect-ratio: .93; animation: startup-zoom 245ms 805ms ease-in both; }
+.startup-tv { display: block; width: 100%; animation: startup-pop 450ms both; }
+.startup-screen { animation: startup-hide 1ms 424ms forwards; }
+.startup-light { transform-origin: 510px 700px; animation: startup-light 130ms 130ms both; }
+.startup-signal { animation: startup-flash 95ms 200ms step-end both; }
+.startup-yen { transform-origin: 510px 700px; animation: startup-stamp 132ms 292ms both; }
+.startup-ray { animation: startup-hide 1ms 380ms both; }
+.startup-ray:nth-child(2) { animation-delay: 425ms; }
+.startup-ray:nth-child(3) { animation-delay: 470ms; }
+.startup-title {
+  position: absolute; width: 100%; left: 0; bottom: 1%; overflow: visible;
+  transform: rotate(-6deg) skewX(-19deg); animation: startup-title 210ms 400ms both;
+}
+.startup-testcard { animation: startup-stamp 115ms 525ms both; transform-box: fill-box; transform-origin: center; }
+@keyframes startup-pop {
+  0% { transform: translateY(12%) rotate(15deg) scale(.05); }
+  25% { transform: rotate(-3deg) scale(1.07); }
+  42%, 74%, 100% { transform: none; }
+  81% { transform: translateY(2%) rotate(3deg) scale(.96); }
+  91% { transform: rotate(-2deg) scale(1.02); }
+}
+@keyframes startup-light {
+  0% { transform: scale(0, .012); }
+  40% { transform: scale(1, .012); }
+  100% { transform: none; }
+}
+@keyframes startup-flash { 0%, 100% { opacity: 0; } 1% { opacity: 1; } }
+@keyframes startup-stamp {
+  0% { opacity: 0; transform: scale(2); }
+  12% { opacity: 1; }
+  65% { transform: scale(.93); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes startup-hide { to { opacity: 0; } }
+@keyframes startup-title {
+  from { translate: -115% 44%; opacity: 0; }
+  40% { opacity: 1; }
+  75% { translate: 5% -3%; }
+  to { translate: 0; }
+}
+@keyframes startup-zoom { to { transform: scale(2.2) rotate(-5deg); } }
+@keyframes startup-exit {
+  from { clip-path: polygon(calc(-34vw - 16vh) 0, 100% 0, 100% 100%, -34vw 100%); }
+  to { clip-path: polygon(100% 0, 100% 0, 100% 100%, calc(100vw + 16vh) 100%); }
+}
+@keyframes startup-cut {
+  from { transform: translateX(calc(-34vw - 16vh)) skewX(9deg); }
+  to { transform: translateX(100vw) skewX(9deg); }
+}

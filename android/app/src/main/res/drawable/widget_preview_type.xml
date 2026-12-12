@@ -14,7 +14,7 @@
             M25,59 Q27,56 27,52 V47 H35 V58 H32 M27,51 H35 M27,54 H35
             M38,49 H49 M43.5,46 V52 M39,52 H48 Q46,57 38,59 M40,53 Q43,57 49,59
             M52,48 V52 H61 V48 M56.5,46 V58 M51.5,54 V58 H61.5 V54" />
-    <path android:strokeColor="@color/bookie_yellow" android:strokeWidth="1.6"
+    <path android:strokeColor="@color/zenpa_yellow" android:strokeWidth="1.6"
         android:pathData="M12,115 H23 M17.5,112 V125 M17.5,115 L12,122 M17.5,115 L23,122 M14,121 H21
             M25,125 Q27,122 27,118 V113 H35 V124 H32 M27,117 H35 M27,120 H35
             M38,114 V121 L41,120 M41,112 V125 M45,112 L43,118 M44,115 H50 M49,115 Q48,122 43,125 M44,117 Q45,122 50,125

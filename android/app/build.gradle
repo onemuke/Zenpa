@@ -7,11 +7,11 @@ if (signingFile.isFile()) {
 }
 
 android {
-    namespace = "app.bookie.android"
+    namespace = "app.zenpa.android"
     compileSdk = rootProject.ext.compileSdkVersion
     buildToolsVersion = '36.0.0'
     defaultConfig {
-        applicationId "app.bookie.android"
+        applicationId "app.zenpa.android"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2

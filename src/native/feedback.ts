@@ -3,8 +3,8 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 
 type Feedback = 'key' | 'select' | 'card' | 'success' | 'income' | 'danger' | 'undo'
 
-const soundKey = 'bookie:sound-enabled'
-const hapticsKey = 'bookie:haptics-enabled'
+const soundKey = 'zenpa:sound-enabled'
+const hapticsKey = 'zenpa:haptics-enabled'
 const temporary = new Map<string, boolean>()
 
 function enabled(key: string) {

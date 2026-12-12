@@ -3,10 +3,12 @@ import { localDate, money, shiftMonth, summarize } from '../data/format'
 import type { Snapshot } from '../data/model'
 
 export type WidgetAction = 'ledger' | 'record'
+export type LaunchMode = WidgetAction | 'cold' | 'resume'
 type MonthSummary = { month: string; expense: string; income: string }
 type WidgetData = { masked: true } | { masked: false; current: MonthSummary; next: MonthSummary }
 
 export const monthWidget = registerPlugin<{
+  launch(): Promise<{ mode: LaunchMode }>
   sync(data: WidgetData): Promise<void>
   addListener(event: 'open', listener: (event: { action: WidgetAction }) => void): Promise<PluginListenerHandle>
 }>('MonthWidget')

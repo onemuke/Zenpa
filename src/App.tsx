@@ -16,8 +16,9 @@ import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
 import { writeAutoBackup } from './native/auto-backup'
 import { triggerFeedback } from './native/feedback'
-import { monthWidget, syncMonthWidget, type WidgetAction } from './native/month-widget'
-import { notificationPermissionEvent, notificationPlan, syncBookieNotifications } from './native/notifications'
+import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
+import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
+import { Startup } from './ui/Startup'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Calendar } from './pages/Calendar'
@@ -46,7 +47,31 @@ type Launch = { icon: Shortcut; x: number; y: number }
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
 
+const nativeLaunch = Capacitor.getPlatform() === 'android'
+  ? monthWidget.launch().then(result => result.mode).catch(() => 'resume' as const)
+  : null
+
 export default function App() {
+  const { reduced } = useAnimationPreference()
+  const [mode, setMode] = useState<LaunchMode | undefined>(() => {
+    if (nativeLaunch) return undefined
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
+    return navigation?.type === 'navigate' ? 'cold' : 'resume'
+  })
+  const [finished, setFinished] = useState(reduced || document.hidden)
+  const finish = useCallback(() => {
+    setFinished(true)
+    setMode(current => current === 'record' ? 'resume' : current)
+  }, [])
+  useEffect(() => {
+    void nativeLaunch?.then(setMode)
+  }, [])
+  useEffect(() => {
+    if (finished || mode !== 'cold') return
+    if (reduced) finish()
+    document.addEventListener('visibilitychange', finish)
+    return () => document.removeEventListener('visibilitychange', finish)
+  }, [mode, finished, reduced, finish])
   const [workspace, setWorkspace] = useState<Workspace>()
   const [error, setError] = useState('')
   const startup = useRef<Promise<void>>(undefined)
@@ -64,11 +89,14 @@ export default function App() {
   if (error) return <main className="app-shell"><div className="card load-state" role="alert"><p>{error}</p>
     <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
   </div></main>
-  if (!workspace) return <p className="load-state" role="status">正在打开账本…</p>
-  return <BookApp key={workspace.activeBookId} workspace={workspace} />
+  return <>
+    {workspace && <BookApp key={workspace.activeBookId} workspace={workspace} mode={mode} finish={finish} />}
+    {!mode && <div className="startup" aria-hidden="true" />}
+    {mode === 'cold' && !finished && !reduced && <Startup finish={finish} />}
+  </>
 }
 
-function BookApp({ workspace }: { workspace: Workspace }) {
+function BookApp({ workspace, mode, finish }: { workspace: Workspace; mode?: LaunchMode; finish: () => void }) {
   const book = workspace.books.find(row => row.id === workspace.activeBookId)!
   const repository = useMemo(() => repositoryForBook(book.id), [book.id])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -156,7 +184,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     [settings, subscriptions, book.id, now])
   useEffect(() => {
     if (!plan || !Capacitor.isNativePlatform()) return
-    const sync = () => { if (!document.hidden) syncBookieNotifications(plan) }
+    const sync = () => { if (!document.hidden) syncZenpaNotifications(plan) }
     sync()
     document.addEventListener('visibilitychange', sync)
     window.addEventListener(notificationPermissionEvent, sync)
@@ -260,7 +288,13 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     setMonth(value)
   }, [month, page])
 
+  useLayoutEffect(() => {
+    if (mode === 'record') setEditor({ date: localDate(), session: ++editorSequence.current })
+    if (mode === 'record' || readError) finish()
+  }, [mode, readError, finish])
+
   const onWidgetOpen = useEffectEvent((action: WidgetAction) => {
+    finish()
     const date = localDate()
     setClock(Math.floor(Date.now() / 60_000))
     setSearchOpen(false)
@@ -370,7 +404,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
         <main className="main-content" aria-busy={!data && !readError}>
           {readError ? <div className="card load-state" role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
-          </div> : !data ? <p className="load-state" role="status">正在打开账本…</p> : (
+          </div> : !data ? null : (
             <>
               <AnimatePresence initial={false} mode="popLayout" custom={pageDirection}>
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}

@@ -58,7 +58,7 @@
         <TextView
             style="@style/WidgetLine"
             android:layout_weight="11"
-            android:textColor="@color/bookie_yellow"
+            android:textColor="@color/zenpa_yellow"
             android:text="@string/widget_income" />
 
         <TextView

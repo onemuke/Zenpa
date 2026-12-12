@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 
 function offlineShell(): Plugin {
   return {
-    name: 'bookie-offline-shell',
+    name: 'zenpa-offline-shell',
     apply: 'build',
     generateBundle: {
       order: 'post',
@@ -15,7 +15,7 @@ function offlineShell(): Plugin {
         for (const char of key) version = Math.imul(version ^ char.charCodeAt(0), 16777619)
         const source = [
           'const scope = self.registration.scope;',
-          'const prefix = "bookie-shell:" + scope + ":";',
+          'const prefix = "zenpa-shell:" + scope + ":";',
           'const cacheName = prefix + ' + JSON.stringify((version >>> 0).toString(36)) + ';',
           'const shell = new URL("./", scope).href;',
           'const index = new URL("index.html", scope).href;',

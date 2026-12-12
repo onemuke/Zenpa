@@ -7,17 +7,17 @@ import { monthlyReminderDate } from '../data/reminders'
 
 const range = 100_000_000
 type PlannedNotification = LocalNotificationSchema & { nextMonth?: Date }
-export const notificationPermissionEvent = 'bookie:notification-permission'
+export const notificationPermissionEvent = 'zenpa:notification-permission'
 
-export async function requestBookieNotifications(notify: (text: string) => void) {
+export async function requestZenpaNotifications(notify: (text: string) => void) {
   if (!Capacitor.isNativePlatform()) return
   try {
     const current = await LocalNotifications.checkPermissions()
     const { display } = current.display.startsWith('prompt') ? await LocalNotifications.requestPermissions() : current
-    if (display !== 'granted') notify('请在系统设置中开启 Bookie 通知')
+    if (display !== 'granted') notify('请在系统设置中开启钱波通知')
     window.dispatchEvent(new Event(notificationPermissionEvent))
   } catch {
-    notify('请在系统设置中检查 Bookie 通知')
+    notify('请在系统设置中检查钱波通知')
   }
 }
 
@@ -72,7 +72,7 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
 }
 
 let reconcile = Promise.resolve()
-export function syncBookieNotifications(plan: PlannedNotification[]) {
+export function syncZenpaNotifications(plan: PlannedNotification[]) {
   if (!Capacitor.isNativePlatform()) return
   reconcile = reconcile.then(async () => {
     const { display } = await LocalNotifications.checkPermissions()

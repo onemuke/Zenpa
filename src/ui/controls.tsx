@@ -172,13 +172,13 @@ export function Sheet({ title, close, onBack, children, busy, compact = false, f
     resize()
     viewport?.addEventListener('resize', resize)
     viewport?.addEventListener('scroll', fit)
-    window.addEventListener('bookie:insets', resize)
+    window.addEventListener('zenpa:insets', resize)
     element.addEventListener('focusin', keepFieldVisible)
     return () => {
       cancelAnimationFrame(focusFrame)
       viewport?.removeEventListener('resize', resize)
       viewport?.removeEventListener('scroll', fit)
-      window.removeEventListener('bookie:insets', resize)
+      window.removeEventListener('zenpa:insets', resize)
       element.removeEventListener('focusin', keepFieldVisible)
       if (element.open) element.close()
     }

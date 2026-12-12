@@ -6,7 +6,7 @@
     <!-- Offset ink silhouette and the diagonal cut between the two totals. -->
     <path android:fillColor="#111111"
         android:pathData="M23,1 H134 Q148,1 154,12 Q159,17 159,27 V134 Q159,159 134,159 H27 Q16,159 9,151 Q1,145 1,134 V23 Q1,1 23,1 Z" />
-    <path android:fillColor="@color/bookie_yellow"
+    <path android:fillColor="@color/zenpa_yellow"
         android:pathData="M23,4 H133 Q152,4 152,23 V98 L105,102 111,97 4,106 V23 Q4,4 23,4 Z" />
     <path android:fillColor="#FFFFFF"
         android:pathData="M4,106 L111,97 105,102 152,98 V101 L96,107 102,102 4,109 Z" />
