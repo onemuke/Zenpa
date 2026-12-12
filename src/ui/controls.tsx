@@ -1,9 +1,7 @@
 import { Icon } from './icons'
-import { LayoutGroup, m, usePresence } from 'motion/react'
+import { m, usePresence } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { billTypes, billTypeLabels } from '../data/model'
-import type { BillType } from '../data/model'
 import { monthLabel, shiftMonth } from '../data/format'
 import { useBackHandler } from '../native/back-stack'
 
@@ -40,15 +38,15 @@ export function errorText(cause: unknown) {
   return error?.message || '操作未完成，请重试'
 }
 
-export function SubHeader({ title, back, action, backLabel = '我的' }: {
-  title: string; back: () => void; action?: ReactNode; backLabel?: string
+export function SubHeader({ title, back, action, children, backLabel = '我的' }: {
+  title: string; back: () => void; action?: ReactNode; children?: ReactNode; backLabel?: string
 }) {
-  return <header className="p4-sub-hero">
+  return <header className="detail-toolbar profile-toolbar" aria-label={title}>
     <button type="button" className="icon-button ledger-back-button" aria-label={'返回' + backLabel} onClick={back}>
       <Icon name="arrow-left" size={20} />
     </button>
-    <h1>{title}</h1>
-    {action && <div className="p4-sub-action">{action}</div>}
+    {children}
+    {action}
   </header>
 }
 
@@ -89,26 +87,6 @@ export function MonthControl({ month, onChange, trigger }: {
         </div>
       </Sheet>}</DialogPresence>
     </>
-  )
-}
-
-export function TypeSwitch({ value, onChange, all = false, locked = false }: {
-  value: BillType | 'all'; onChange: (value: BillType | 'all') => void; all?: boolean; locked?: boolean
-}) {
-  const groupId = useId()
-  const { reduced } = useAnimationPreference()
-  const options = all ? (['all', ...billTypes] as const) : billTypes
-  return (
-    <LayoutGroup id={groupId}><div className="segmented type-switch" role="group" aria-label="收支类型">
-      {options.map(type => (
-        <button type="button" key={type} aria-pressed={type === value} disabled={locked && type !== value}
-          onClick={() => onChange(type)}>
-          {type === value && <m.span className="segmented-indicator" layoutId={reduced ? undefined : 'selected'}
-            transition={motionSpring} aria-hidden="true" />}
-          <span>{type === 'all' ? '全部' : billTypeLabels[type]}</span>
-        </button>
-      ))}
-    </div></LayoutGroup>
   )
 }
 

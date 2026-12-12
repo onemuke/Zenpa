@@ -9,26 +9,28 @@ import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
 import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import { workspaceRepository } from '../data/repository'
-import { APP_VERSION } from '../data/model'
+import { APP_VERSION, billTypeLabels } from '../data/model'
 import type { BillType, Category, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
 import { getAutoBackupState, observeAutoBackup, writeAutoBackup } from '../native/auto-backup'
 import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
+import { Confirm, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Accounts } from './Accounts'
 import { Templates } from './Templates'
 import { CsvImport } from './CsvImport'
 import { AppearancePicker, CategoryBadge, Icon } from '../ui/icons'
-import { P4HeroTitle } from '../ui/p4'
+import { P4HeroTitle, SwitchTabs } from '../ui/p4'
+import { SortableList } from '../ui/SortableList'
+import { BudgetUsage } from './Budgets'
 
 export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'import'
 const sections = [
+  { id: 'accounts', name: '账户管理', icon: 'wallet' },
   { id: 'categories', name: '分类管理', icon: 'categories' },
   { id: 'templates', name: '记账模板', icon: 'bookmark' },
   { id: 'backup', name: '数据备份', icon: 'database' },
   { id: 'settings', name: '设置', icon: 'settings' },
-  { id: 'accounts', name: '账户管理', icon: 'wallet' },
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
@@ -39,12 +41,12 @@ export function Profile({ data, today, section, navigate, notify }: {
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
-  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} notify={notify} />
+  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} />
   if (section === 'settings') return <Settings data={data} today={today} back={() => navigate()} notify={notify} />
 
   const totals = [
-    { label: '记账总天数', value: new Set(data.bills.map(row => row.date)).size, unit: '天' },
-    { label: '记账总笔数', value: data.bills.length, unit: '笔' },
+    { label: '累计记账', value: new Set(data.bills.map(row => row.date)).size, unit: '天' },
+    { label: '累计账单', value: data.bills.length, unit: '笔' },
   ]
 
   return (
@@ -75,27 +77,22 @@ export function Profile({ data, today, section, navigate, notify }: {
 }
 
 function MonthlyBudget({ data, month, open }: { data: Snapshot; month: string; open: () => void }) {
-  const budgets = data.budgets.filter(row => row.month === month)
-  const budget = budgets.find(row => row.categoryId === '') ?? {
-    id: '', month, categoryId: '', amountFen: budgets.reduce((sum, row) => sum + row.amountFen, 0),
-  }
-  if (!budget.amountFen) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
+  const budget = data.budgets.find(row => row.month === month && row.categoryId === '')
+  if (!budget) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
     <span className="record-icon"><Icon name="gauge" /></span>
     <span className="row-copy"><strong>设置本月预算</strong></span>
     <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
-  const { limit, used, remaining, rate, over } = budgetUsage(budget, monthlySpending(data.bills, month))
-  const percent = over ? 0 : Number((remaining * 100n + limit / 2n) / limit)
+  const usage = budgetUsage(budget, monthlySpending(data.bills, month))
+  const { remaining, over } = usage
   return <button type="button" className="card profile-budget-card" data-over={over} onClick={open}>
     <span className="profile-budget-heading">
-      <strong className="profile-label">本月总预算</strong>
-      <span className="profile-budget-status">{over ? '已超支' : `剩余 ${percent}%`}</span>
-      <Icon name="caret-right" size={16} />
+      <strong>{over ? '本月超支' : '本月剩余'}</strong>
+      <strong className="profile-budget-amount">{money(over ? -remaining : remaining)}</strong>
+      <Icon name="caret-right" size={18} />
     </span>
-    <span className="profile-budget-amount">{over ? '超支' : '剩余'} <strong>{money(over ? -remaining : remaining)}</strong></span>
-    <span className="profile-budget-meter" aria-hidden="true"><span style={{ width: Math.min(rate, 100) + '%' }} /></span>
-    <span className="profile-budget-meta"><span>预算 <strong>{money(limit)}</strong></span><span>已花 <strong>{money(used)}</strong></span></span>
+    <BudgetUsage usage={usage} />
   </button>
 }
 
@@ -107,21 +104,17 @@ function Categories({ data, back, notify }: { data: Snapshot; back: () => void; 
   const rows = data.categories.filter(row => row.type === type)
   return (
     <>
-      <SubHeader title="分类管理" back={back} action={<button type="button" className="primary-button header-action"
-        onClick={() => setEditing('new')}><Icon name="plus" size={18} />新增分类</button>} />
-      <div><TypeSwitch value={type} onChange={value => { if (value !== 'all') setType(value) }} /></div>
-      <section className="card profile-menu" aria-label="分类排序">
-        {rows.map((row, index) => <div className="category-row" key={row.id}>
-          <button type="button" className="record-row" onClick={() => setEditing(row)}>
-            <CategoryBadge category={row} />
-            <span className="row-copy"><strong>{row.name}</strong></span>
-          </button>
-          <button type="button" className="icon-button" aria-label={`上移${row.name}`} disabled={index === 0 || task.busy}
-            onClick={() => void task.run(() => repository.moveCategory(row, -1))}><Icon name="arrow-up" size={18} /></button>
-          <button type="button" className="icon-button" aria-label={`下移${row.name}`} disabled={index === rows.length - 1 || task.busy}
-            onClick={() => void task.run(() => repository.moveCategory(row, 1))}><Icon name="arrow-down" size={18} /></button>
-        </div>)}
-      </section>
+      <SubHeader title="分类管理" back={back} action={<button type="button" aria-label="新增分类"
+        className="icon-button" onClick={() => setEditing('new')}><Icon name="plus" size={21} /></button>}>
+        <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={setType} />
+      </SubHeader>
+      <SortableList key={type} items={rows} busy={task.busy}
+        move={(row, distance) => void task.run(() => repository.moveCategory(row, distance))}>
+        {row => <button type="button" className="record-row" onClick={() => setEditing(row)}>
+          <CategoryBadge category={row} />
+          <span className="row-copy"><strong>{row.name}</strong></span>
+        </button>}
+      </SortableList>
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <DialogPresence>{editing && <CategoryEditor key="category" item={editing === 'new' ? undefined : editing} type={type} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
     </>
@@ -192,32 +185,36 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
     <>
       <SubHeader title="数据备份" back={back} />
       <section className="card profile-menu">
+        <h2 className="manage-label">本地备份</h2>
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在准备备份…')
             download(`钱波-备份-${localDate()}.json`, createBackup(await workspaceRepository.createWorkspaceBackup()), 'application/json;charset=utf-8')
-            notify('已开始下载 JSON 备份')
+            notify('已开始下载备份')
           })}>
           <span className="record-icon"><Icon name="download" size={20} /></span>
-          <span className="row-copy"><strong>下载 JSON 备份</strong><small>完整本地数据（JSON）</small></span>
+          <span className="row-copy"><strong>保存完整备份</strong><small>账单、账户、设置与图片</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={() => fileInput.current?.click()}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>从 JSON 恢复</strong><small>选择钱波导出的备份文件</small></span>
+          <span className="row-copy"><strong>恢复备份</strong><small>选择钱波备份文件</small></span>
         </button>
         <input ref={fileInput} type="file" hidden accept=".json,application/json" onChange={pick} />
+      </section>
+      <section className="card profile-menu">
+        <h2 className="manage-label">账单表格</h2>
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在读取账单…')
             download(`钱波-账单-${localDate()}.csv`, createCsv(await repository.readSnapshot()), 'text/csv;charset=utf-8')
-            notify('已开始下载账单 CSV')
+            notify('已开始下载账单')
           })}>
           <span className="record-icon"><Icon name="csv" size={20} /></span>
-          <span className="row-copy"><strong>导出账单 CSV</strong><small>账单明细表格（CSV）</small></span>
+          <span className="row-copy"><strong>导出账单</strong><small>保存为 CSV 表格</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={importCsv}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>导入账单 CSV</strong><small>匹配字段并预览历史账单</small></span>
+          <span className="row-copy"><strong>导入账单</strong><small>从表格导入历史账单</small></span>
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>
       </section>
@@ -256,7 +253,7 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
       <SubHeader title="设置" back={back} />
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <section className="card settings-card settings-group" aria-labelledby="entry-settings-title">
-        <h2 id="entry-settings-title" className="profile-label">记账与提醒</h2>
+        <h2 id="entry-settings-title" className="manage-label">记账偏好</h2>
         <label className="setting-toggle setting-account"><strong>默认记账账户</strong><Select value={data.settings.defaultAccountId} disabled={task.busy}
           onChange={event => {
             const accountId = event.currentTarget.value
@@ -272,6 +269,9 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
               void task.run(() => repository.saveSuggestionsEnabled(enabled))
             }} />
         </label>
+      </section>
+      <section className="card settings-card settings-group" aria-labelledby="reminder-settings-title">
+        <h2 id="reminder-settings-title" className="manage-label">提醒管理</h2>
         <label className="setting-toggle">
           <span><strong>每日记账提醒</strong></span>
           <input type="checkbox" role="switch" checked={reminder.enabledSince !== null} disabled={task.busy}
@@ -292,7 +292,7 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
         <MonthlyReminders data={data} today={today} notify={notify} />
       </section>
       <section className="card settings-card settings-group" aria-labelledby="feel-settings-title">
-        <h2 id="feel-settings-title" className="profile-label">手感与偏好</h2>
+        <h2 id="feel-settings-title" className="manage-label">声音与反馈</h2>
         <label className="setting-toggle">
           <span><strong>按键音效</strong></span>
           <input type="checkbox" role="switch" checked={sound}
@@ -394,8 +394,8 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
         <div className="sheet-scroll field-grid monthly-reminder-form">
           <label className="field full-field">标题<input required maxLength={32} value={title}
             onChange={event => setTitle(event.currentTarget.value)} /></label>
-          <div className="full-field"><TypeSwitch value={type} onChange={next => {
-            if (next === 'all' || next === type) return
+          <div className="full-field"><SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={next => {
+            if (next === type) return
             setType(next)
             setCategoryId('')
           }} /></div>

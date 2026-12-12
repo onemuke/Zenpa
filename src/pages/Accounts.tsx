@@ -1,6 +1,7 @@
 import { DialogPresence } from '../ui/animation'
 import { useState } from 'react'
-import { accountBalances, creditPosition } from '../data/balances'
+import { assetPositions } from '../data/assets'
+import { creditPosition } from '../data/balances'
 import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import type { IconColor } from '../data/icon-catalog'
 import { accountIcons, accountTypeLabels, accountTypes } from '../data/model'
@@ -16,7 +17,8 @@ const accountColors: Record<AccountType, IconColor> = {
 export function Accounts({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [transfer, setTransfer] = useState<Transfer | 'new' | null>(null)
-  const balances = accountBalances(data.accounts, data.bills, data.transfers, localDate())
+  const { balances, net, totalAssets, totalLiabilities } = assetPositions(data, localDate())
+  const netAmount = money(net)
   const history = [...data.transfers].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
   const name = (id: string) => data.accounts.find(row => row.id === id)?.name
   const accounts = [...data.accounts].sort((a, b) => Number(a.disabled) - Number(b.disabled))
@@ -26,17 +28,34 @@ export function Accounts({ data, back, notify }: { data: Snapshot; back: () => v
     <>
       <SubHeader title="账户管理" back={back} action={<button type="button" className="primary-button header-action"
         onClick={() => setEditing('new')}><Icon name="plus" size={18} />新增账户</button>} />
+      <section className="asset-summary" aria-label="资产概览">
+        <h2 className="binder-heading">净资产</h2>
+        <strong className="budget-amount" data-long={netAmount.length > 11}>{netAmount.slice(0, -3)}<small>{netAmount.slice(-3)}</small></strong>
+        <dl>
+          <div><dt>总资产</dt><dd>{money(totalAssets)}</dd></div>
+          <div><dt>总负债</dt><dd>{money(totalLiabilities)}</dd></div>
+        </dl>
+      </section>
+      <div className="binder-section-heading">
+        <h2 className="binder-heading">账户余额</h2>
+        {canTransfer && <button type="button" className="binder-all" onClick={() => setTransfer('new')}>
+          <Icon name="transfer" size={17} />转账
+        </button>}
+      </div>
       <section className="card profile-menu" aria-label="账户余额">
         {accounts.map(row => {
           const balance = balances.get(row.id) ?? 0n
           const credit = row.type === 'credit' ? creditPosition(row, balance) : undefined
+          const type = accountTypeLabels[row.type]
+          const detail = [type !== row.name && type, row.disabled && '已停用', data.settings.defaultAccountId === row.id && '默认']
+            .filter(Boolean).join(' · ')
           return <button type="button" className="record-row" key={row.id} onClick={() => setEditing(row)}>
             <IconBadge className="record-icon account-icon" fallback="wallet"
               appearance={{ ...row, color: row.color ?? (row.icon === accountIcons[row.type] ? accountColors[row.type] : undefined) }} />
             <span className="row-copy"><strong>{row.name}</strong>
-              <small>{[accountTypeLabels[row.type], row.disabled && '已停用', data.settings.defaultAccountId === row.id && '默认'].filter(Boolean).join(' · ')}</small>
+              {detail && <small>{detail}</small>}
             </span>
-            <span className="row-money account-position">
+            <span className="row-money account-position" data-debt={balance < 0n || undefined}>
               <strong>{credit ? '欠款 ' + money(credit.debt) : money(balance)}</strong>
               {credit && <small>{credit.available === undefined ? '额度未设置' : '可用 ' + money(credit.available)}</small>}
               {credit && balance > 0n && <small>溢缴 {money(balance)}</small>}
@@ -45,13 +64,8 @@ export function Accounts({ data, back, notify }: { data: Snapshot; back: () => v
           </button>
         })}
       </section>
-      <section className="account-transfers" aria-labelledby="account-transfers-title">
-        <div className="section-heading"><h2 className="profile-label" id="account-transfers-title">转账记录</h2>
-          {canTransfer && <button type="button" className="secondary-button" onClick={() => setTransfer('new')}>
-            <Icon name="transfer" size={16} />转账
-          </button>}
-        </div>
-        {history.length > 0 && <div className="card profile-menu">
+      {history.length > 0 && <section className="card profile-menu" aria-labelledby="account-transfers-title">
+        <h2 className="manage-label" id="account-transfers-title">转账记录</h2>
           {history.map(row => <button type="button" className="record-row" key={row.id} onClick={() => setTransfer(row)}>
             <span className="record-icon"><Icon name="transfer" size={19} /></span>
             <span className="row-copy"><strong>{name(row.fromAccountId)} → {name(row.toAccountId)}</strong>
@@ -59,8 +73,7 @@ export function Accounts({ data, back, notify }: { data: Snapshot; back: () => v
             <strong className="row-money">{money(row.amountFen)}</strong>
             <Icon name="caret-right" size={16} className="row-chevron" />
           </button>)}
-        </div>}
-      </section>
+      </section>}
       <DialogPresence>{editing && <AccountEditor key="account" item={editing === 'new' ? undefined : editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
       <DialogPresence>{transfer && <TransferEditor key="transfer" data={data} transfer={transfer === 'new' ? undefined : transfer} close={() => setTransfer(null)} notify={notify} />}</DialogPresence>
     </>

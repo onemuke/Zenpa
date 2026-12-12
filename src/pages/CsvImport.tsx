@@ -12,7 +12,7 @@ const fields = { date: '日期', amount: '金额', type: '收支类型', categor
 type Column = keyof typeof fields
 const fieldKey = (source: CsvSource) => JSON.stringify(source.document.headers)
 
-export function CsvImport({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
+export function CsvImport({ data, back }: { data: Snapshot; back: () => void }) {
   const repository = useRepository()
   const [sources, setSources] = useState<CsvSource[]>([])
   const [choices, setChoices] = useState<Record<string, CsvCategoryChoice>>({})
@@ -80,8 +80,8 @@ export function CsvImport({ data, back, notify }: { data: Snapshot; back: () => 
       onDrop={event => { event.preventDefault(); setDragging(false); choose([...event.dataTransfer.files]) }}>
       <span className="record-icon"><Icon name="csv" size={20} /></span>
       <span className="row-copy">
-        <strong>{fileTask.busy ? '正在读取文件…' : sources.length ? sources.length + ' 份账单文件' : '选择或拖入 CSV'}</strong>
-        {!!sources.length && <small>{totalRows.toLocaleString('zh-CN')} 行账单</small>}
+        <strong>{fileTask.busy ? '正在读取文件…' : sources.length ? sources.length + ' 份账单文件' : '导入账单'}</strong>
+        {sources.length ? <small>{totalRows.toLocaleString('zh-CN')} 行账单</small> : <small>选择或拖入 CSV、TSV 表格</small>}
       </span>
       <label className="secondary-button upload-field"><Icon name="upload" size={16} />{sources.length ? '更换' : '选文件'}
         <input type="file" multiple aria-label="选择 CSV 文件" accept=".csv,.tsv,text/csv,text/tab-separated-values"
@@ -92,21 +92,21 @@ export function CsvImport({ data, back, notify }: { data: Snapshot; back: () => 
     {done !== undefined && <div className="card budget-card import-success" role="status"><Icon name="check-circle" size={20} />已导入 {done} 笔账单</div>}
     {ready && <>
       <details className="card budget-card import-mapping" key={sources.map(row => row.filename).join('|')} open={review.missing || undefined}>
-        <summary>调整列映射</summary>
+        <summary>核对表格列</summary>
         {columnGroups.map(source => <ColumnMapping key={fieldKey(source)} source={source} data={data}
           label={columnGroups.length > 1 ? source.filename : undefined} busy={task.busy} change={changes => update(source, changes)} />)}
       </details>
       {!!review.categories.length && <section className="card budget-card import-categories">
-        <div className="section-heading"><h2>分类整理</h2></div>
+        <div className="section-heading"><h2 className="binder-heading">整理分类</h2></div>
         {pending.map(categoryEditor)}
         {!!matched.length && <details className="import-mapping">
-          <summary>调整已匹配分类</summary>
+          <summary>查看已匹配分类</summary>
           {matched.map(categoryEditor)}
         </details>}
       </section>}
       <section className="card budget-card">
-        <div className="section-heading"><h2>导入预览</h2></div>
-        {review.missing ? <p className="quiet-row">选好必填字段后即可预览</p> : <>
+        <div className="section-heading"><h2 className="binder-heading">导入预览</h2></div>
+        {review.missing ? <p className="quiet-row">请先核对日期、金额和收支类型</p> : <>
           <p className="quiet-row" role="status">可导入 {available} 笔
             {review.crossFileDuplicates > 0 && ' · 已合并跨文件重复 ' + review.crossFileDuplicates + ' 笔'}
             {duplicates > 0 && ' · 账本已有 ' + duplicates + ' 笔'}
@@ -128,7 +128,7 @@ export function CsvImport({ data, back, notify }: { data: Snapshot; back: () => 
                 {row.bill.note && <small>{row.bill.note}</small>}
                 {row.duplicate && <small>账本已有</small>}
               </span>
-              <strong className="row-money">{billTypeLabels[row.bill.type]} {money(row.bill.amountFen)}</strong>
+              <strong className={'row-money ' + row.bill.type}>{row.bill.type === 'income' ? '+' : '−'}{money(row.bill.amountFen)}</strong>
             </div>)}
             {review.entries.length > limit && <button type="button" className="secondary-button" onClick={() => setLimit(value => value + 40)}>显示更多</button>}
           </div>
@@ -137,7 +137,6 @@ export function CsvImport({ data, back, notify }: { data: Snapshot; back: () => 
             onClick={() => void task.run(async () => {
               const count = await repository.importBills(review.entries.filter(row => !row.duplicate || includeDuplicates))
               setDone(count)
-              notify('已导入 ' + count + ' 笔账单')
             })}>{task.busy ? '正在导入…' : '导入 ' + available + ' 笔账单'}</button>}
         </>}
       </section>

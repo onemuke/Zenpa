@@ -1,3 +1,5 @@
+import { SwitchTabs } from '../ui/p4'
+import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
 import { useState } from 'react'
 import { inputAmount, money, parseAmount } from '../data/format'
@@ -5,7 +7,7 @@ import { orderTemplates } from '../data/quick-entry'
 import { billTypeLabels } from '../data/model'
 import type { BillType, Snapshot, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, Empty, Select, Sheet, SubHeader, TypeSwitch, useAction } from '../ui/controls'
+import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
 
 export function Templates({ data, back, notify }: {
@@ -15,9 +17,7 @@ export function Templates({ data, back, notify }: {
   return <>
     <SubHeader title="记账模板" back={back} action={<button type="button" className="primary-button header-action"
       onClick={() => setEditing('new')}><Icon name="plus" size={17} />新增模板</button>} />
-    <section className="card profile-menu">
-      <TemplateList data={data} edit={setEditing} />
-    </section>
+    <TemplateList data={data} edit={setEditing} />
     <DialogPresence>{editing && <TemplateEditor key="template" data={data} item={editing === 'new' ? undefined : editing}
       close={() => setEditing(null)} notify={notify} />}</DialogPresence>
   </>
@@ -27,28 +27,33 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
   const repository = useRepository()
   const task = useAction()
   const templates = orderTemplates(data.templates, data.bills)
+  if (!templates.length) return <section className="card"><Empty icon={<Icon name="bookmark" />} title="还没有模板" /></section>
   return <>
-    {!templates.length && <Empty icon={<Icon name="bookmark" />} title="还没有模板" />}
-    {templates.map((row, index) => {
-      const category = data.categories.find(item => item.id === row.categoryId)
-      return <div className="category-row quick-manager-row" key={row.id}>
-        <button type="button" className="record-row" onClick={() => edit(row)}>
-          {row.icon ? <IconBadge appearance={row} /> : <CategoryBadge category={category} type={row.type} />}
-          <span className="row-copy"><strong>{row.name}</strong>
-            <small>{[billTypeLabels[row.type], category?.name, row.amountFen && money(row.amountFen)].filter(Boolean).join(' · ')}</small>
-          </span>
-        </button>
-        <button type="button" className="icon-button" aria-label={(row.pinned ? '取消置顶' : '置顶') + row.name}
-          aria-pressed={!!row.pinned} disabled={task.busy} onClick={() => void task.run(() => repository.pinTemplate(row.id, !row.pinned))}>
-          {row.pinned ? <Icon name="pin-off" size={17} /> : <Icon name="pin" size={17} />}
-        </button>
-        <button type="button" className="icon-button" aria-label={'上移' + row.name}
-          disabled={task.busy || !index || !!templates[index - 1]?.pinned !== !!row.pinned}
-          onClick={() => void task.run(() => repository.moveTemplate(row.id, -1))}><Icon name="arrow-up" size={17} /></button>
-        <button type="button" className="icon-button" aria-label={'下移' + row.name}
-          disabled={task.busy || index === templates.length - 1 || !!templates[index + 1]?.pinned !== !!row.pinned}
-          onClick={() => void task.run(() => repository.moveTemplate(row.id, 1))}><Icon name="arrow-down" size={17} /></button>
-      </div>
+    {[true, false].map(pinned => {
+      const items = templates.filter(row => !!row.pinned === pinned)
+      if (!items.length) return null
+      return <section className="template-group" key={String(pinned)}>
+        <h2 className="binder-heading">{pinned ? '已置顶' : '常用模板'}</h2>
+        <SortableList items={items} busy={task.busy}
+          move={(row, distance) => void task.run(() => repository.moveTemplate(row.id, distance))}>
+          {row => {
+            const category = data.categories.find(item => item.id === row.categoryId)
+            return <>
+              <button type="button" className="record-row" onClick={() => edit(row)}>
+                {row.icon ? <IconBadge appearance={row} /> : <CategoryBadge category={category} type={row.type} />}
+                <span className="row-copy"><strong>{row.name}</strong>
+                  <small>{[billTypeLabels[row.type], category?.name].filter(Boolean).join(' · ')}</small>
+                </span>
+                {row.amountFen !== undefined && <strong className={'row-money ' + row.type}>{money(row.amountFen)}</strong>}
+              </button>
+              <button type="button" className="template-pin" aria-label={(pinned ? '取消置顶' : '置顶') + row.name}
+                aria-pressed={pinned} disabled={task.busy} onClick={() => void task.run(() => repository.pinTemplate(row.id, !pinned))}>
+                <Icon name="pin" active={pinned} size={19} />
+              </button>
+            </>
+          }}
+        </SortableList>
+      </section>
     })}
     {task.error && <p className="form-error" role="alert">{task.error}</p>}
   </>
@@ -93,7 +98,7 @@ function TemplateEditor({ data, item, close, notify }: {
           <label className="field full-field">模板名称<input required maxLength={32} value={name}
             onChange={event => setName(event.currentTarget.value)} /></label>
           <div className="full-field">
-            <TypeSwitch value={type} onChange={value => { if (value !== 'all') setType(value) }} />
+            <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={setType} />
           </div>
           <label className="field">分类<Select value={currentCategory?.id ?? ''} onChange={event => setCategory(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
@@ -108,7 +113,7 @@ function TemplateEditor({ data, item, close, notify }: {
             onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额</label>
           <label className="field full-field">默认备注<input maxLength={200} value={note} onChange={event => setNote(event.currentTarget.value)} /></label>
           <details className="full-field template-icons">
-            <summary><RecordIcon name={icon ?? currentCategory?.icon ?? 'more'} size={18} /> 图标</summary>
+            <summary><RecordIcon name={icon ?? currentCategory?.icon ?? 'more'} size={24} />图标<Icon name="caret-down" size={16} /></summary>
             <IconPicker value={icon ?? currentCategory?.icon ?? ''} onChange={setIcon} />
           </details>
           {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}

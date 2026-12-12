@@ -14,7 +14,7 @@ export function assetPositions(data: Snapshot, through: string) {
   }).sort((a, b) => a.amount === b.amount ? 0 : a.amount > b.amount ? -1 : 1)
   const totalAssets = assets.reduce((total, row) => total + row.amount, 0n)
   const totalLiabilities = liabilities.reduce((total, row) => total + row.amount, 0n)
-  return { assets, liabilities, totalAssets, totalLiabilities, net: totalAssets - totalLiabilities }
+  return { balances, assets, liabilities, totalAssets, totalLiabilities, net: totalAssets - totalLiabilities }
 }
 
 export function assetTrend(data: Snapshot, today: string) {

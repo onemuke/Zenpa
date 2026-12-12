@@ -442,7 +442,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
   return (
     <RepositoryContext.Provider value={repository}>
       <div className="app-shell" data-page={page} data-secondary={!isMainView || undefined} data-profile-section={profile} data-booting={startupActive || undefined}>
-        {!profile && <div className="tab-backdrop" aria-hidden="true" />}
+        <div className="tab-backdrop" aria-hidden="true" />
         <main className="main-content" aria-busy={!data && !readError}>
           {readError ? <div className="card load-state" role="alert"><p>{readError}</p>
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>

@@ -391,16 +391,15 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function moveCategory(category: Category, step: -1 | 1) {
+  async function moveCategory(category: Category, step: number) {
     await db.transaction('rw', db.categories, async () => {
       const rows = await inBook(db.categories).filter(row => row.type === category.type).toArray()
       rows.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'zh-CN'))
       const index = rows.findIndex(row => row.id === category.id)
       const next = index + step
       if (index < 0 || next < 0 || next >= rows.length) return
-      const current = rows[index]
-      rows[index] = rows[next]
-      rows[next] = current
+      const [moved] = rows.splice(index, 1)
+      rows.splice(next, 0, moved)
       await db.categories.bulkPut(rows.map((row, order) => ({ ...row, order })))
     })
   }
@@ -795,7 +794,7 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function moveTemplate(templateId: string, step: -1 | 1) {
+  async function moveTemplate(templateId: string, step: number) {
     await db.transaction('rw', db.templates, db.bills, async () => {
       const template = await owned(db.templates, templateId)
       if (!template) return

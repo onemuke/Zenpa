@@ -36,7 +36,7 @@ export function Budgets({ data, today, month, onMonth, back, notify }: {
         {display.slice(0, -3)}<small>{display.slice(-3)}</small>
       </strong>
       {usage ? <>
-        <Usage usage={usage} />
+        <BudgetUsage usage={usage} />
         {current && !usage.over && <div className="budget-daily">日均可花 <strong>{money(dailyAllowance(usage.remaining, today))}</strong></div>}
       </> : <button className="primary-button" type="button" onClick={() => setEditing('total')}>设置月度预算</button>}
     </section>
@@ -53,7 +53,7 @@ export function Budgets({ data, today, month, onMonth, back, notify }: {
             <strong>{usage.over ? '超出' : '剩余'} {money(usage.over ? -usage.remaining : usage.remaining)}</strong>
             <Icon name="caret-right" size={15} />
           </span>
-          <Usage usage={usage} />
+          <BudgetUsage usage={usage} />
         </button>) : <div className="card">
           <Empty icon={<FeatureIcon name="budgets" size={32} />} title="还没有分类预算" />
         </div>}
@@ -62,7 +62,7 @@ export function Budgets({ data, today, month, onMonth, back, notify }: {
   </div>
 }
 
-function Usage({ usage }: { usage: ReturnType<typeof budgetUsage> }) {
+export function BudgetUsage({ usage }: { usage: ReturnType<typeof budgetUsage> }) {
   const { limit, used, rate, over } = usage
   const fill = Math.min(100, rate)
   return <span className="budget-usage" data-warning={!over && rate >= 80 || undefined}>
