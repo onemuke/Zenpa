@@ -4,4 +4,12 @@
     <string name="title_activity_main">Bookie</string>
     <string name="package_name">app.bookie.android</string>
     <string name="custom_url_scheme">app.bookie.android</string>
+    <string name="widget_name">本月收支</string>
+    <string name="widget_month">%1$d月</string>
+    <string name="widget_expense">本月支出</string>
+    <string name="widget_income">本月收入</string>
+    <string name="widget_record">记一笔</string>
+    <string name="widget_preview_month" translatable="false">12月</string>
+    <string name="widget_preview_expense" translatable="false">¥3,860.50</string>
+    <string name="widget_preview_income" translatable="false">¥12,800.00</string>
 </resources>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_body"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:forceDarkAllowed="false"
+    android:layoutDirection="ltr">
+
+    <include layout="@layout/month_widget_initial" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:weightSum="100">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="26"
+            android:weightSum="100"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_month"
+                style="@style/WidgetLine"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="42"
+                android:gravity="center"
+                android:paddingLeft="6dp"
+                android:paddingRight="4dp"
+                android:paddingTop="2dp"
+                android:textStyle="bold|italic"
+                android:textSize="15dp"
+                android:autoSizeMaxTextSize="23dp"
+                android:textColor="#FFFFFF"
+                android:text="@string/widget_preview_month" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/WidgetLine"
+            android:layout_weight="12"
+            android:text="@string/widget_expense" />
+
+        <TextView
+            android:id="@+id/widget_expense"
+            style="@style/WidgetLine.Amount"
+            android:layout_weight="24"
+            android:autoSizeMaxTextSize="38dp"
+            android:text="@string/widget_preview_expense" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="6" />
+
+        <TextView
+            style="@style/WidgetLine"
+            android:layout_weight="11"
+            android:textColor="@color/bookie_yellow"
+            android:text="@string/widget_income" />
+
+        <TextView
+            android:id="@+id/widget_income"
+            style="@style/WidgetLine.Amount"
+            android:layout_weight="16"
+            android:textColor="#FFFFFF"
+            android:autoSizeMaxTextSize="24dp"
+            android:text="@string/widget_preview_income" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_record"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|right"
+        android:layout_marginRight="3dp"
+        android:paddingTop="4dp"
+        android:paddingRight="3dp"
+        android:paddingBottom="3dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_record"
+        android:contentDescription="@string/widget_record" />
+</FrameLayout>

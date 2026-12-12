@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="160dp"
+    android:viewportWidth="160" android:viewportHeight="160">
+
+    <!-- Lettering for launchers that only accept a static preview drawable. -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M11,15 L18,11 H22 L19,31 H14 L16,17 11,20 Z
+            M25,17 L26,13 30,11 H39 L42,14 41,20 30,27 H40 L39,31 H23 L24,25 36,17 36,15 H31 L30,17 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:fillColor="#00000000"
+        android:pathData="M43,31 Q46,28 46,22 V13 H57 V30 H53 M46,19 H57 M46,24 H57" />
+    <path android:strokeColor="#111111" android:strokeWidth="1.6"
+        android:pathData="M12,49 H23 M17.5,46 V59 M17.5,49 L12,56 M17.5,49 L23,56 M14,55 H21
+            M25,59 Q27,56 27,52 V47 H35 V58 H32 M27,51 H35 M27,54 H35
+            M38,49 H49 M43.5,46 V52 M39,52 H48 Q46,57 38,59 M40,53 Q43,57 49,59
+            M52,48 V52 H61 V48 M56.5,46 V58 M51.5,54 V58 H61.5 V54" />
+    <path android:strokeColor="@color/bookie_yellow" android:strokeWidth="1.6"
+        android:pathData="M12,115 H23 M17.5,112 V125 M17.5,115 L12,122 M17.5,115 L23,122 M14,121 H21
+            M25,125 Q27,122 27,118 V113 H35 V124 H32 M27,117 H35 M27,120 H35
+            M38,114 V121 L41,120 M41,112 V125 M45,112 L43,118 M44,115 H50 M49,115 Q48,122 43,125 M44,117 Q45,122 50,125
+            M54,113 H56 Q57,120 63,124 M57,116 Q56,121 51,124" />
+
+    <group android:rotation="-1" android:pivotX="12" android:pivotY="93">
+        <path android:fillColor="#111111" android:fillType="evenOdd"
+            android:pathData="M11,75 H15 L18,81 23,75 H28 L21,84 H25 L24,87 H20 L20,89 H24 L23,92 H19 L19,95 H15 L16,92 H12 V89 H16 L17,87 H12 V84 H16 Z
+                M32,69 H45 L49,73 48,80 45,82 47,85 46,91 42,95 H27 L28,89 H40 L41,85 H33 L34,79 H42 L43,75 H31 Z
+                M49,89 H55 L54,95 49,100 H46 L49,94 Z
+                M64,69 H76 L79,73 78,79 75,82 77,85 76,91 72,95 H59 L56,91 57,85 61,82 59,79 60,73 Z
+                M66,75 H73 L72,79 H65 Z M64,85 H71 L70,90 H63 Z
+                M86,69 H100 L99,75 H88 L87,79 H96 L99,82 98,91 94,95 H82 L79,91 82,73 Z M86,85 H93 L92,90 H85 Z
+                M107,69 H119 L122,73 119,91 115,95 H103 L100,91 103,73 Z M109,75 H115 L113,89 H107 Z
+                M121,90 H126 L125,95 H120 Z M130,79 H140 L139,83 H133 L132,85 H137 L139,87 138,93 136,95 H127 L128,91 H134 L135,89 H128 Z
+                M144,79 H150 L152,81 150,93 148,95 H142 L140,93 142,81 Z M145,83 H148 L147,91 H144 Z" />
+    </group>
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M11,135 H14 L16,139 20,135 H23 L18,141 H21 V143 H17 V144 H20 V146 H17 L16,149 H13 L14,146 H11 V144 H14 V143 H11 V141 H14 Z
+            M24,135 L29,132 H32 L29,149 H25 L27,137 24,139 Z
+            M35,132 H45 L47,135 46,140 38,145 H45 L44,149 H32 L33,143 42,138 42,136 H35 Z
+            M47,145 H51 L50,149 46,152 H44 Z
+            M57,132 H65 L67,135 66,139 64,141 65,143 64,147 62,149 H54 L52,147 53,143 55,141 54,139 55,135 Z
+            M59,136 H63 L62,139 H58 Z M58,142 H62 L61,145 H57 Z
+            M72,132 H80 L82,135 80,146 77,149 H69 L67,146 69,135 Z M73,136 H77 L76,145 H72 Z
+            M87,132 H95 L97,135 95,146 92,149 H84 L82,146 84,135 Z M88,136 H92 L91,145 H87 Z
+            M97,145 H101 L100,149 H96 Z M105,138 H110 L112,140 111,147 109,149 H104 L102,147 103,140 Z M106,141 H109 L108,146 H105 Z
+            M116,138 H121 L123,140 122,147 120,149 H115 L113,147 114,140 Z M117,141 H120 L119,146 H116 Z" />
+</vector>

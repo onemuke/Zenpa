@@ -16,6 +16,7 @@ import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
 import { writeAutoBackup } from './native/auto-backup'
 import { triggerFeedback } from './native/feedback'
+import { monthWidget, syncMonthWidget, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncBookieNotifications } from './native/notifications'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
@@ -100,6 +101,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
   const [undo, setUndo] = useState<BillUndoInfo>()
   const undoTask = useAction()
   const ledgerScroll = useRef(0)
+  const [ledgerSession, setLedgerSession] = useState(0)
   const ready = !!data
 
   useLayoutEffect(() => {
@@ -137,6 +139,10 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     return () => window.clearTimeout(timer)
   }, [highlight])
   useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
+
+  useEffect(() => {
+    if (data) syncMonthWidget(data)
+  }, [data, month, today])
 
   useEffect(() => {
     if (!data || !Capacitor.isNativePlatform()) return
@@ -254,6 +260,27 @@ function BookApp({ workspace }: { workspace: Workspace }) {
     setMonth(value)
   }, [month, page])
 
+  const onWidgetOpen = useEffectEvent((action: WidgetAction) => {
+    const date = localDate()
+    setClock(Math.floor(Date.now() / 60_000))
+    setSearchOpen(false)
+    setQuickEdit(undefined)
+    setTemplateOpen(false)
+    setHighlight(undefined)
+    ledgerScroll.current = 0
+    setLedgerSession(value => value + 1)
+    selectMonth(date.slice(0, 7))
+    navigate('ledger')
+    window.scrollTo(0, 0)
+    if (action === 'record') openEditor({ date })
+    else setEditor(null)
+  })
+  useEffect(() => {
+    if (!ready || Capacitor.getPlatform() !== 'android') return
+    const listener = monthWidget.addListener('open', event => onWidgetOpen(event.action))
+    return () => { void listener.then(handle => handle.remove()) }
+  }, [ready])
+
   const browseMonth = useCallback((value: string) => {
     if (value === (profileBudgetMonth ?? month)) return
     triggerFeedback('card')
@@ -349,7 +376,7 @@ function BookApp({ workspace }: { workspace: Workspace }) {
               <m.div className="page-content" key={page + (page === 'profile' ? ':' + (profile ?? '') : '')}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open" exit="exit">
-              {page === 'ledger' && <Ledger data={data} month={month} today={today} onMonth={browseMonth}
+              {page === 'ledger' && <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
                 search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
                 chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
                 actions={{ add: date => openEditor({ date }), edit: (bill, field) => setQuickEdit({ bill, field }),

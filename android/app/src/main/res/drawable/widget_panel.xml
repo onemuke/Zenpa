@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="160dp"
+    android:viewportWidth="160" android:viewportHeight="160">
+
+    <!-- Offset ink silhouette and the diagonal cut between the two totals. -->
+    <path android:fillColor="#111111"
+        android:pathData="M23,1 H134 Q148,1 154,12 Q159,17 159,27 V134 Q159,159 134,159 H27 Q16,159 9,151 Q1,145 1,134 V23 Q1,1 23,1 Z" />
+    <path android:fillColor="@color/bookie_yellow"
+        android:pathData="M23,4 H133 Q152,4 152,23 V98 L105,102 111,97 4,106 V23 Q4,4 23,4 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M4,106 L111,97 105,102 152,98 V101 L96,107 102,102 4,109 Z" />
+
+    <!-- Screen print fading away from the corner. -->
+    <group android:rotation="-8" android:pivotX="122" android:pivotY="44">
+        <path android:strokeColor="#F7AE00" android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M103,15h.1 M110,15h.1 M117,15h.1 M124,15h.1 M131,15h.1
+                M99,22h.1 M106,22h.1 M113,22h.1 M120,22h.1 M127,22h.1 M134,22h.1
+                M96,29h.1 M103,29h.1 M110,29h.1 M117,29h.1 M124,29h.1 M131,29h.1 M138,29h.1
+                M92,36h.1 M99,36h.1 M106,36h.1 M113,36h.1 M120,36h.1 M127,36h.1 M134,36h.1 M141,36h.1
+                M96,43h.1 M103,43h.1 M110,43h.1 M117,43h.1 M124,43h.1 M131,43h.1 M138,43h.1 M145,43h.1
+                M106,50h.1 M113,50h.1 M120,50h.1 M127,50h.1 M134,50h.1 M141,50h.1
+                M117,57h.1 M124,57h.1 M131,57h.1 M138,57h.1 M145,57h.1" />
+        <path android:strokeColor="#F5BC00" android:strokeWidth="1.8" android:strokeLineCap="round"
+            android:pathData="M89,29h.1 M85,36h.1 M89,43h.1 M92,50h.1 M99,50h.1 M103,57h.1
+                M110,57h.1 M113,64h.1 M120,64h.1 M127,64h.1 M134,64h.1 M141,64h.1
+                M131,71h.1 M138,71h.1 M145,71h.1" />
+    </group>
+
+    <!-- Slanted month masthead with TV test bars. -->
+    <path android:fillColor="#111111"
+        android:pathData="M2,23 Q2,2 23,2 H101 L86,35 2,41 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M73,5 H78 L65,34 60,34.4 Z" />
+    <path android:fillColor="#32DECF" android:pathData="M78,5 H84 L71,33.6 65,34 Z" />
+    <path android:fillColor="#FF4671" android:pathData="M84,5 H90 L77,33.2 71,33.6 Z" />
+    <path android:fillColor="#FF902B" android:pathData="M90,5 H96 L83,32.8 77,33.2 Z" />
+    <path android:fillColor="#111111" android:pathData="M104,4 H107 L94,32 91,33 Z" />
+
+    <!-- Half-tone accents and a small four-point glint on the ink footer. -->
+    <path android:fillColor="#333333"
+        android:pathData="M116,110 L124,109 116,121 108,122 Z M129,109 L137,108 129,120 121,121 Z M142,108 L150,107 142,119 134,120 Z" />
+    <path android:fillColor="#FFE000" android:pathData="M131,103 L133,111 141,113 133,115 131,123 129,115 121,113 129,111 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M144,115 L145,119 149,120 145,121 144,125 143,121 139,120 143,119 Z" />
+</vector>
