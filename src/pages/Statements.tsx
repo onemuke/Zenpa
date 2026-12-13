@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type CSSProperties } from 'react'
 import { amountText, money } from '../data/format'
 import type { Bill } from '../data/model'
 import { statementTotals } from '../data/statements'
@@ -7,6 +7,12 @@ import { Icon } from '../ui/icons'
 import { LedgerBackButton, Spark, SwitchTabs } from '../ui/p4'
 
 const zero = { income: 0n, expense: 0n, balance: 0n }
+
+function amountEmWidth(text: string, bold = false) {
+  let width = 0
+  for (const ch of text) width += ch === ',' || ch === '.' ? (bold ? .36 : .34) : (bold ? .72 : .68)
+  return width
+}
 
 function StatementAmount({ value }: { value: bigint }) {
   const groups = amountText(value, 2, true).split(',')
@@ -33,6 +39,20 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const balance = money(summary.balance)
   const rows = annual ? yearOptions : monthKeys.sort().reverse()
   const activePeriod = annual ? year : month
+  const rowItems = rows.map(key => ({ key, amounts: (annual ? years : months).get(key) ?? zero }))
+  let flowWidth = 1
+  let balanceWidth = 1
+  for (const { amounts } of rowItems) {
+    flowWidth = Math.max(
+      flowWidth,
+      amountEmWidth(amountText(amounts.income, 2, true)),
+      amountEmWidth(amountText(amounts.expense, 2, true)),
+    )
+    balanceWidth = Math.max(
+      balanceWidth,
+      amountEmWidth((amounts.balance > 0n ? '+' : '') + amountText(amounts.balance, 2, true), true),
+    )
+  }
 
   return <div className="statements-page">
     <header className="statements-header detail-toolbar">
@@ -51,7 +71,8 @@ export function Statements({ bills, today, month, back, openMonth }: {
         <div className="statement-subtotal"><dt>{scope}支出</dt><dd data-long={summary.expense >= 100_000_000n}><StatementAmount value={summary.expense} /></dd></div>
       </dl>
     </section>
-    <table className="statement-table" aria-label={annual ? '年账单明细' : Number(year) + '年月账单明细'}>
+    <table className="statement-table" aria-label={annual ? '年账单明细' : Number(year) + '年月账单明细'}
+      style={{ '--flow-width': flowWidth, '--balance-width': balanceWidth } as CSSProperties}>
       <thead><tr>
         <th scope="col">{annual ? '年份' : '月份'}</th>
         <th scope="col">{period}收入</th>
@@ -59,11 +80,9 @@ export function Statements({ bills, today, month, back, openMonth }: {
         <th scope="col">{period}结余</th>
         <th aria-hidden="true" />
       </tr></thead>
-      <tbody>{rows.map(key => {
-        const amounts = (annual ? years : months).get(key) ?? zero
+      <tbody>{rowItems.map(({ key, amounts }) => {
         const current = key === activePeriod
-        const wide = amounts.income >= 100_000_000n || amounts.expense >= 100_000_000n
-        return <tr key={key} data-current={current} data-wide={wide || undefined}>
+        return <tr key={key} data-current={current}>
           <th scope="row"><button type="button" aria-current={current || undefined} onClick={() => {
             if (annual) {
               setSelectedYear(key)

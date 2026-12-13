@@ -1,5 +1,6 @@
 .statements-page {
-  min-width: 0; padding-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right)); font-variant-numeric: tabular-nums;
+  min-width: 0; container-type: inline-size;
+  padding-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right)); font-variant-numeric: tabular-nums;
 }
 .statements-header { margin-bottom: 24px; grid-template-columns: 44px minmax(0, 1fr) auto; }
 .statements-header .switch-tabs { width: 100%; }
@@ -60,7 +61,6 @@
 .statement-subtotal dd { font-size: clamp(.98rem, 4.55vw, 1.7rem); line-height: 1.12; }
 
 .statement-subtotal dd[data-long="true"] { font-size: clamp(.78rem, 3.6vw, 1.3rem); }
-.statement-table tbody tr[data-wide] td { font-size: clamp(.6rem, 2.8vw, 1rem); letter-spacing: -.025em; }
 .statement-table {
   width: calc(100% - 3px); margin-top: 12px; table-layout: fixed; border-spacing: 0 7px;
 }
@@ -78,22 +78,32 @@
 .statement-table tbody tr:is([data-current="true"], :hover) th {
   background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
 }
-.statement-table :is(th, td) { padding: 6px 5px; text-align: right; }
-.statement-table th:first-child { width: clamp(56px, 16.7vw, 89px); padding-left: clamp(6px, 2vw, 14px); text-align: left; }
-.statement-table :is(th, td):last-child { width: 21px; padding: 0 5px 0 0; }
+.statement-table :is(th, td) { padding: 6px 3px; text-align: right; }
+.statement-table th:first-child { width: 60px; padding-left: 6px; padding-right: 2px; text-align: left; }
+.statement-table :is(th, td):nth-child(4) { width: 28.5%; }
+.statement-table :is(th, td):last-child { width: 18px; padding: 0 2px 0 0; }
 .statement-table thead th { height: 34px; color: var(--surface); font-size: .78rem; font-weight: 800; }
-.statement-table tbody :is(th, td) { height: 44px; border-block: var(--outline); font-size: clamp(.8125rem, 3.6vw, 1.1rem); }
-.statement-table tbody td { font-weight: 700; overflow-wrap: anywhere; line-height: 1.22; }
-.statement-table tbody td[data-sign] { font-weight: 850; }
-@media (max-width: 420px) {
-  .statement-table :is(th, td) { padding-inline: 2px; }
-  .statement-table th:first-child { width: max(49px, 14vw); padding-left: 4px; }
-  .statement-table :is(th, td):last-child { width: 17px; padding-right: 2px; }
-  .statement-table tbody :is(th, td) { font-size: 3.38vw; }
-  .statement-table tbody th button { font-size: .77rem; }
+.statement-table tbody :is(th, td) { height: 44px; border-block: var(--outline); }
+.statement-table tbody th { padding-block: 0; border-left: var(--outline); font-size: clamp(.77rem, 3.3cqi, 1.05rem); }
+.statement-table tbody td {
+  font-size: max(
+    .625rem,
+    min(
+      3.5cqi,
+      1.08rem,
+      calc((35.75cqi - 49px) / var(--flow-width, 5.5)),
+      calc((28.5cqi - 10px) / var(--balance-width, 6.5))
+    )
+  );
+  font-weight: 700; overflow-wrap: anywhere; line-height: 1.22;
 }
-.statement-table tbody th { padding-block: 0; border-left: var(--outline); }
+.statement-table tbody td[data-sign] { font-weight: 850; }
 .statement-table tbody td:last-child { border-right: var(--outline); }
+@container (min-width: 520px) {
+  .statement-table :is(th, td) { padding-inline: 6px; }
+  .statement-table th:first-child { width: 82px; padding-left: 14px; }
+  .statement-table :is(th, td):last-child { width: 24px; padding-right: 5px; }
+}
 .statement-table tbody button {
   min-height: 44px; padding: 0; border: 0; background: transparent; font-weight: 850; white-space: nowrap; text-align: left;
 }

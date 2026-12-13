@@ -15,8 +15,8 @@ import { LedgerBackButton, SwitchTabs } from '../ui/p4'
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
 const radarSlots = [0, 1, 2, 3, 4]
-const radarCenter = { x: 175, y: 132 }
-const radarRadius = 122
+const radarCenter = { x: 175, y: 130 }
+const radarRadius = 114
 const radarFloor = .16
 
 function radarPoint(index: number, scale = 1) {
@@ -51,7 +51,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
   const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
   const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({ month: initial?.month })
-  const [showTrend, setShowTrend] = useState(false)
+  const [showTrend, setShowTrend] = useState(true)
   const [detailKey, setDetailKey] = useState<string>()
   const { reduced } = useAnimationPreference()
   const rail = useRef<HTMLDivElement>(null)
@@ -168,7 +168,7 @@ function StatisticsSummary({ stats, type }: { stats: StatisticsData; type: BillT
 
 function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
   const { reduced } = useAnimationPreference()
-  const patternId = useId()
+  const fillId = useId()
   const leader = total ? rows.reduce((best, row, index) => row.amountFen > rows[best].amountFen ? index : best, 0) : -1
   const plotted = rows.map((row, index) => {
     const share = total ? Number(row.amountFen) / Number(total) : 0
@@ -178,17 +178,16 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
   return <div className="stats-radar">
     <svg className="stats-radar-web" viewBox="0 0 350 244" aria-hidden="true">
       <defs>
-        <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="var(--chart-color)" />
-          <circle cx="2" cy="2" r="1" fill="#1113" />
-        </pattern>
+        <radialGradient id={fillId} cx="50%" cy="53%" r="54%">
+          <stop offset="0%" stopColor="var(--chart-color)" stopOpacity="0.42" />
+          <stop offset="100%" stopColor="var(--chart-color)" stopOpacity="0.78" />
+        </radialGradient>
       </defs>
-      <polygon className="stats-radar-halo" points={outerWeb} />
       <polygon className="stats-radar-outline" points={outerWeb} />
       {webLevels.map(level => <polygon className="stats-radar-grid" key={level} points={level} />)}
       {vertices.map(({ x, y }, index) => <line className="stats-radar-axis" key={index} x1={radarCenter.x} y1={radarCenter.y} x2={x} y2={y} />)}
       <circle className="stats-radar-grid" cx={radarCenter.x} cy={radarCenter.y} r={radarRadius * radarFloor} />
-      <m.polygon className="stats-radar-area" fill={`url(#${patternId})`} initial={reduced ? false : { points: baseWeb }}
+      <m.polygon className="stats-radar-area" fill={`url(#${fillId})`} initial={reduced ? false : { points: baseWeb }}
         animate={{ points: polygon(plotted) }} transition={transition} />
       {plotted.map(({ x, y }, index) => {
         const base = radarPoint(index, radarFloor)
@@ -217,61 +216,59 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
   </div>
 }
 
+function axisTicks(points: StatisticsData['points'], yearly: boolean) {
+  const count = points.length
+  if (count <= 7) return points.map((point, index) => ({ index, text: point.shortLabel }))
+  if (yearly) return points.map((_, index) => ({ index, text: index === count - 1 ? `${index + 1}月` : String(index + 1) }))
+  const days = [1, 5, 10, 15, 20]
+  if (count - 25 >= 4) days.push(25)
+  days.push(count)
+  return days.map(day => ({ index: day - 1, text: `${day}日` }))
+}
+
 function Trend({ stats, yearly, type, categories, editBill }: {
   stats: StatisticsData; yearly: boolean; type: BillType
   categories: Map<string, Category>; editBill: (bill: Bill) => void
 }) {
-  const { points, maxPointFen } = stats
-  const firstPoint = points.findIndex(point => point.amountFen === maxPointFen)
+  const { points, maxPointFen, averageFen } = stats
+  const areaId = useId()
   const [active, setActive] = useState<number>()
-  const [focusIndex, setFocusIndex] = useState(firstPoint)
-  const anchor = useRef<HTMLDivElement>(null)
   const trend = useRef<HTMLDivElement>(null)
-  const scroller = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; x: number; y: number; startIndex: number; scrubbing: boolean }>(undefined)
+  const dense = points.length > 12
   const coordinates = points.map((point, index) => ({
-    x: (index + .5) / points.length * 100,
-    y: 93 - (maxPointFen ? Number(point.amountFen) / Number(maxPointFen) : 0) * 86,
+    x: points.length === 1 ? 50 : 2 + (index / (points.length - 1)) * 96,
+    y: 90 - (maxPointFen ? Number(point.amountFen) / Number(maxPointFen) : 0) * 78,
   }))
+  const hasAverage = maxPointFen > 0n && averageFen > 0n
+  const averageY = hasAverage ? 90 - Math.min(1, Number(averageFen) / Number(maxPointFen)) * 78 : undefined
+  const averageText = hasAverage ? money(averageFen).replace(/\.00$/, '') : ''
+  const ticks = axisTicks(points, yearly)
+  const linePoints = coordinates.map(({ x, y }) => `${(x * 10).toFixed(1)},${y.toFixed(1)}`).join(' ')
+  const areaPoints = coordinates.length
+    ? `${(coordinates[0].x * 10).toFixed(1)},90 ${linePoints} ${(coordinates[coordinates.length - 1].x * 10).toFixed(1)},90`
+    : ''
   const selected = active === undefined ? undefined : points[active]
   const point = active === undefined ? undefined : coordinates[active]
-  const pointX = point?.x
   const typeLabel = billTypeLabels[type]
   useBackHandler(!!selected, () => setActive(undefined))
 
-  useLayoutEffect(() => {
-    const strip = scroller.current
-    const graph = plot.current
-    if (strip && graph) strip.scrollLeft = (firstPoint + .5) * graph.clientWidth / points.length - strip.clientWidth / 2
-  }, [firstPoint, points.length])
+  function indexAt(clientX: number) {
+    const rect = plot.current?.getBoundingClientRect()
+    if (!rect || !rect.width || points.length <= 1) return 0
+    const ratio = (clientX - rect.left) / rect.width
+    const normalized = (ratio - 0.02) / 0.96
+    return Math.min(points.length - 1, Math.max(0, Math.round(normalized * (points.length - 1))))
+  }
 
   useLayoutEffect(() => {
-    const strip = scroller.current
-    const graph = plot.current
-    const layer = anchor.current
     const card = popup.current
-    if (pointX === undefined || !strip || !graph || !layer || !card) return
-    let visible = false
-    const updateAnchor = () => {
-      const x = pointX / 100 * graph.clientWidth - strip.scrollLeft
-      const inside = x >= 0 && x <= strip.clientWidth
-      layer.hidden = !inside
-      if (inside) {
-        layer.style.setProperty('--point-x', x + 'px')
-        if (!visible) {
-          card.removeAttribute('data-below')
-          card.toggleAttribute('data-below', card.getBoundingClientRect().top < 70)
-        }
-      }
-      visible = inside
-    }
-    updateAnchor()
-    strip.addEventListener('scroll', updateAnchor, { passive: true })
-    const observer = new ResizeObserver(updateAnchor)
-    observer.observe(strip)
-    return () => { observer.disconnect(); strip.removeEventListener('scroll', updateAnchor) }
-  }, [pointX, selected])
+    if (!card || !point) return
+    card.removeAttribute('data-below')
+    card.toggleAttribute('data-below', card.getBoundingClientRect().top < 70)
+  }, [active, point])
 
   useEffect(() => {
     if (!selected) return
@@ -289,60 +286,101 @@ function Trend({ stats, yearly, type, categories, editBill }: {
     }
   }, [selected])
 
-  return <div className="stats-trend" ref={trend} style={{ '--point-count': points.length } as CSSProperties}>
-    <div className="stats-chart-scroll" ref={scroller}>
-      <div className="stats-chart-track">
-        <div className="stats-plot" ref={plot} role="group" aria-label={typeLabel + '趋势'}>
-          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-            <path className="stats-gridline" d="M0 7H1000 M0 93H1000" />
-            <path className="stats-gridline stats-gridline-mid" d="M0 50H1000" />
-            <polyline className="stats-line" points={coordinates.map(({ x, y }) => `${x * 10},${y}`).join(' ')} />
-          </svg>
-          <div className="stats-node-controls">
-            {points.map((row, index) => <button key={row.key} type="button" className="stats-node"
-              aria-label={row.label + ' ' + money(row.amountFen)} aria-pressed={index === active}
-              tabIndex={index === focusIndex ? 0 : -1} onFocus={() => setFocusIndex(index)}
-              onClick={() => { setFocusIndex(index); setActive(current => current === index ? undefined : index) }}
-              onKeyDown={event => {
-                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-                event.preventDefault()
-                const next = Math.min(points.length - 1, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1)))
-                event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
-                setActive(next)
-              }}>
-              <span className="stats-dot" style={{ top: coordinates[index].y + '%' }} />
-            </button>)}
-          </div>
-        </div>
-        <div className="stats-axis" aria-hidden="true">
-          {points.map(row => <span key={row.key}>{row.shortLabel}</span>)}
-        </div>
+  return <div className="stats-trend" ref={trend}>
+    <div className="stats-plot" ref={plot} tabIndex={0} role="application"
+      aria-label={typeLabel + '趋势，点击或左右滑动查看各期明细'}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return
+        const target = indexAt(event.clientX)
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, startIndex: target, scrubbing: false }
+      }}
+      onPointerMove={event => {
+        const state = drag.current
+        if (!state || state.id !== event.pointerId) return
+        const dx = event.clientX - state.x
+        const dy = event.clientY - state.y
+        if (!state.scrubbing) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag.current = undefined; return }
+          if (Math.abs(dx) < 8) return
+          state.scrubbing = true
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }
+        setActive(indexAt(event.clientX))
+      }}
+      onPointerUp={event => {
+        const state = drag.current
+        if (!state || state.id !== event.pointerId) return
+        drag.current = undefined
+        if (!state.scrubbing) setActive(current => current === state.startIndex ? undefined : state.startIndex)
+      }}
+      onPointerCancel={event => {
+        if (drag.current?.id === event.pointerId) drag.current = undefined
+      }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        const step = event.key === 'ArrowLeft' ? -1 : 1
+        setActive(current => {
+          const base = current ?? Math.max(0, points.findIndex(row => row.amountFen === maxPointFen))
+          return Math.min(points.length - 1, Math.max(0, base + step))
+        })
+      }}>
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--chart-color)" stopOpacity="0.56" />
+            <stop offset="100%" stopColor="var(--chart-color)" stopOpacity="0.06" />
+          </linearGradient>
+        </defs>
+        <path className="stats-gridline" d="M0 12H1000 M0 90H1000" />
+        <path className="stats-gridline stats-gridline-mid" d="M0 51H1000" />
+        {maxPointFen > 0n && <polygon className="stats-area" fill={`url(#${areaId})`} points={areaPoints} />}
+        {averageY !== undefined && <line className="stats-avg-line" x1="0" y1={averageY} x2="1000" y2={averageY} />}
+        <polyline className="stats-line" data-dense={dense || undefined} points={linePoints} />
+      </svg>
+      {averageY !== undefined && <span className="stats-avg-tag" style={{ top: averageY + '%' }}
+        data-below={averageY < 24 || undefined}>均 {averageText}</span>}
+      {point && <span className="stats-crosshair" style={{ left: point.x + '%' }} aria-hidden="true" />}
+      <div className="stats-dots" aria-hidden="true">
+        {points.map((row, index) => {
+          const isActive = index === active
+          const isPeak = maxPointFen > 0n && row.amountFen === maxPointFen
+          if (dense && row.amountFen === 0n && !isActive) return null
+          return <span key={row.key} className="stats-dot"
+            data-dense={dense || undefined}
+            data-zero={row.amountFen === 0n || undefined}
+            data-peak={isPeak || undefined}
+            data-active={isActive || undefined}
+            style={{ left: coordinates[index].x + '%', top: coordinates[index].y + '%' }} />
+        })}
       </div>
     </div>
-      {point && selected && <div ref={anchor} className="stats-popup-anchor"
-        style={{ '--point-y': point.y + '%' } as CSSProperties}>
-        <div className="stats-popup" ref={popup} role="group" aria-label={selected.label + '交易'}>
-          {selected.count > 0 ? <>
-            <div className="stats-popup-heading"><strong>最大 {selected.topBills.length} 笔交易</strong>
-              <button type="button" className="icon-button" aria-label="收起交易" onClick={() => setActive(undefined)}><Icon name="close" size={17} /></button>
-            </div>
-            {selected.topBills.map(bill => {
-              const category = categories.get(bill.categoryId)
-              return <button className="stats-popup-bill" type="button" key={bill.id}
-                onClick={() => { setActive(undefined); editBill(bill) }}>
-                <CategoryBadge category={category} type={type} size={14} />
-                <time dateTime={bill.date}>{bill.date.slice(2).replaceAll('-', '/')}</time>
-                <span>{bill.note || category?.name || '其他'}</span>
-                <strong>{amountText(bill.amountFen, 2, true)}</strong>
-              </button>
-            })}
-          </> : <div className="stats-popup-heading"><strong>{yearly ? '当月无记录' : '当天无记录'}</strong>
-            <button type="button" className="icon-button" aria-label="收起交易" onClick={() => setActive(undefined)}><Icon name="close" size={17} /></button>
-          </div>}
-          <p className="stats-popup-total">当{yearly ? '月' : '日'}总{typeLabel} <strong>{money(selected.amountFen)}</strong></p>
+    <div className="stats-axis" aria-hidden="true">
+      {ticks.map(({ index, text }, order) => <span key={index}
+        data-edge={order === 0 ? 'start' : order === ticks.length - 1 ? 'end' : undefined}
+        style={{ left: coordinates[index].x + '%' }}>{text}</span>)}
+    </div>
+    {point && selected && <div className="stats-popup-anchor"
+      style={{ '--point-x': point.x, '--point-y': point.y + '%' } as CSSProperties}>
+      <div className="stats-popup" ref={popup} role="group" aria-label={selected.label + '交易'}>
+        <div className="stats-popup-heading">
+          <strong>{selected.label}{selected.count > 0 ? ` · ${selected.count} 笔` : yearly ? ' · 当月无记录' : ' · 当天无记录'}</strong>
+          <button type="button" className="icon-button" aria-label="收起交易" onClick={() => setActive(undefined)}><Icon name="close" size={17} /></button>
         </div>
-        <span className="stats-popup-tip" aria-hidden="true" />
-      </div>}
+        {selected.count > 0 && selected.topBills.map(bill => {
+          const category = categories.get(bill.categoryId)
+          return <button className="stats-popup-bill" type="button" key={bill.id}
+            onClick={() => { setActive(undefined); editBill(bill) }}>
+            <CategoryBadge category={category} type={type} size={14} />
+            <time dateTime={bill.date}>{bill.date.slice(2).replaceAll('-', '/')}</time>
+            <span>{bill.note || category?.name || '其他'}</span>
+            <strong>{amountText(bill.amountFen, 2, true)}</strong>
+          </button>
+        })}
+        <p className="stats-popup-total">当{yearly ? '月' : '日'}总{typeLabel} <strong>{money(selected.amountFen)}</strong></p>
+      </div>
+      <span className="stats-popup-tip" aria-hidden="true" />
+    </div>}
   </div>
 }
 
