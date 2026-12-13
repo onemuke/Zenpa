@@ -1,11 +1,14 @@
-*, *::before, *::after { box-sizing: border-box; }
-html, body {
-  overflow-x: clip; overscroll-behavior: none;
+*, *::before, *::after {
+  box-sizing: border-box;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
-input:not([readonly]), textarea:not([readonly]), [contenteditable="true"] {
+html, body { overflow-x: clip; overscroll-behavior: none; }
+input:not([readonly]):not([disabled]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]),
+textarea:not([readonly]):not([disabled]),
+[contenteditable="true"] {
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
+img { -webkit-user-drag: none; }
 body { margin: 0; min-width: 280px; }
 body:has(dialog[open]) { overflow: hidden; }
 button, input, select { font: inherit; }

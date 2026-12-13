@@ -364,9 +364,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   return <>
     <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight>
       <form className="editor-form"
-        onContextMenu={event => {
-          if (event.target !== noteField.current) event.preventDefault()
-        }}
         onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
         onPaste={event => {
           const file = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
