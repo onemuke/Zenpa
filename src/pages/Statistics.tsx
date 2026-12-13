@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBackHandler } from '../native/back-stack'
 import type { CSSProperties } from 'react'
 import { LayoutGroup, m } from 'motion/react'
@@ -10,13 +10,13 @@ import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, Sheet } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
-import { Impact, LedgerBackButton, SwitchTabs } from '../ui/p4'
+import { LedgerBackButton, SwitchTabs } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
 const radarSlots = [0, 1, 2, 3, 4]
-const radarCenter = { x: 175, y: 151 }
-const radarRadius = 89
+const radarCenter = { x: 175, y: 132 }
+const radarRadius = 122
 const radarFloor = .16
 
 function radarPoint(index: number, scale = 1) {
@@ -28,7 +28,7 @@ const vertices = radarSlots.map(index => radarPoint(index))
 const polygon = (points: { x: number; y: number }[]) => points.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
 const outerWeb = polygon(vertices)
 const baseWeb = polygon(radarSlots.map(index => radarPoint(index, radarFloor)))
-const webLevels = [.36, .57, .78].map(level => polygon(radarSlots.map(index => radarPoint(index, level))))
+const webLevels = [.78, .57, .36].map(level => polygon(radarSlots.map(index => radarPoint(index, level))))
 const radarAreas = vertices.map((vertex, index) => {
   const midpoint = (other: { x: number; y: number }) => ({ x: (vertex.x + other.x) / 2, y: (vertex.y + other.y) / 2 })
   return polygon([radarCenter, midpoint(vertices[(index + 4) % 5]), vertex, midpoint(vertices[(index + 1) % 5])])
@@ -78,7 +78,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
     lastGranularity.current = granularity
   }, [granularity, periods, period.key, reduced])
 
-  return <div className="stats-page">
+  return <div className="stats-page" data-type={type}>
     <header className="stats-header">
       <div className="detail-toolbar">
         <LedgerBackButton back={back} />
@@ -106,7 +106,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
             title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>{option.label}</button>
         })}
       </div>
-      <StatisticsSummary stats={stats} typeLabel={typeLabel} />
+      <StatisticsSummary stats={stats} type={type} />
     </header>
     <m.section key={showTrend ? 'trend' : 'radar'} className="stats-visual"
       initial={reduced ? false : { opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }}
@@ -140,7 +140,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
   </div>
 }
 
-function StatisticsSummary({ stats, typeLabel }: { stats: StatisticsData; typeLabel: string }) {
+function StatisticsSummary({ stats, type }: { stats: StatisticsData; type: BillType }) {
   const average = money(stats.averageFen)
   const total = money(stats.totalFen)
   const peak = money(stats.maxPointFen)
@@ -151,34 +151,51 @@ function StatisticsSummary({ stats, typeLabel }: { stats: StatisticsData; typeLa
     </dl>
     <dl className="stats-total">
       <div className="stats-total-main">
-        <dt>总{typeLabel}</dt>
-        <dd data-size={amountSize(total)}><Impact className="stats-total-impact" /><strong>{total.slice(0, -3)}<small>{total.slice(-3)}</small></strong></dd>
+        <dt><span>总{billTypeLabels[type]}</span><i aria-hidden="true">{type === 'expense' ? 'OUT' : 'IN'}</i></dt>
+        <dd data-size={amountSize(total)}><strong>{total.slice(0, -3)}<small>{total.slice(-3)}</small></strong></dd>
       </div>
-      <div className="stats-peak"><dt>峰值</dt><dd data-size={amountSize(peak)}>{peak}</dd></div>
+      <div className="stats-peak">
+        <dt>
+          <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true">
+            <path d="M0 11 7 1 10 6 12 4 16 11Z" fill="currentColor" />
+          </svg>峰值
+        </dt>
+        <dd data-size={amountSize(peak)}>{peak}</dd>
+      </div>
     </dl>
   </div>
 }
 
 function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
   const { reduced } = useAnimationPreference()
+  const patternId = useId()
+  const leader = total ? rows.reduce((best, row, index) => row.amountFen > rows[best].amountFen ? index : best, 0) : -1
   const plotted = rows.map((row, index) => {
     const share = total ? Number(row.amountFen) / Number(total) : 0
     return radarPoint(index, radarFloor + (1 - radarFloor) * Math.pow(share, .55))
   })
   const transition = { duration: reduced ? 0 : motionTime.data, ease: motionEase }
   return <div className="stats-radar">
-    <svg className="stats-radar-web" viewBox="0 0 350 278" preserveAspectRatio="none" aria-hidden="true">
+    <svg className="stats-radar-web" viewBox="0 0 350 244" aria-hidden="true">
+      <defs>
+        <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="var(--chart-color)" />
+          <circle cx="2" cy="2" r="1" fill="#1113" />
+        </pattern>
+      </defs>
       <polygon className="stats-radar-halo" points={outerWeb} />
       <polygon className="stats-radar-outline" points={outerWeb} />
       {webLevels.map(level => <polygon className="stats-radar-grid" key={level} points={level} />)}
       {vertices.map(({ x, y }, index) => <line className="stats-radar-axis" key={index} x1={radarCenter.x} y1={radarCenter.y} x2={x} y2={y} />)}
       <circle className="stats-radar-grid" cx={radarCenter.x} cy={radarCenter.y} r={radarRadius * radarFloor} />
-      <m.polygon className="stats-radar-area" initial={reduced ? false : { points: baseWeb }}
+      <m.polygon className="stats-radar-area" fill={`url(#${patternId})`} initial={reduced ? false : { points: baseWeb }}
         animate={{ points: polygon(plotted) }} transition={transition} />
       {plotted.map(({ x, y }, index) => {
         const base = radarPoint(index, radarFloor)
-        return <m.circle className="stats-radar-dot" data-zero={rows[index].amountFen === 0n} key={index} r="3.5"
-          initial={reduced ? false : { cx: base.x, cy: base.y }} animate={{ cx: x, cy: y }} transition={transition} />
+        return <m.g key={index} initial={reduced ? false : { x: base.x, y: base.y }} animate={{ x, y }} transition={transition}>
+          <path className="stats-radar-dot" d="M0 -6 6 0 0 6 -6 0Z"
+            data-leader={index === leader || undefined} data-zero={rows[index].amountFen === 0n || undefined} />
+        </m.g>
       })}
       {rows.map((row, index) => row.amountFen > 0n && <polygon className="stats-radar-hit"
         key={row.key} points={radarAreas[index]} onClick={() => open(row)} />)}
@@ -187,11 +204,13 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
       const amount = row.amountFen ? money(row.amountFen) : '¥0'
       const share = shareLabel(row, total)
       const label = <>
-        <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={16} /><strong>{row.name}</strong></span>
-        <span className="stats-radar-values" data-long={amount.length > 11}>{share} · {amount}</span>
+        <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={22} /><strong>{row.name}</strong></span>
+        <span className="stats-radar-values">
+          <b>{share}</b><span data-long={amount.length > 11 || undefined}>{amount}</span>
+        </span>
       </>
       return row.amountFen > 0n
-        ? <button className="stats-radar-label" data-axis={index} key={row.key} type="button"
+        ? <button className="stats-radar-label" data-leader={index === leader || undefined} data-axis={index} key={row.key} type="button"
           aria-label={`${row.name} ${share} ${amount}`} onClick={() => open(row)}>{label}</button>
         : <div className="stats-radar-label" data-axis={index} key={row.key}>{label}</div>
     })}
