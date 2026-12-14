@@ -32,12 +32,13 @@
 }
 .bill-day-add::before {
   content: ""; position: absolute; z-index: -1; width: 26px; height: 24px; transform: skewX(-7deg);
-  background: var(--yellow); border: var(--outline); box-shadow: 1px 1px var(--surface);
+  background: var(--surface); border: var(--outline); box-shadow: 1px 1px var(--surface);
 }
-.bill-day-add:is(:active, [data-pressing])::before { background: var(--surface); }
-.ledger-swipe {
-  position: relative; width: calc(100% - var(--page-gutter) * 2); margin: 7px auto 0;
-  overflow: clip; overflow-clip-margin: 4px;
+.bill-day[data-today] .bill-day-add::before { background: var(--yellow); }
+.bill-day-add:is(:active, [data-pressing])::before { translate: 1px 1px; box-shadow: none; }
+.ledger-swipe { position: relative; }
+.ledger-swipe + .ledger-swipe::before {
+  content: ""; display: block; margin-inline: 10px; border-top: 1px dashed #1114;
 }
 .ledger-days .ledger-swipe-face {
   --bill-color: #ffd828;
@@ -61,7 +62,7 @@
 .ledger-swipe-face > .ledger-row-main { flex: 1; min-width: 0; gap: 4px; justify-content: flex-start; text-align: left; }
 .ledger-swipe-face > .row-money { min-width: 44px; justify-content: flex-end; white-space: nowrap; }
 .ledger-swipe-actions {
-  position: absolute; inset: 0 4px 0 auto; display: grid; align-items: center; grid-template-columns: 82px 44px; gap: 8px;
+  position: absolute; inset: 0 7px 0 auto; display: grid; align-items: center; grid-template-columns: 82px 44px; gap: 8px;
 }
 .ledger-swipe-actions button {
   display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 0;
@@ -75,7 +76,7 @@
 .ledger-swipe-actions button:active { translate: 2px 2px; box-shadow: none; }
 .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after {
   content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-4deg);
-  border: 2.5px solid var(--ink); background: linear-gradient(115deg, #fff19a, var(--yellow) 65%, #fff9b3);
+  background: linear-gradient(115deg, #fff19a, var(--yellow) 65%, #fff9b3);
   animation: highlight-bill 270ms 110ms ease-out both;
 }
 @keyframes highlight-bill {

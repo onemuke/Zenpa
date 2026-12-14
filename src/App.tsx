@@ -426,6 +426,13 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     return <button type="button" key={id} data-tab={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
       onClick={() => {
+        if (active && id === 'ledger') {
+          if (window.scrollY > 1) {
+            ledgerScroll.current = 0
+            window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
+          } else browseMonth(today.slice(0, 7))
+          return
+        }
         if (!active) triggerFeedback('select')
         if (!active || hasNotices) navigate(id, undefined, hasNotices)
       }}>

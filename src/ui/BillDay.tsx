@@ -4,8 +4,10 @@ import type { PointerEvent } from 'react'
 import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
-import { CategoryBadge, Icon } from './icons'
+import { isRecordIcon } from '../data/icon-catalog'
+import { CategoryBadge, Icon, IconBadge } from './icons'
 import { motionTime, useAnimationPreference } from './animation'
+import { usePrivacyMode } from '../native/preferences'
 import { triggerFeedback } from '../native/feedback'
 import gearIcon from '../assets/nav/gear.svg'
 import contractIcon from '../assets/nav/subscriptions.svg'
@@ -77,40 +79,45 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
   actions: SwipeActions; openId?: string
 }) {
   const { reduced } = useAnimationPreference()
+  const privacy = usePrivacyMode()
   const day = summarize(bills)
-  return <section className="card bill-day" data-empty={!bills.length || undefined}>
+  return <section className="card bill-day" data-today={date === today || undefined} data-empty={!bills.length || undefined}>
     <header>
-      <h3 data-today={date === today || undefined}>
+      <h3>
         <span className="bill-day-date">{date === today ? shortDate(date) + ' 今天' : dayLabel(date, true).replace('星期', '周')}</span>
       </h3>
       <div className="bill-day-totals">
         {!bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
-        {day.income > 0n && <span><b>收入</b> {compactMoney(day.income)}</span>}
-        {day.expense > 0n && <span><b>支出</b> {compactMoney(day.expense)}</span>}
+        {day.income > 0n && <span><b>收入</b> {privacy ? '••••' : compactMoney(day.income)}</span>}
+        {day.expense > 0n && <span><b>支出</b> {privacy ? '••••' : compactMoney(day.expense)}</span>}
       </div>
       {bills.length > 0 && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
         onClick={() => actions.add(date)}><Icon name="plus" size={18} /></button>}
     </header>
-    {bills.map(bill => {
-      const category = categories.get(bill.categoryId)
-      const name = category?.name ?? billTypeLabels[bill.type]
-      const project = itemOf(category, bill.itemId)?.name
-      const description = [bill.note || project ? name : '', bill.note && project].filter(Boolean).join(' · ')
-      const amount = (bill.type === 'income' ? '+' : '−') + compactMoney(bill.amountFen)
-      const index = reduced ? undefined : entrances.get(bill.id)
-      return <LedgerBillRow key={bill.id} bill={bill} open={openId === bill.id} actions={actions} category={category} title={bill.note || project || name}
-        mark={bill.source === 'subscription' ? 'subscription' : gearMarks.get(bill.id)}
-        description={description} amount={amount} index={index} editBill={editBill} />
-    })}
+    {!!bills.length && <div className="bill-day-rows">
+      {bills.map(bill => {
+        const category = categories.get(bill.categoryId)
+        const name = category?.name ?? billTypeLabels[bill.type]
+        const item = itemOf(category, bill.itemId)
+        const project = item?.name
+        const description = [bill.note || project ? name : '', bill.note && project].filter(Boolean).join(' · ')
+        const index = reduced ? undefined : entrances.get(bill.id)
+        return <LedgerBillRow key={bill.id} bill={bill} open={openId === bill.id} actions={actions} category={category} itemIcon={item?.icon} title={bill.note || project || name}
+          mark={bill.source === 'subscription' ? 'subscription' : gearMarks.get(bill.id)}
+          description={description} privacy={privacy} index={index} editBill={editBill} />
+      })}
+    </div>}
   </section>
 })
 
 const actionWidth = 148
 
-const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, category, title, mark, description, amount, index, editBill }: {
+const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, category, itemIcon, title, mark, description, privacy, index, editBill }: {
   bill: Bill; open: boolean; actions: SwipeActions; category: Snapshot['categories'][number] | undefined
-  title: string; mark?: BillMark; description: string; amount: string; index?: number; editBill: (bill: Bill) => void
+  itemIcon?: string; title: string; mark?: BillMark; description: string; privacy: boolean; index?: number; editBill: (bill: Bill) => void
 }) {
+  const prefix = privacy ? '' : bill.type === 'income' ? '+¥' : '−¥'
+  const amount = privacy ? '••••' : compactMoney(bill.amountFen).slice(1)
   const [drag, setDrag] = useState<number>()
   const pointer = useRef<{ id: number; x: number; y: number; offset: number; shift: number; locked: boolean }>(undefined)
   const suppress = useRef(false)
@@ -162,7 +169,9 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
       }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
       <button className="ledger-row-category" type="button" aria-label={'修改分类 ' + title}
-        onClick={() => activate(() => actions.edit(bill, 'category'))}><CategoryBadge category={category} type={bill.type} /></button>
+        onClick={() => activate(() => actions.edit(bill, 'category'))}>
+        {isRecordIcon(itemIcon) ? <IconBadge appearance={{ icon: itemIcon }} /> : <CategoryBadge category={category} type={bill.type} />}
+      </button>
       <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title + (mark ? '，' + billMarks[mark].label : '')}
         onClick={() => activate(() => editBill(bill))}>
         <span className="row-copy">
@@ -174,8 +183,10 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
         </span>
         {bill.imageData && <img className="bill-thumbnail" src={bill.imageData} alt="" loading="lazy" />}
       </button>
-      <button className={'row-money ' + bill.type} data-long={amount.length >= 14 || undefined} type="button" aria-label={'修改金额 ' + title + ' ' + amount}
-        onClick={() => activate(() => actions.edit(bill, 'amount'))}>{amount}</button>
+      <button className={'row-money ' + bill.type} data-long={amount.length >= 12 || undefined} type="button" aria-label={'修改金额 ' + title + ' ' + prefix + amount}
+        onClick={() => activate(() => actions.edit(bill, 'amount'))}>
+        {prefix && <span>{prefix}</span>}{amount}
+      </button>
     </div>
   </m.div>
 })

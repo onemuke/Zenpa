@@ -65,6 +65,7 @@ function ReminderStrip({ rows, month, record }: {
   rows: MonthlyReminder[]; month: string; record: (row: MonthlyReminder) => void
 }) {
   const repository = useRepository()
+  const privacy = usePrivacyMode()
   const task = useAction()
   const [position, setPosition] = useState(0)
   const index = position % rows.length
@@ -90,7 +91,7 @@ function ReminderStrip({ rows, month, record }: {
         <img src={television} alt="" />
         <span className="monthly-prompt-copy" key={row.id} aria-live="polite">
           <strong>{row.title}</strong>
-          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${compactMoney(row.amountFen)}`}</small>
+          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${privacy ? '••••' : compactMoney(row.amountFen)}`}</small>
         </span>
         <span className="monthly-prompt-label">记一笔</span>
       </button>
@@ -141,7 +142,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     return budgets.some(row => budgetUsage(row, spending).over)
   }, [monthBills, month, data.budgets])
   const volume = totals.income + totals.expense
-  const gaugeState = volume === 0n ? 'empty' : totals.income === 0n ? 'expense-only' : totals.expense === 0n ? 'income-only' : 'split'
+  const gaugeState = privacy || volume === 0n ? 'empty' : totals.income === 0n ? 'expense-only' : totals.expense === 0n ? 'income-only' : 'split'
   const incomeShare = gaugeState === 'split'
     ? Math.min(94, Math.max(6, Number((totals.income * 1000n) / volume) / 10))
     : gaugeState === 'income-only' ? 100 : 0
@@ -169,7 +170,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
       animations.forEach(animation => animation.cancel())
     }
   }, [incomeShare, gaugeState, reduced])
-  const balanceSign = totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
+  const balanceSign = privacy ? 'zero' : totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
 
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
     <header className="ledger-hero">
@@ -217,12 +218,12 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                 const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
                 const refreshed = highlight?.totals.includes(type)
                 return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
-                  aria-label={`${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
+                  aria-label={privacy ? label + '，查看图表' : `${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
                   <span className="ledger-total-label">
                     <span>{type === 'income' ? `${code} · ${label}` : `${label} · ${code}`}</span>
                   </span>
                   <span className="ledger-reel" aria-hidden="true">
-                    <AnimatePresence initial={false}>
+                    {privacy ? <span className="ledger-reel-value ledger-mask">••••</span> : <AnimatePresence initial={false}>
                       <m.span className="ledger-reel-value" key={month} style={{ '--whole-width': width } as CSSProperties}
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }}
                         transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
@@ -230,7 +231,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                           <span className="ledger-digits" data-whole={whole}>{whole}</span>{cents && <small>{cents}</small>}
                         </span>
                       </m.span>
-                    </AnimatePresence>
+                    </AnimatePresence>}
                   </span>
                 </button>
               })}
@@ -250,7 +251,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               <i className="ledger-balance-bars" aria-hidden="true" />
               <span>{month === current ? '本月结余' : '当月结余'}</span>
             </span>
-            <strong>{balance}</strong>
+            <strong>{privacy ? '••••' : balance}</strong>
           </div>
         </div>
       </section>
