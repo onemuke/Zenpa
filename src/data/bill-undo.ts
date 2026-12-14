@@ -17,7 +17,7 @@ export interface BillUndoRecord extends BillUndoInfo {
 
 export function billFingerprint(bill?: Bill) {
   return bill && JSON.stringify([
-    bill.id, bill.amountFen, bill.type, bill.categoryId, bill.accountId, bill.date, bill.note,
+    bill.id, bill.amountFen, bill.type, bill.categoryId, bill.itemId, bill.accountId, bill.date, bill.note,
     bill.source, bill.createdAt, bill.subscriptionId, bill.templateId, bill.tagIds ?? [], bill.imageData || undefined,
     bill.excludeBudget || undefined,
   ])

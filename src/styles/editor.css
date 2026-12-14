@@ -439,3 +439,16 @@
   .full-sheet:has(.editor-note:focus) .editor-keypad { display: none; }
 }
 .full-sheet[data-keyboard] .editor-keypad { display: none; }
+
+.item-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 3px 6px; }
+.item-chips button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px;
+  max-width: 100%; padding: 5px 10px; border: var(--outline); background: var(--surface);
+  color: var(--ink); font-size: .82rem; font-weight: 800; box-shadow: 2px 2px var(--ink);
+}
+.item-chips span { overflow-wrap: anywhere; }
+.item-chips small { display: block; font-size: .75rem; }
+.stats-items { margin-bottom: 6px; }
+.item-chips button[aria-pressed="true"], .entry-items button[aria-pressed="true"] {
+  background: var(--yellow); box-shadow: 2px 2px var(--ink); color: var(--ink);
+}

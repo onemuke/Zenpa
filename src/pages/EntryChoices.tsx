@@ -71,7 +71,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
   const [query, setQuery] = useState('')
   const { gear } = data
   const groups = gearGroups(gear)
-  const owned = new Map(gear.filter(row => row.status === 'using' && row.edition !== 'digital').map(row => [row.id, row]))
+  const owned = new Map(gear.filter(row => row.status === 'using').map(row => [row.id, row]))
   const term = searchKey(query)
   const rows = [...owned.values()].filter(row => (!row.parentId || owned.has(row.parentId))
     && searchKey([row.name, row.platform, owned.get(row.parentId ?? '')?.name].join(' ')).includes(term))

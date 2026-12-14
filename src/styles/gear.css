@@ -78,8 +78,6 @@
 .gear-facts { display: grid; gap: 7px; padding: 11px; background: white; border: var(--outline); font-size: .875rem; }
 .gear-facts p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
 .gear-parent { display: flex; align-items: center; gap: 6px; text-align: left; min-height: 44px; border: 0; background: transparent; font-weight: 800; }
-.gear-kinds.segmented { display: flex; width: 100%; border-color: var(--ink); }
-.gear-kinds button { flex: 1; }
 .gear-empty {
   margin-right: 3px; border: var(--outline); border-radius: var(--radius);
   background: var(--yellow-soft); box-shadow: var(--hard-shadow);
@@ -109,3 +107,9 @@
 .gear-photo-preview { display: block; width: 46px; height: 46px; border: var(--outline); border-radius: var(--radius); object-fit: cover; }
 .gear-image-progress { color: var(--muted); font-size: .875rem; }
 .gear-form-error { margin: 0 clamp(15px, 4vw, 24px) 6px; }
+
+.vehicle-costs .segmented { width: auto; }
+.vehicle-costs .segmented button { min-width: 54px; min-height: 44px; }
+.vehicle-costs .record-row { padding: 6px 8px; min-height: 44px; }
+.vehicle-costs .record-row[aria-expanded="true"] { background: var(--yellow); }
+.vehicle-costs .record-row + .record-row { padding-left: 18px; background: var(--surface); }

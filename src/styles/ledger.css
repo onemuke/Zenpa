@@ -1,4 +1,4 @@
-.ledger-hero-tools { display: flex; align-items: center; gap: 6px; }
+.ledger-hero-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .ledger-privacy-button {
   border: 2.5px solid var(--ink); border-radius: 0; background: white; box-shadow: 2px 3px var(--ink);
   transform: skewX(-6deg);
@@ -419,3 +419,26 @@
 .ledger-search { display: grid; gap: 8px; }
 .search-result { padding-inline: 1px; }
 .search-result .row-copy small { font-variant-numeric: tabular-nums; }
+
+.sun-chip {
+  display: flex; align-items: center; gap: 5px; padding: 0 9px; min-height: 44px; font-weight: 900;
+  color: var(--yellow); background: var(--ink); transform: skewX(-6deg); white-space: nowrap;
+}
+.sunshine { flex: 1; align-content: start; display: grid; gap: 15px; background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow); font-weight: 800; }
+.sunshine section { background: var(--surface); padding: 12px; border: var(--outline); box-shadow: 4px 4px var(--ink); }
+.sunshine .sun-score { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--ink); color: white; }
+.sun-score svg { color: var(--yellow); width: 25%; }
+.sun-score strong, .sun-score b { display: block; font-size: 1.3rem; }
+.sun-score strong { font: italic 900 clamp(1.65rem, 8vw, 2.4rem)/1.25 var(--font-display); color: var(--yellow); }
+.sun-calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; margin: 10px 0; }
+.sun-calendar span { min-height: 44px; display: grid; justify-items: center; align-content: center; color: #807e77; font-size: .8rem; }
+.sun-calendar [data-weather="sun"] { background: var(--yellow); color: var(--ink); }
+.sun-calendar [data-weather="fog"] { background: #434457; color: white; }
+.sun-calendar [aria-current] { outline: 3px solid var(--ink); }
+.sunshine .month-control { display: flex; justify-content: space-between; width: 100%; border: 0; }
+.sunshine .month-control button { min-width: 44px; min-height: 44px; }
+.sunshine p, .sun-trend { display: flex; justify-content: space-between; }
+.sun-trend { margin-top: 6px; overflow-x: auto; }
+.sun-trend button { background: transparent; border: none; font-weight: 800; display: grid; align-content: end; justify-items: center; gap: 3px; font-size: .8rem; min-width: 44px; padding: 4px; }
+.sun-trend i { width: 24px; background: #434457; }
+.sun-trend [aria-pressed="true"] { background: var(--yellow); }

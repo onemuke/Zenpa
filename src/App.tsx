@@ -576,7 +576,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
       <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
         categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
-          const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes }, quickEdit.bill)
+          const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes, itemId: changes.categoryId ? undefined : quickEdit.bill.itemId }, quickEdit.bill)
           setQuickEdit(undefined)
           finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
         }} />}</DialogPresence>

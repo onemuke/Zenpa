@@ -197,9 +197,10 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function checkReferences(categoryId: string, accountId: string, type: BillType, existingAccountId?: string) {
+  async function checkReferences(categoryId: string, accountId: string, type: BillType, existingAccountId?: string, itemId?: string) {
     const [category, account] = await Promise.all([owned(db.categories, categoryId), owned(db.accounts, accountId)])
     if (!category || category.type !== type) throw new Error('请选择对应的分类')
+    if (itemId !== undefined && !category.items?.some(row => row.id === itemId)) throw new Error('请选择当前分类的项目')
     if (!account) throw new Error('请选择有效的账户')
     if (account.disabled && accountId !== existingAccountId) throw new Error('请选择启用中的账户')
   }
@@ -238,7 +239,7 @@ export function repositoryForBook(bookId: string) {
       }
       const rows = records.filter((row): row is Stored<Bill> => !!row && row.categoryId !== categoryId)
       if (!rows.length) return
-      const updated = rows.map(row => ({ ...row, categoryId }))
+      const updated = rows.map(row => ({ ...row, categoryId, itemId: undefined }))
       await db.bills.bulkPut(updated)
       return rememberBillChange('category', rows.map(withoutBook), updated.map(withoutBook))
     })
@@ -276,6 +277,9 @@ export function repositoryForBook(bookId: string) {
       const references = await Promise.all([db.tags.bulkGet(tagIds), db.categories.bulkGet(categories), db.accounts.bulkGet(accounts)])
       if (references.some(rows => rows.some(row => row?.bookId !== bookId))) {
         throw new Error('账单关联的账户、分类或标签已移除，无法撤销')
+      }
+      if (change.before.some(bill => bill.itemId && !references[1].find(row => row?.id === bill.categoryId)?.items?.some(item => item.id === bill.itemId))) {
+        throw new Error('原项目已删除，无法撤销')
       }
       const link = change.link
       if (link?.type === 'purchase' || link?.type === 'sale') {
@@ -321,7 +325,7 @@ export function repositoryForBook(bookId: string) {
     const stores = [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo, db.gear,
       ...(monthlyReminder ? [db.books] : [])]
     return db.transaction('rw', stores, async () => {
-      const fields: BillInput = { amountFen, type, categoryId, accountId, date, note }
+      const fields: BillInput = { itemId: input.itemId, amountFen, type, categoryId, accountId, date, note }
       if (input.imageData) fields.imageData = input.imageData
       if (input.excludeBudget) fields.excludeBudget = true
       if (input.tagIds !== undefined) {
@@ -333,7 +337,7 @@ export function repositoryForBook(bookId: string) {
         if (type === 'income' && categoryId === resaleCategory(bookId).id && !await owned(db.categories, categoryId)) {
           await db.categories.add(scoped(resaleCategory(bookId)))
         }
-        await checkReferences(categoryId, accountId, type)
+        await checkReferences(categoryId, accountId, type, undefined, input.itemId)
         let link: BillUndoRecord['link']
         if (monthlyReminder) {
           const book = await db.books.get(bookId)
@@ -352,7 +356,7 @@ export function repositoryForBook(bookId: string) {
       const current = await owned(db.bills, existing.id)
       if (!current) throw new Error('这笔账单已删除')
       if (billFingerprint(current) !== billFingerprint(existing)) throw new Error('账单已在其他页面修改，请重新打开后编辑')
-      await checkReferences(categoryId, accountId, type, current.accountId)
+      await checkReferences(categoryId, accountId, type, current.accountId, input.itemId)
       if (current.source === 'subscription') {
         if (type !== 'expense') throw new Error('契约扣款使用支出分类')
         if (await owned(db.renewals, current.id)) await db.renewals.update(current.id, { amountFen, paidDate: date })
@@ -362,9 +366,9 @@ export function repositoryForBook(bookId: string) {
       if (Object.hasOwn(input, 'excludeBudget') && !input.excludeBudget) delete updated.excludeBudget
       await db.bills.put(scoped(updated))
       // 若账单关联了装备买入/出售，同步更新对应金额与日期。
-      const linkedGear = await inBook(db.gear).filter(row => row.billId === current.id || row.soldBillId === current.id).toArray()
+      const linkedGear = await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(current.id) === true || row.soldBillId === current.id).toArray()
       for (const item of linkedGear) {
-        if (item.billId === current.id) {
+        if (item.purchaseBillIds?.includes(current.id) && item.kind !== 'vehicle') {
           const nextPurchaseDate = item.endDate && date > item.endDate ? item.purchaseDate : date
           await db.gear.update(item.id, { priceFen: amountFen, purchaseDate: nextPurchaseDate })
         }
@@ -395,7 +399,7 @@ export function repositoryForBook(bookId: string) {
         }
         const subscription = link.type === 'renew' ? link.subscription : await saveSubscription({
           name: link.name, ...subscriptionAppearance(link.name), status: 'active', amountMinor: amountFen,
-          currency: 'CNY', period: link.period, categoryId, accountId, startedAt: date, nextRenewalDate: date,
+          currency: 'CNY', period: link.period, categoryId, itemId: input.itemId, accountId, startedAt: date, nextRenewalDate: date,
           trialEndDate: '', lastUsedDate: '', reminderDays: 3, note: '',
         })
         const bill = await confirmRenewal(subscription, amountFen, date, true, input)
@@ -457,7 +461,6 @@ export function repositoryForBook(bookId: string) {
     if (!validDate(purchaseDate)) throw new Error('请选择有效的购入日期')
     if (status !== 'using' && (!validDate(endDate) || endDate < purchaseDate)) throw new Error('结束日期须在购入当天或之后')
     if (status === 'sold') {
-      if (input.edition === 'digital') throw new Error('数字版游戏无法出售')
       if (soldFen !== 0) checkAmount(soldFen ?? 0)
     }
     return db.transaction('rw', [db.gear, db.books, db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
@@ -470,25 +473,24 @@ export function repositoryForBook(bookId: string) {
       const parts = current ? await inBook(db.gear).filter(row => row.parentId === current.id).toArray() : []
       if (parentId) {
         const parent = await owned(db.gear, parentId)
-        if (!parent || parent.kind === 'game' || parent.parentId || parent.id === current?.id || parts.length) {
+        if (!parent || parent.kind !== 'computer' || kind !== 'hardware' || parent.parentId || parent.id === current?.id || parts.length) {
           throw new Error('请选择独立装备')
         }
-        if (input.edition === 'digital') throw new Error('请选择实体配件')
         if (parent.status !== 'using' && (current?.parentId !== parentId || !endDate || endDate > parent.endDate!)) {
           throw new Error('请核对整机结束日期')
         }
       }
-      if (parts.length && kind === 'game') throw new Error('请先移出配件')
+      if (kind !== 'vehicle' && (current?.purchaseBillIds?.length ?? 0) > 1) throw new Error('多笔购车账单已关联，请保留车辆分类')
+      if (parts.length && kind !== 'computer') throw new Error('请先移出配件')
       if (endDate && parts.some(part => (part.endDate ?? part.purchaseDate) > endDate)) throw new Error('结束日期早于配件记录')
       const categories = await inBook(db.categories).toArray()
       const item: GearItem = {
         ...input, ...savedIcon(input), name, note: input.note.trim(), id: current?.id ?? id(),
         createdAt: current?.createdAt ?? new Date().toISOString(),
         platform: kind === 'game' ? input.platform?.trim() : undefined,
-        edition: kind === 'game' ? input.edition : undefined,
         soldFen: status === 'sold' ? soldFen : undefined,
         endDate: status === 'using' ? undefined : endDate,
-        billId: current?.billId, soldBillId: current?.soldBillId,
+        purchaseBillIds: current?.purchaseBillIds, soldBillId: current?.soldBillId,
       }
 
       if (!current && options.billId) {
@@ -496,22 +498,23 @@ export function repositoryForBook(bookId: string) {
         if (bill?.type !== 'expense' || !gearKindForCategory(categories.find(row => row.id === bill.categoryId), bookId)) {
           throw new Error('请选择一笔装备支出')
         }
-        if (await inBook(db.gear).filter(row => row.billId === bill.id).first()) throw new Error('这笔账单已收入装备库')
-        item.billId = bill.id
+        if (await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(bill.id) === true).first()) throw new Error('这笔账单已收入装备库')
+        item.purchaseBillIds = [bill.id]
       }
 
       async function recordGearBill(type: BillType, amountFen: number, date: string, title = name) {
         const category = gearBillCategory(categories, bookId, kind, type)
-        if (!category) throw new Error(type === 'income' ? '请先在分类管理中添加「其他收入」' : '请先在分类管理中添加对应的支出分类')
+        if (!category) throw new Error(type === 'income' ? '请先添加「二手出售」收入分类' : '请先在分类管理中添加对应的支出分类')
         const { bill } = await saveBillWithUndo({
           type, amountFen, date, categoryId: category.id, accountId: defaultAccountId,
+          itemId: type === 'expense' && kind === 'vehicle' ? category.items?.find(row => row.name === '购车')?.id : undefined,
           note: type === 'expense' ? title : title + '回血',
         })
         return bill.id
       }
 
-      if (options.syncPurchase && !current && !item.billId) {
-        item.billId = await recordGearBill('expense', priceFen, purchaseDate)
+      if (options.syncPurchase && !current && !item.purchaseBillIds?.length) {
+        item.purchaseBillIds = [await recordGearBill('expense', priceFen, purchaseDate)]
       }
       const replacement = options.replace
       if (replacement) {
@@ -523,7 +526,6 @@ export function repositoryForBook(bookId: string) {
           if (purchaseDate < old.purchaseDate) throw new Error('更换日期早于原配件购入日期')
           const sale = replacement.action === 'sold' ? replacement.soldFen : undefined
           if (replacement.action === 'sold') {
-            if (old.edition === 'digital') throw new Error('数字版游戏无法出售')
             if (sale !== 0) checkAmount(sale ?? 0)
           }
           const soldBillId = options.syncSale && sale ? await recordGearBill('income', sale, purchaseDate, old.name) : undefined
@@ -541,17 +543,29 @@ export function repositoryForBook(bookId: string) {
   async function saveCategory(input: Omit<Category, 'id' | 'order'>, existingId?: string) {
     const name = checkName(input.name)
     const appearance = savedIcon({ ...input, icon: input.icon ?? categoryIconFallback(input.type) })
-    await db.transaction('rw', db.categories, db.books, async () => {
+    const items = input.items?.map(row => ({ id: checkName(row.id), name: checkName(row.name), icon: savedIcon(row).icon }))
+    if (items?.length && (input.type !== 'expense' || new Set(items.map(row => row.id)).size !== items.length
+      || new Set(items.map(row => row.name)).size !== items.length)) throw new Error('请检查项目名称是否重复')
+    await db.transaction('rw', [db.categories, db.books, db.bills, db.templates, db.subscriptions], async () => {
       if (!await db.books.get(bookId)) throw new Error('找不到当前账本')
       const siblings = await inBook(db.categories).filter(row => row.type === input.type).toArray()
       if (siblings.some(row => row.id !== existingId && row.name === name)) throw new Error('此名称已存在')
       if (existingId) {
         const current = siblings.find(row => row.id === existingId)
         if (!current) throw new Error('这个分类已删除')
-        await db.categories.update(current.id, { name, ...appearance })
+        const removed = current.items?.filter(row => items && !items.some(next => next.id === row.id))
+        if (removed?.length) {
+          const inUse = (row: Bill | Template | Subscription) => removed.some(item => item.id === row.itemId)
+          if (await db.bills.where('categoryId').equals(current.id).filter(inUse).first()
+            || await db.templates.where('categoryId').equals(current.id).filter(inUse).first()
+            || await db.subscriptions.where('categoryId').equals(current.id).filter(inUse).first()) {
+            throw new Error('账单、契约或模板仍在使用该项目')
+          }
+        }
+        await db.categories.update(current.id, { name, ...appearance, items: items ?? current.items })
       } else {
         const order = siblings.reduce((max, row) => Math.max(max, row.order), -1) + 1
-        await db.categories.add(scoped({ ...input, ...appearance, id: id(), name, order }))
+        await db.categories.add(scoped({ ...input, items, ...appearance, id: id(), name, order }))
       }
     })
   }
@@ -806,7 +820,7 @@ export function repositoryForBook(bookId: string) {
     return db.transaction('rw', db.subscriptions, db.categories, db.accounts, db.renewals, async () => {
       const current = existing && await owned(db.subscriptions, existing.id)
       if (existing && !current) throw new Error('这项契约已删除')
-      await checkReferences(input.categoryId, input.accountId, 'expense', input.status === 'active' ? undefined : current?.accountId)
+      await checkReferences(input.categoryId, input.accountId, 'expense', input.status === 'active' ? undefined : current?.accountId, input.itemId)
       if (current && current.nextRenewalDate !== existing?.nextRenewalDate) {
         throw new Error('续费日期已更新，请重新打开后编辑')
       }
@@ -878,11 +892,11 @@ export function repositoryForBook(bookId: string) {
         ])
         accountId = (activeAccounts.find(row => row.id === book?.defaultAccountId) ?? activeAccounts[0])?.id ?? accountId
       }
-      await checkReferences(current.categoryId, accountId, 'expense')
+      await checkReferences(current.categoryId, accountId, 'expense', undefined, entry?.itemId ?? current.itemId)
       const nextDate = nextRenewal(dueDate, current.period, current.renewalDay)
       const bill: Bill = {
         id: id(), subscriptionId: current.id, source: 'subscription', type: 'expense', amountFen,
-        categoryId: current.categoryId, accountId, date: paidDate, imageData: entry?.imageData,
+        categoryId: current.categoryId, accountId, date: paidDate, itemId: entry?.itemId ?? current.itemId, imageData: entry?.imageData,
         note: entry?.note || current.name + (current.note ? ' · ' + current.note : ''), createdAt: new Date().toISOString(),
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
@@ -992,13 +1006,13 @@ export function repositoryForBook(bookId: string) {
     return db.transaction('rw', db.templates, db.accounts, db.categories, db.tags, async () => {
       const current = existingId ? await owned(db.templates, existingId) : undefined
       if (existingId && !current) throw new Error('这个模板已删除')
-      await checkReferences(categoryId, accountId, type, current?.accountId)
+      await checkReferences(categoryId, accountId, type, current?.accountId, input.itemId)
       const tagIds = [...new Set(input.tagIds ?? current?.tagIds)]
       if ((await db.tags.bulkGet(tagIds)).some(row => row?.bookId !== bookId)) throw new Error('部分标签已删除，请重新选择')
       const duplicate = await inBook(db.templates).filter(row => row.id !== existingId && row.name === name).first()
       if (duplicate) throw new Error('此模板名称已存在')
       const row: Template = {
-        id: existingId ?? id(), name, type, categoryId, accountId, note, amountFen, fixedAmount: !!input.fixedAmount,
+        id: existingId ?? id(), name, type, categoryId, itemId: input.itemId, accountId, note, amountFen, fixedAmount: !!input.fixedAmount,
         ...appearance, tagIds, pinned: current?.pinned, order: current?.order,
       }
       await db.templates.put(scoped(row))

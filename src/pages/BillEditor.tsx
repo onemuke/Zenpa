@@ -6,7 +6,7 @@ import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
-import { MAIN_BOOK_ID, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
+import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
@@ -27,7 +27,7 @@ const categorySections = [
 ] as const
 
 export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'accountId' | 'amountFen' | 'note'> & {
-  date: string; scheduleId?: string; templateId?: string
+  date: string; itemId?: string; scheduleId?: string; templateId?: string
 }
 
 export function BillEditor({ bookId, data, bill, preset, date: initialDate, close, saved, notify }: {
@@ -38,6 +38,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const settlement = usePresenceData()
   const initialAmount = bill?.amountFen ?? preset?.amountFen
   const [amountAction, setAmountAction] = useState<AmountAction>()
+  const [itemId, setItemId] = useState(bill?.itemId ?? preset?.itemId)
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const [accountId, setAccountId] = useState(bill?.accountId ?? preset?.accountId ?? data.settings.defaultAccountId)
@@ -85,30 +86,34 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   </div>, [category])
   const amount = evaluateAmountExpression(expression)
   const savedTemplate = bill && data.templates.find(row => row.type === type && row.categoryId === category?.id
-    && row.accountId === chosenAccount?.id && row.note === note.trim()
+    && row.itemId === itemId && row.accountId === chosenAccount?.id && row.note === note.trim()
     && (row.amountFen === amount || (row.id === bill.templateId && !row.fixedAmount && amount === bill.amountFen)))
   const linkedGear = link?.type === 'purchase' || link?.type === 'sale'
   const exceedsEntryLimit = !linkedGear && amount !== null && amount > maxEntryAmountFen && amount !== initialAmount
   const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
-  const changed = bill && (type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
+  const changed = bill && (itemId !== bill.itemId || type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
     || imageData !== bill.imageData || excludeBudget !== !!bill.excludeBudget)
+  const project = itemOf(category, itemId)
   const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
-  const collected = !!bill && data.gear.some(item => item.billId === bill.id)
-  const gearKind = rawGearKind === 'vehicle' && !collected && (bill?.amountFen ?? 0) < 20_000 ? undefined : rawGearKind
+  const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
+  const gearKind = rawGearKind === 'vehicle' && !collected && project?.name !== '购车' && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
   const selectedId = category?.id
   const purchaseKind = !bill && gearKindForCategory(category, bookId)
-  const gearChoice = purchaseKind !== 'vehicle' && purchaseKind
-  const showContracts = category && !bill && (isService(category) || category.type === 'expense' &&
-    (['游戏', '学习'].includes(category.name) || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId)))
+  const gearChoice = purchaseKind === 'device' && project?.name === '电脑配件' ? 'hardware'
+    : purchaseKind !== 'vehicle' && purchaseKind
+  const showContracts = category && !bill && category.type === 'expense' && (purchaseKind === 'vehicle'
+    ? project?.name === '车贷' || itemId === 'vehicle-loan'
+    : isService(category) || ['数字游戏', '学习', 'AI'].includes(category.name)
+      || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId))
   const month = date.slice(0, 7)
   const hasMonthBudget = useMemo(() => data.budgets.some(row => row.month === month), [data.budgets, month])
   const showExcludeBudget = type === 'expense' && (excludeBudget || hasMonthBudget && ((amount ?? 0) >= 20_000 || !!bill))
   const schedules = (data.settings.reminder.schedules ?? []).filter(row => row.enabled && row.categoryId === selectedId
     && row.handledMonth !== month && month === today.slice(0, 7))
-  const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today) : [], [data.bills, selectedId, today, bill])
+  const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today, itemId) : [], [data.bills, selectedId, today, bill, itemId])
   const remaining = useMemo(() => {
     if (type !== 'expense' || !selectedId || bill) return
     const budget = data.budgets.find(row => row.month === month && row.categoryId === selectedId)
@@ -119,8 +124,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
   const suggestions = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
-    return suggestEntryNotes(data.templates, bill ? data.bills.filter(row => row.id !== bill.id) : data.bills, { type, categoryId: selectedId, note })
-  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, type, note])
+    return suggestEntryNotes(data.templates, bill ? data.bills.filter(row => row.id !== bill.id) : data.bills, { type, categoryId: selectedId, itemId, note })
+  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, itemId, type, note])
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
   const hasActions = !!(category && !noteFocused && (showExcludeBudget || (!bill && (link || gearChoice || showContracts
@@ -130,6 +135,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     : link?.type === 'sale' ? '出售 · ' + link.gear.name
     : link?.type === 'renew' ? '扣款 · ' + link.subscription.name + ' · ' + link.subscription.nextRenewalDate
     : link?.type === 'subscribe' ? '新增 · ' + link.name + ' · ' + periodLabels[link.period] : ''
+  const revealProject = useCallback((button: HTMLButtonElement | null) => {
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [])
   const closePanel = () => setPanel(undefined)
   function unlink() {
     setLink(undefined)
@@ -175,6 +183,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     if (bill || !selectedId) return false
     noteField.current?.blur()
     setNoteFocused(false)
+    setItemId(undefined)
     setCategoryId('')
     categoryList.current?.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
     setLink(undefined)
@@ -191,6 +200,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     } else {
       task.clearError()
       setTemplateId(undefined)
+      setItemId(undefined)
       setCategoryId(id)
       setLink(undefined)
       if (!bill && (isService(row) || row.id === saleCategory.id || row.name === '二手出售' && isSale(row))) {
@@ -220,6 +230,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       prefill(row.amountFen ?? amount ?? undefined)
     } else if (next.type === 'renew') {
       const row = next.subscription
+      setItemId(row.itemId ?? (row.categoryId === selectedId ? itemId : undefined))
       setCategoryId(row.categoryId)
       setAccountId(row.accountId)
       setNote([row.name, row.note].filter(Boolean).join(' · ').slice(0, 200))
@@ -251,7 +262,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (!chosenAccount) throw new Error('请选择账户')
       if (!validDate(date)) throw new Error('请选择日期')
       const input = {
-        type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
+        type, categoryId: category.id, itemId, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
         excludeBudget: type === 'expense' ? excludeBudget : false,
         tagIds: templateId ? data.templates.find(row => row.id === templateId)?.tagIds : undefined,
       }
@@ -268,6 +279,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     if (!template.fixedAmount || !amountFen) {
       setLink(undefined)
       setTemplateId(template.id)
+      setItemId(template.itemId)
       setCategoryId(template.categoryId)
       setAccountId(template.accountId)
       setNote(template.note)
@@ -346,7 +358,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     void task.run(async () => {
       if (amount === null) throw new Error('请输入大于 0 的金额')
       if (amount > maxEntryAmountFen) throw new Error(entryAmountLimit)
-      const base = trimmed || category.name
+      const base = [trimmed, project?.name].filter(Boolean).join(' · ') || category.name
       const names = new Set(data.templates.map(row => row.name))
       let name = base.slice(0, 32)
       for (let index = 2; names.has(name); index++) {
@@ -354,8 +366,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         name = base.slice(0, 32 - suffix.length) + suffix
       }
       await repository.saveTemplate({
-        name, type, categoryId: category.id, accountId: chosenAccount.id, amountFen: amount,
-        note: trimmed, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
+        name, type, categoryId: category.id, itemId, accountId: chosenAccount.id, amountFen: amount,
+        note: trimmed, icon: project?.icon, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
       })
       setToast({ text: '已存为模板' })
     })
@@ -431,6 +443,18 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               </div>
             </div>
           </div>
+          {!!category.items?.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
+            {category.items.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
+              ref={itemId === item.id ? revealProject : undefined}
+              onClick={() => {
+                triggerFeedback('select')
+                if (purchaseKind === 'vehicle' && (link?.type === 'renew' || link?.type === 'subscribe')) setLink(undefined)
+                setItemId(itemId === item.id ? undefined : item.id)
+                setTemplateId(undefined)
+              }}>
+              {item.icon && <RecordIcon name={item.icon} size={22} />}<span>{item.name}</span>
+            </button>)}
+          </div>}
           {hasActions && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="记账快捷操作">
             {!bill && (link ? <div className="entry-linked">
               {link.type === 'schedule' ? <span className="entry-scheduled"><Icon name="check-circle" size={18} />{linkLabel}</span>

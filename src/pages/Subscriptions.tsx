@@ -30,6 +30,12 @@ const rankLabel = (rank: ReturnType<typeof subscriptionRank>) => 'RANK ' + (rank
 type BinderEntry = ReturnType<typeof upcomingTickets>[number] & ReturnType<typeof subscriptionRank>
 interface CardOrigin { x: number; y: number; width: number; height: number }
 
+const weekdayFormatter = new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', weekday: 'short' })
+
+function shortWeekday(date: string) {
+  return weekdayFormatter.format(new Date(date + 'T00:00:00Z'))
+}
+
 function dueLabel(days: number) {
   return days === 0 ? '今日到期' : countdown(days)
 }
@@ -474,6 +480,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [startedAt, setStartedAt] = useState(item ? item.startedAt ?? '' : today)
   const [nextRenewalDate, setRenewal] = useState(() => item?.nextRenewalDate ?? defaultNextRenewal(today, 1))
   const [manualRenewal, setManualRenewal] = useState(!!item)
+  const [itemId, setItemId] = useState(item?.itemId)
   const [categoryId, setCategory] = useState(item?.categoryId ?? defaultCategoryId)
   const accountId = item?.accountId ?? (data.accounts.find(row => !row.disabled && row.id === data.settings.defaultAccountId)?.id
     ?? data.accounts.find(row => !row.disabled)?.id ?? '')
@@ -487,7 +494,8 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const parsedAmount = parseAmount(amount, currencyDigits(currency))
   const cnyFen = parsedAmount ? toCnyFen(parsedAmount, currency) : 0
   const reminderLabel = reminder === 0 ? '当天提醒' : `提前${reminder}天`
-  const categoryName = categories.find(row => row.id === categoryId)?.name
+  const category = categories.find(row => row.id === categoryId)
+  const categoryName = category?.name
   const optionsSummary = [
     categoryName,
     reminderLabel,
@@ -531,7 +539,12 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
     const matchedCategory = preset.categoryHint
       ? categories.find(row => row.name === preset.categoryHint)
       : categories.find(row => row.name === '订阅服务')
-    if (matchedCategory) setCategory(matchedCategory.id)
+    if (matchedCategory) {
+      setCategory(matchedCategory.id)
+      const project = preset.name === '车贷' ? '车贷' : preset.group === 'ai' ? '会员'
+        : preset.group === 'game' ? preset.period === '30d' ? '月卡' : '游戏会员' : ''
+      setItemId(matchedCategory.items?.find(row => row.name === project)?.id)
+    }
     if (preset.amountMinor !== undefined) {
       setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)).replace(/\.00$/, ''))
     } else {
@@ -566,7 +579,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           const updated = await repository.saveSubscription({
             name, icon: appearance.icon, color: appearance.color, amountMinor, currency, period,
             startedAt: startedAt || undefined, nextRenewalDate,
-            trialEndDate: item?.trialEndDate ?? '', categoryId, accountId,
+            trialEndDate: item?.trialEndDate ?? '', categoryId, itemId, accountId,
             reminderDays: reminder, totalPeriods: periodsValue, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
             ...(imageData !== item?.imageData ? { imageData } : {}),
@@ -647,9 +660,14 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
               <label className="field">到期提醒<Select value={String(reminder)} onChange={event => setReminder(Number(event.currentTarget.value))}>
                 {reminderChoices.map(days => <option key={days} value={days}>{days === 0 ? '当天提醒' : `提前 ${days} 天`}</option>)}
               </Select></label>
-              <label className="field">支出分类<Select value={categoryId} onChange={event => setCategory(event.currentTarget.value)}>
+              <label className="field">支出分类<Select value={categoryId} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
                 {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select></label>
+              {!!category?.items?.length && <label className="field">项目<Select value={itemId ?? ''}
+                onChange={event => setItemId(event.currentTarget.value || undefined)}>
+                <option value="">不选项目</option>
+                {category.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </Select></label>}
               <label className="field">开始日期<input type="date" value={startedAt}
                 min="0001-01-01" max={today} onChange={event => setStartedAt(event.currentTarget.value)} /></label>
               {isMonthly && <label className="field">指定下次日期<input type="date" value={nextRenewalDate}
@@ -799,7 +817,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
   const category = data.categories.find(row => row.id === item.categoryId)
   const rank = subscriptionRank(item, history, today)
   const amountFen = toCnyFen(item.amountMinor, item.currency)
-  const totalPaidFen = history.reduce((sum, row) => sum + row.amountFen, 0)
+  const paidText = money(history.reduce((sum, row) => sum + row.amountFen, 0)).replace(/\.00$/, '')
   const annualFen = annualizeSubscriptionFen(amountFen, item.period)
   const priceText = money(amountFen)
   const due = active && daysUntil <= 0
@@ -953,7 +971,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                           <SubscriptionBadge appearance={item} size={30} />
                           <div className="card-back-heading">
                             <h2 id={headingId}>{item.name}</h2>
-                            <span className="card-back-sub">{statusLabels[item.status]}<em>·</em>{periodLabels[item.period]}</span>
+                            <span className="card-back-sub">{statusLabels[item.status]}<em>·</em>{item.totalPeriods !== undefined ? '分期契约' : '周期订阅'}</span>
                           </div>
                         </div>
                         <span className="card-back-serial">{cardNumber ? `NO.${twoDigits(cardNumber)}` : statusLabels[item.status]}</span>
@@ -969,9 +987,9 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                           <span className="subscription-stamp" data-payment={stampState}>{stampText}</span>
                         </div>
                         <div className="card-back-rhythm">
-                          <span className="card-back-cycle-tag">{periodLabels[item.period]}</span>
+                          <Icon name="calendar-clock" size={15} className="card-back-rhythm-icon" />
                           <strong>{billingRhythm(item)}</strong>
-                          {active && <time dateTime={item.nextRenewalDate}>{shortDate(item.nextRenewalDate)}</time>}
+                          <span className="card-back-rhythm-stripes" aria-hidden="true" />
                         </div>
                       </section>
 
@@ -987,13 +1005,13 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                         <div className="card-back-metrics">
                           <div>
                             <span>下次续费</span>
-                            <strong>{active ? item.nextRenewalDate : statusLabels[item.status]}</strong>
-                            {active && <small>{dueLabel(daysUntil)}</small>}
+                            <strong>{active ? item.nextRenewalDate.slice(5) : statusLabels[item.status]}</strong>
+                            <small>{active ? `${item.nextRenewalDate.slice(0, 4)} · ${shortWeekday(item.nextRenewalDate)}` : '已停扣'}</small>
                           </div>
                           <div>
                             <span>累计已付</span>
-                            <strong>{money(totalPaidFen)}</strong>
-                            <small>{history.length} 期</small>
+                            <strong style={{ fontSize: `min(1.06rem, ${140 / paidText.length}cqi)` }}>{paidText}</strong>
+                            <small>已扣 {history.length} 期</small>
                           </div>
                           <div>
                             <span>日均成本</span>
@@ -1007,7 +1025,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                           <div><dt>到期提醒</dt><dd>{reminderText}</dd></div>
                           <div><dt>折合年费</dt><dd>{money(annualFen)}</dd></div>
                           <div><dt>开始日期</dt><dd>{item.startedAt || '未设置'}</dd></div>
-                          {item.totalPeriods !== undefined && <div><dt>分期进度</dt><dd>
+                          {item.totalPeriods !== undefined && <div className="card-back-full"><dt>分期进度</dt><dd>
                             {Math.min(history.length, item.totalPeriods)} / {item.totalPeriods} 期
                             {history.length < item.totalPeriods && ` · 剩 ${money((item.totalPeriods - history.length) * amountFen).replace(/\.00$/, '')}`}
                           </dd></div>}
@@ -1028,10 +1046,14 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                               <strong>{money(row.amountFen)}</strong>
                             </div>)}
                           </div>
-                        </section> : <div className="card-back-crest" aria-hidden="true">
-                          <span className="card-back-crest-line" />
-                          <span className="card-back-crest-mark">ZENPA · CONTRACT</span>
-                          <span className="card-back-crest-line" />
+                        </section> : <div className="card-back-seal-panel" aria-hidden="true">
+                          <div className="card-back-seal-stamp" data-status={item.status}>
+                            <b>{item.status === 'active' ? 'ACTIVE' : item.status === 'paused' ? 'PAUSED' : 'ENDED'}</b>
+                          </div>
+                          <div className="card-back-seal-meta">
+                            <strong>尚无续费记录</strong>
+                            <small>ZENPA CONTRACT ARCHIVE</small>
+                          </div>
                         </div>}
                       </div>
                     </div>
@@ -1042,7 +1064,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
             </m.div>
           </div>
 
-          {/* 外部单行暗色底栏：紧跟卡片下方，不抢卡面焦点 */}
+          {/* 外部单行漫画风操作栏：粗黑描边 + 硬阴影，贴合全站波普质感 */}
           <m.footer className="subscription-flip-dock"
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
             animate={present ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
@@ -1054,20 +1076,20 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                 {daysUntil <= 0 ? '确认扣款并记账' : `确认扣款（${dueLabel(daysUntil)}）`}
               </button>}
 
-              <button type="button" className={urgentPay ? 'card-dock-icon' : 'card-dock-pill card-dock-flip'}
+              <button type="button" className={urgentPay ? 'icon-button card-dock-icon card-dock-flip-icon' : 'primary-button card-dock-pill card-dock-flip'}
                 disabled={task.busy} aria-label={side === 'back' ? '翻到正面' : '翻回背面'} onClick={() => flipBy(1)}>
                 <Icon name="flip" size={17} />
                 {!urgentPay && <span>{side === 'back' ? '翻正面' : '翻背面'}</span>}
               </button>
 
-              <button type="button" className={urgentPay ? 'card-dock-icon' : 'card-dock-pill'}
+              <button type="button" className={urgentPay ? 'icon-button card-dock-icon' : 'secondary-button card-dock-pill'}
                 disabled={task.busy} aria-label="编辑契约" onClick={() => { setMenuOpen(false); edit() }}>
                 <Icon name="edit" size={16} />
                 {!urgentPay && <span>编辑</span>}
               </button>
 
               <div className="card-dock-menu-wrap">
-                <button type="button" className="card-dock-icon" disabled={task.busy}
+                <button type="button" className="icon-button card-dock-icon" disabled={task.busy}
                   aria-label="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}
                   onClick={() => { triggerFeedback('select'); setMenuOpen(open => !open) }}>
                   <Icon name="more" size={20} />
@@ -1097,8 +1119,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                 </div>}
               </div>
 
-              <span className="card-dock-divider" aria-hidden="true" />
-              <button type="button" className="card-dock-icon card-dock-close" disabled={task.busy}
+              <button type="button" className="icon-button card-dock-icon card-dock-close" disabled={task.busy}
                 aria-label="关闭" onClick={close}>
                 <Icon name="close" size={18} />
               </button>

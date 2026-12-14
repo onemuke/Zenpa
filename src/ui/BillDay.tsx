@@ -2,7 +2,7 @@ import { m } from 'motion/react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
-import { billTypeLabels } from '../data/model'
+import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
 import { CategoryBadge, Icon } from './icons'
 import { motionTime, useAnimationPreference } from './animation'
@@ -45,7 +45,7 @@ export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, tod
   const gearMarks = useMemo(() => {
     const marks = new Map<string, BillMark>()
     for (const item of data.gear) {
-      if (item.billId) marks.set(item.billId, 'purchase')
+      for (const id of item.purchaseBillIds ?? []) marks.set(id, 'purchase')
       if (item.soldBillId) marks.set(item.soldBillId, 'sale')
     }
     return marks
@@ -94,10 +94,11 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
     {bills.map(bill => {
       const category = categories.get(bill.categoryId)
       const name = category?.name ?? billTypeLabels[bill.type]
-      const description = bill.note ? name : ''
+      const project = itemOf(category, bill.itemId)?.name
+      const description = [bill.note || project ? name : '', bill.note && project].filter(Boolean).join(' · ')
       const amount = (bill.type === 'income' ? '+' : '−') + compactMoney(bill.amountFen)
       const index = reduced ? undefined : entrances.get(bill.id)
-      return <LedgerBillRow key={bill.id} bill={bill} open={openId === bill.id} actions={actions} category={category} title={bill.note || name}
+      return <LedgerBillRow key={bill.id} bill={bill} open={openId === bill.id} actions={actions} category={category} title={bill.note || project || name}
         mark={bill.source === 'subscription' ? 'subscription' : gearMarks.get(bill.id)}
         description={description} amount={amount} index={index} editBill={editBill} />
     })}

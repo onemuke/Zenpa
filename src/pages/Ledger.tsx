@@ -8,6 +8,7 @@ import television from '../assets/zenpa-tv.webp?inline'
 import { monthlyReminderDate } from '../data/reminders'
 import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
+import { Sunshine } from './Sunshine'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, MonthControl, useAction } from '../ui/controls'
@@ -174,6 +175,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     <header className="ledger-hero">
       <P4HeroTitle title="明细">
         <div className="ledger-hero-tools">
+          <Sunshine data={data} today={today} />
           <button type="button" className="icon-button ledger-privacy-button"
             aria-label={privacy ? '显示金额' : '隐藏金额'} aria-pressed={privacy}
             onClick={() => { triggerFeedback('select'); setPrivacyMode(!privacy) }}>

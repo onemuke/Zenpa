@@ -1,6 +1,6 @@
 import { defaultHome, isHomePreferences } from './home-preferences'
 import {
-  APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
+  itemOf, APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
   currencies, defaultGearCategories, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
 } from './model'
 import type { Account, Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
@@ -32,6 +32,10 @@ function timestamp(value: unknown): value is string {
 function isCategory(row: unknown): row is Category {
   return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
     && member(billTypes, row.type) && integer(row.order, 0, Number.MAX_SAFE_INTEGER)
+    && (row.items === undefined || (row.type === 'expense' && Array.isArray(row.items)
+      && row.items.every(item => object(item) && nonempty(item.id) && nonempty(item.name) && validAppearance(item))
+      && new Set(row.items.map(item => item.id)).size === row.items.length
+      && new Set(row.items.map(item => item.name.trim())).size === row.items.length))
     && (row.quickPinned === undefined || typeof row.quickPinned === 'boolean')
     && (row.quickHidden === undefined || typeof row.quickHidden === 'boolean')
     && !(row.quickPinned && row.quickHidden)
@@ -92,15 +96,15 @@ function isGearItem(row: unknown): row is GearItem {
     && nonempty(row.kind)
     && (row.parentId === undefined || nonempty(row.parentId))
     && (row.platform === undefined || typeof row.platform === 'string')
-    && (row.edition === undefined || row.edition === 'physical' || row.edition === 'digital' && row.status !== 'sold')
-    && (row.kind === 'game' || row.edition === undefined && row.platform === undefined)
+    && (row.kind === 'game' || row.platform === undefined)
     && member(gearStatuses, row.status)
     && integer(row.priceFen, 0, MAX_AMOUNT) && validDate(row.purchaseDate)
     && (row.status === 'using' ? row.endDate === undefined : validDate(row.endDate) && row.endDate >= row.purchaseDate)
     && (row.status === 'sold' ? integer(row.soldFen, 0, MAX_AMOUNT) : row.soldFen === undefined)
     && typeof row.note === 'string' && timestamp(row.createdAt)
     && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
-    && (row.billId === undefined || nonempty(row.billId))
+    && (row.purchaseBillIds === undefined || Array.isArray(row.purchaseBillIds) && row.purchaseBillIds.every(nonempty)
+      && (row.kind === 'vehicle' || row.purchaseBillIds.length <= 1))
     && (row.soldBillId === undefined || nonempty(row.soldBillId))
 }
 
@@ -226,6 +230,11 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
     throw new Error('备份需要至少一个收入分类和一个支出分类')
   }
 
+  for (const row of [...bills, ...templates, ...subscriptions]) {
+    if (row.itemId !== undefined && !byCategory.get(row.categoryId)?.items?.some(item => item.id === row.itemId)) {
+      throw new Error('账单、契约或模板关联了无效项目')
+    }
+  }
   const budgetKeys = new Set<string>()
   for (const budget of budgets) {
     const key = budget.month + '/' + budget.categoryId
@@ -281,7 +290,7 @@ function readSnapshotData(data: Record<string, unknown>, version: number): Snaps
     if (!gearCategories.some(category => category.id === item.kind)) return true
     if (!item.parentId) return false
     const parent = gearIds.get(item.parentId)
-    return !parent || parent.parentId || parent.kind === 'game' || parent.endDate && (item.endDate ?? item.purchaseDate) > parent.endDate
+    return !parent || parent.parentId || parent.kind !== 'computer' || item.kind !== 'hardware' || parent.endDate && (item.endDate ?? item.purchaseDate) > parent.endDate
   })) throw new Error('装备分类或配件归属有误')
   const home = settings.home ?? defaultHome
   if (!isHomePreferences(home)) throw new Error('备份中的首页设置无效')
@@ -297,16 +306,17 @@ function csvCell(value: string, protect = true) {
 }
 
 export function createCsv({ bills, accounts, categories }: Snapshot) {
-  const categoryNames = new Map(categories.map(row => [row.id, row.name]))
+  const categoryMap = new Map(categories.map(row => [row.id, row]))
   const accountNames = new Map(accounts.map(row => [row.id, row]))
   const sourceLabels = { manual: '手动', subscription: '契约', import: '导入', recognition: '自动识别' }
-  const header = '日期,收支类型,金额（元）,分类,账户,账户类型,备注,来源,创建时间'
+  const header = '日期,收支类型,金额（元）,分类,项目,账户,账户类型,备注,来源,创建时间'
   const rows = [...bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
     .map(bill => {
       const account = accountNames.get(bill.accountId)
+      const category = categoryMap.get(bill.categoryId)
       return [
         csvCell(bill.date), csvCell(billTypeLabels[bill.type]), csvCell(amountText(bill.amountFen), false),
-        csvCell(categoryNames.get(bill.categoryId) ?? ''), csvCell(account?.name ?? ''),
+        csvCell(category?.name ?? ''), csvCell(itemOf(category, bill.itemId)?.name ?? ''), csvCell(account?.name ?? ''),
         csvCell(account ? accountTypeLabels[account.type] : ''), csvCell(bill.note),
         csvCell(sourceLabels[bill.source]), csvCell(bill.createdAt),
       ].join(',')

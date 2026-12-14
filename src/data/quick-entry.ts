@@ -4,12 +4,12 @@ import { MAIN_BOOK_ID, defaultCategories } from './model'
 import type { Bill, BillInput, BillType, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
 
 export function suggestEntryNotes(templates: Template[], bills: Bill[], query: {
-  type: BillType; categoryId: string; note: string
+  type: BillType; categoryId: string; itemId?: string; note: string
 }) {
   const note = searchKey(query.note)
 
   function matches(row: Template | Bill) {
-    return row.type === query.type && row.categoryId === query.categoryId
+    return row.type === query.type && row.categoryId === query.categoryId && (!query.itemId || row.itemId === query.itemId)
   }
 
   const saved = templates.filter(matches)
@@ -109,7 +109,7 @@ export function orderQuickCategories(categories: Category[], bills: Bill[]) {
 
 export function entryFrom(source: Bill | Template, today = localDate()): Omit<BillInput, 'amountFen'> & { amountFen?: number } {
   return {
-    type: source.type, date: today, categoryId: source.categoryId, accountId: source.accountId,
+    type: source.type, date: today, categoryId: source.categoryId, itemId: source.itemId, accountId: source.accountId,
     note: source.note, tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
   }
 }
@@ -135,11 +135,11 @@ export function resaleCategory(bookId: string) {
   return { ...row, id: bookId === MAIN_BOOK_ID ? row.id : bookId + '-' + row.id }
 }
 
-export function commonAmounts(bills: Bill[], categoryId: string, today: string) {
+export function commonAmounts(bills: Bill[], categoryId: string, today: string, itemId?: string) {
   const counts = new Map<number, { count: number; latest: string }>()
   const start = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
   for (const bill of bills) {
-    if (bill.categoryId !== categoryId || bill.date < start || bill.date > today || bill.subscriptionId) continue
+    if (bill.categoryId !== categoryId || (itemId && bill.itemId !== itemId) || bill.date < start || bill.date > today || bill.subscriptionId) continue
     const entry = counts.get(bill.amountFen) ?? { count: 0, latest: '' }
     entry.count++
     if (entry.latest < bill.date) entry.latest = bill.date

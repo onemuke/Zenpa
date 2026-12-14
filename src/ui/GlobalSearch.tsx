@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { compactMoney, money, shortDate, summarize } from '../data/format'
 import { searchBills, searchKey } from '../data/global-search'
+import { itemOf } from '../data/model'
 import type { Bill, BillType, Snapshot } from '../data/model'
 import { triggerFeedback } from '../native/feedback'
 import { DialogPresence } from './animation'
@@ -35,7 +36,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
     return [...data.bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .map(bill => {
         const category = categories.get(bill.categoryId)
-        return { row: { bill, category, account: accounts.get(bill.accountId) }, fields: [bill.note, category?.name ?? ''].map(searchKey) }
+        return { row: { bill, category, account: accounts.get(bill.accountId) }, fields: [bill.note, itemOf(category, bill.itemId)?.name ?? '', category?.name ?? ''].map(searchKey) }
       })
   }, [data.bills, data.categories, data.accounts])
 
@@ -123,8 +124,8 @@ export function GlobalSearch({ data, close, openBill, notify }: {
                   {checked && <Icon name="check" size={14} />}
                 </span>}
                 <CategoryBadge category={category} type={bill.type} />
-                <span className="row-copy"><strong>{bill.note || category?.name || '账单'}</strong>
-                  <small>{[shortDate(bill.date), bill.note && category?.name].filter(Boolean).join(' · ')}</small>
+                <span className="row-copy"><strong>{bill.note || itemOf(category, bill.itemId)?.name || category?.name || '账单'}</strong>
+                  <small>{[shortDate(bill.date), category?.name, bill.note && itemOf(category, bill.itemId)?.name].filter(Boolean).join(' · ')}</small>
                 </span>
                 <strong className={'row-money ' + bill.type}>{(bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
               </button>

@@ -29,6 +29,7 @@ export interface Bill {
   id: string
   amountFen: number
   type: BillType
+  itemId?: string
   categoryId: string
   accountId: string
   date: string
@@ -41,7 +42,7 @@ export interface Bill {
   imageData?: string
   excludeBudget?: boolean
 }
-export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData' | 'excludeBudget'>
+export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'itemId' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData' | 'excludeBudget'>
 
 export interface GearCategory extends IconAppearance {
   id: string
@@ -50,10 +51,11 @@ export interface GearCategory extends IconAppearance {
 
 export const defaultGearCategories: GearCategory[] = [
   { id: 'device', name: '数码设备', icon: 'phone' },
-  { id: 'hardware', name: '电脑硬件', icon: 'laptop' },
-  { id: 'accessory', name: '外设配件', icon: 'music', color: 'rose' },
-  { id: 'console', name: '游戏设备', icon: 'game' },
-  { id: 'game', name: '游戏收藏', icon: 'game', color: 'amber' },
+  { id: 'computer', name: '组装电脑', icon: 'desktop' },
+  { id: 'hardware', name: '电脑硬件', icon: 'cpu' },
+  { id: 'accessory', name: '外设配件', icon: 'headphones', color: 'rose' },
+  { id: 'console', name: '游戏设备', icon: 'console' },
+  { id: 'game', name: '游戏收藏', icon: 'cartridge', color: 'amber' },
   { id: 'home', name: '家电家居', icon: 'home' },
   { id: 'vehicle', name: '车辆', icon: 'car' },
   { id: 'other', name: '其他', icon: 'sparkles', color: 'jade' },
@@ -67,7 +69,6 @@ export interface GearItem extends IconAppearance {
   kind: string
   parentId?: string
   platform?: string
-  edition?: 'physical' | 'digital'
   priceFen: number
   purchaseDate: string
   status: GearStatus
@@ -75,13 +76,24 @@ export interface GearItem extends IconAppearance {
   endDate?: string
   note: string
   imageData?: string
-  billId?: string
+  purchaseBillIds?: string[]
   soldBillId?: string
   createdAt: string
 }
-export type GearInput = Omit<GearItem, 'id' | 'createdAt' | 'billId' | 'soldBillId'>
+export type GearInput = Omit<GearItem, 'id' | 'createdAt' | 'purchaseBillIds' | 'soldBillId'>
+
+export interface CategoryItem {
+  id: string
+  name: string
+  icon?: string
+}
+
+export function itemOf(category: Category | undefined, itemId?: string) {
+  return itemId ? category?.items?.find(row => row.id === itemId) : undefined
+}
 
 export interface Category extends IconAppearance {
+  items?: CategoryItem[]
   id: string
   name: string
   type: BillType
@@ -121,6 +133,7 @@ export interface Template extends IconAppearance {
   id: string
   name: string
   type: BillType
+  itemId?: string
   categoryId: string
   accountId: string
   note: string
@@ -160,6 +173,7 @@ export interface Subscription extends IconAppearance {
   categoryId: string
   accountId: string
   reminderDays: number
+  itemId?: string
   totalPeriods?: number
   note: string
   status: SubscriptionStatus
@@ -220,16 +234,44 @@ export interface Snapshot {
   settings: BookSettings
 }
 
+function expense(id: string, name: string, icon: string, items: [string, string?, string?][] = []) {
+  return { id, name, icon, items: items.map(([label, symbol, key], index) => ({
+    id: key ?? id + '-' + index, name: label, icon: symbol,
+  })) }
+}
+
 export const defaultCategories: Category[] = [
-  ['food', '餐饮', 'utensils'], ['travel', '交通', 'bus'], ['digital', '数码', 'laptop'],
-  ['gaming', '游戏', 'game'], ['snacks', '零食', 'coffee'], ['shopping', '购物', 'bag'],
-  ['household', '日用', 'basket'], ['leisure', '娱乐', 'music'], ['home', '居住', 'home'],
-  ['medicine', '医疗', 'heart'], ['education', '学习', 'book'], ['services', '订阅服务', 'repeat'],
-  ['expense-other', '其他支出', 'more'],
-].map(([id, name, icon], order) => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))
+  expense('food', '餐饮', 'utensils', [
+    ['面条', 'noodles'], ['馄饨', 'dumpling'], ['路边摊', 'skewer'], ['外卖', 'takeout'], ['饮料', 'drink'], ['聚餐'],
+  ]),
+  expense('car', '养车', 'car', [
+    ['高速费', 'highway'], ['停车费', 'parking'], ['充电费', 'charger'], ['保险', 'insurance'],
+    ['保养', 'repair'], ['洗车', 'wash'], ['购车', undefined, 'vehicle-purchase'], ['车贷', undefined, 'vehicle-loan'],
+  ]),
+  expense('digital-game', '数字游戏', 'game', [['游戏购买'], ['充值'], ['月卡'], ['通行证'], ['游戏会员']]),
+  expense('household', '日用', 'basket', [['理发', 'haircut'], ['话费', 'phone']]),
+  expense('digital', '数码', 'laptop', [['手机', 'phone'], ['电脑', 'desktop'], ['电脑配件', 'cpu'], ['游戏机', 'console'], ['外设', 'mouse'], ['数码配件']]),
+  expense('ai', 'AI', 'ai', [['会员'], ['API 充值']]),
+  expense('gaming', '实体游戏', 'cartridge', [['卡带', 'cartridge'], ['光盘']]),
+  expense('travel', '交通', 'bus', [['打车', 'car'], ['高铁', 'train'], ['公交', 'bus'], ['地铁']]),
+  expense('shopping', '杂物', 'box'),
+  expense('clothes', '服饰', 'shirt'),
+  expense('services', '订阅服务', 'repeat', [['音乐会员'], ['视频会员'], ['购物会员'], ['网络服务']]),
+  expense('education', '学习', 'book'),
+  expense('home', '居住', 'home', [['水电'], ['热水'], ['家具'], ['家电'], ['房租']]),
+  expense('leisure', '娱乐', 'film'),
+  expense('social', '人情', 'gift'),
+  expense('medicine', '医疗', 'pill'),
+  expense('trip', '旅行', 'suitcase'),
+  expense('charity', '公益', 'charity'),
+  expense('fog', '迷雾', 'fog'),
+  expense('expense-other', '其他', 'more'),
+].map((row, order): Category => ({ ...row, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))
+
 defaultCategories.push(...[
-  ['salary', '工资', 'briefcase'], ['bonus', '奖金', 'gift'], ['side-job', '兼职', 'laptop'],
-  ['refund', '退款', 'return'], ['resale', '二手出售', 'bag'], ['income-other', '其他收入', 'more'],
+  ['salary', '工资', 'briefcase'], ['side-job', '副业', 'rocket'], ['rideshare', '顺风车', 'rideshare'],
+  ['resale', '二手出售', 'resale'], ['bonus', '奖金', 'cash'], ['red-packet', '礼金', 'envelope'],
+  ['reimbursement', '报销', 'receipt'], ['refund', '退款', 'return'], ['income-other', '其他', 'more'],
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))
 
 export const defaultAccounts: Account[] = [

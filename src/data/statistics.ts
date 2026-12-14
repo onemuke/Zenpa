@@ -190,3 +190,20 @@ export function radarStatus(stats: ReturnType<typeof periodStatistics>, granular
   }
   return '风平浪静…'
 }
+
+export function itemBreakdown(category: CategoryBreakdown) {
+  if (!category.category?.items?.length) return []
+  const groups = new Map<string, { count: number; amountFen: bigint }>()
+  for (const bill of category.bills) {
+    const key = bill.itemId ?? ''
+    const group = groups.get(key) ?? { count: 0, amountFen: 0n }
+    group.count++
+    group.amountFen += BigInt(bill.amountFen)
+    groups.set(key, group)
+  }
+  if (groups.size === 1 && groups.has('')) return []
+  return [...groups].map(([id, group]) => {
+    const item = category.category?.items?.find(row => row.id === id)
+    return { ...group, id, name: item?.name ?? '未选项目', icon: item?.icon }
+  }).sort((a, b) => Number(b.amountFen - a.amountFen))
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { money } from '../data/format'
-import { gearGroups, gearMetrics, gearStatusLabels, gearTotals } from '../data/gear'
+import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import type { Bill, GearCategory, GearItem, Snapshot } from '../data/model'
@@ -39,7 +39,7 @@ function GearArt({ item, category }: { item: GearItem; category: GearCategory })
 }
 
 function gameLabel(item: GearItem) {
-  return [item.platform, item.edition === 'digital' ? '数字版' : '实体版'].filter(Boolean).join(' · ')
+  return item.platform || '实体游戏'
 }
 
 export function Gear({ data, today, notify, editBill }: GearProps) {
@@ -56,7 +56,8 @@ export function Gear({ data, today, notify, editBill }: GearProps) {
   const kind = categories.find(row => row.id === filter)?.id ?? ''
   const groups = useMemo(() => gearGroups(gear), [gear])
   const byId = useMemo(() => new Map(gear.map(row => [row.id, row])), [gear])
-  const totals = useMemo(() => gearTotals(gear), [gear])
+  const costs = useMemo(() => vehicleCosts(data, today), [data, today])
+  const totals = useMemo(() => gearTotals(gear, costs), [gear, costs])
   const current = byId.get(selected)
   const term = searchKey(query)
   const history = view === 'history'
@@ -68,14 +69,14 @@ export function Gear({ data, today, notify, editBill }: GearProps) {
       if (parent?.status !== 'using' || (!term && (!kind || parent.kind === kind))) return false
     }
     return !term || searchKey([item.name, item.platform, item.note].join(' ')).includes(term)
-  }).map(item => ({ item, metrics: gearMetrics(item, today, groups.get(item.id)) }))
+  }).map(item => ({ item, metrics: gearMetrics(item, today, groups.get(item.id), costs.get(item.id)?.total) }))
     .sort((a, b) => {
       if (sort === 'price') return b.metrics.current - a.metrics.current
       if (sort === 'daily') return b.metrics.dailyFen - a.metrics.dailyFen
       if (sort === 'name') return a.item.name.localeCompare(b.item.name, 'zh-CN')
       const order = b.item.purchaseDate.localeCompare(a.item.purchaseDate) || b.item.createdAt.localeCompare(a.item.createdAt)
       return sort === 'recent' ? order : -order
-    }), [gear, history, kind, term, byId, today, groups, sort])
+    }), [gear, history, kind, term, byId, today, groups, sort, costs])
   function closePanel() { setPanel(undefined) }
   function closeSearch() { setSearching(false); setQuery('') }
   return <div className="gear-page">
@@ -141,7 +142,7 @@ export function Gear({ data, today, notify, editBill }: GearProps) {
       open={id => { setReturnTo(current.parentId ? '' : current.id); setSelected(id) }}
       edit={setEdit} close={() => { setSelected(returnTo); setReturnTo('') }} />}</DialogPresence>
     <DialogPresence>{edit && <GearEditor key="editor" {...edit} data={data} today={today} notify={notify}
-      kind={edit.replace?.kind ?? edit.parent?.kind ?? kind} close={() => setEdit(undefined)}
+      kind={edit.replace?.kind ?? kind} close={() => setEdit(undefined)}
       saved={item => {
         setReturnTo('')
         if (edit.parent || edit.item?.parentId) setSelected(edit.parent?.id ?? edit.item?.parentId ?? returnTo)
@@ -165,11 +166,23 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
   const category = categories.find(row => row.id === item.kind) ?? categories[0]
   const bundled = parent && parent.status !== 'using' && item.status === 'using'
   const active = !bundled && item.status === 'using'
-  const { days, net, dailyFen, current, count } = gearMetrics(item, bundled ? parent.endDate ?? today : today, parts)
-  const links = data.bills.filter(row => row.id === item.billId || row.id === item.soldBillId)
+  const [expense, setExpense] = useState('')
+  const [monthOnly, setMonthOnly] = useState(false)
+  const [route, setRoute] = useState('')
+  const costs = useMemo(() => item.kind === 'vehicle' ? vehicleCosts(data, today).get(item.id) : undefined, [data, today, item])
+  const groups = [...(costs?.groups ?? [])].map(([name, group]) => {
+    const bills = group.bills.filter(row => !monthOnly || row.date.startsWith(today.slice(0, 7)))
+    const routes = new Map<string, number>()
+    if (name === '高速费') {
+      for (const row of bills) if (row.note) routes.set(row.note, (routes.get(row.note) ?? 0) + 1)
+    }
+    return { name, bills, routes, amount: bills.reduce((sum, row) => sum + row.amountFen, 0) }
+  }).filter(group => group.bills.length).sort((a, b) => b.amount - a.amount)
+  const { days, net, dailyFen, current, count } = gearMetrics(item, bundled ? parent.endDate ?? today : today, parts, costs?.total)
+  const links = data.bills.filter(row => item.purchaseBillIds?.includes(row.id) || row.id === item.soldBillId)
   const parents = new Set(data.gear.map(row => row.parentId))
   const candidates = adding ? data.gear.filter(row => row.id !== item.id && row.status === 'using' && !row.parentId
-    && !parents.has(row.id) && row.edition !== 'digital') : []
+    && !parents.has(row.id) && row.kind === 'hardware') : []
   function move(part: GearItem, parentId?: string) {
     void task.run(async () => {
       await repository.saveGear({ ...part, parentId }, { existingId: part.id })
@@ -192,13 +205,40 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
         </div>
         <div className="gear-facts">
           {!!parts.length && !item.priceFen ? <p>组装 · {item.purchaseDate}</p>
-            : <p><span>{parts.length ? '基础价' : '购入'} · {item.purchaseDate}</span><b>{price(item.priceFen)}</b></p>}
+            : <p><span>{parts.length ? '基础价' : item.kind === 'vehicle' ? '成交价' : '购入'} · {item.purchaseDate}</span><b>{price(item.priceFen)}</b></p>}
           {!!parts.length && <p><span>{active ? '当前配置' : '最终配置'} · {count} 件配件</span><b>{price(current)}</b></p>}
+          {item.kind === 'vehicle' && <p><span>累计用车</span><b>{price(costs?.total ?? 0)}</b></p>}
           {item.endDate && <p><span>{gearStatusLabels[item.status]} · {item.endDate}</span>
             {item.soldFen !== undefined && <b>{price(item.soldFen)}</b>}</p>}
           {item.note && <p>{item.note}</p>}
         </div>
-        {!parent && item.kind !== 'game' && (active || parts.length > 0) && <section>
+        {costs && <section className="gear-facts vehicle-costs">
+          <div className="binder-section-heading">
+            <h4>用车明细</h4>
+            <div className="segmented">
+              {['全部', '本月'].map((name, index) => <button type="button" key={name} aria-pressed={monthOnly === !!index}
+                onClick={() => { setRoute(''); setMonthOnly(!!index) }}>{name}</button>)}
+            </div>
+          </div>
+          {!groups.length && <p>本月没有用车支出</p>}
+          {groups.map(group => <div key={group.name}>
+            <button className="record-row" type="button" aria-expanded={expense === group.name}
+              onClick={() => { setRoute(''); setExpense(expense === group.name ? '' : group.name) }}>
+              <span className="row-copy"><strong>{group.name}</strong><small>{group.bills.length} 笔</small></span>
+              <b>{price(group.amount)}</b><Icon name={expense === group.name ? 'caret-down' : 'caret-right'} size={16} />
+            </button>
+            {expense === group.name && group.routes.size > 0 && <div className="item-chips">
+              {[...group.routes].map(([name, count]) => <button type="button" key={name} aria-pressed={route === name}
+                onClick={() => setRoute(route === name ? '' : name)}><span>{name} · {count} 次</span></button>)}
+            </div>}
+            {expense === group.name && group.bills.filter(row => !route || row.note === route).sort((a, b) => b.date.localeCompare(a.date)).map(row =>
+              <button className="record-row" type="button" key={row.id} onClick={() => editBill?.(row)}>
+                <span className="row-copy"><strong>{row.note || group.name}</strong><small>{row.date}</small></span>
+                <b>{price(row.amountFen)}</b><Icon name="caret-right" size={15} />
+              </button>)}
+          </div>)}
+        </section>}
+        {!parent && item.kind === 'computer' && (active || parts.length > 0) && <section>
           <div className="binder-section-heading">
             <h4 className="binder-heading">组合配件</h4>
             {active && <button className="binder-all" type="button" onClick={() => setAdding(true)}><Icon name="plus" size={16} />添加配件</button>}
@@ -231,7 +271,7 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
       {!bundled && <footer className="sheet-footer">
         <button className="secondary-button" type="button" onClick={() => edit({ item })}>编辑</button>
         {active && <button className="secondary-button" type="button" onClick={() => edit({ item, action: 'retired' })}>淘汰</button>}
-        {active && item.edition !== 'digital' && <button className="primary-button" type="button" onClick={() => edit({ item, action: 'sold' })}>出售</button>}
+        {active && <button className="primary-button" type="button" onClick={() => edit({ item, action: 'sold' })}>出售</button>}
       </footer>}
     </Sheet>
     <DialogPresence>{adding && <Sheet key="parts" title="添加配件" close={() => setAdding(false)} busy={task.busy} compact>

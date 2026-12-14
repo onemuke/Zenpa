@@ -3,13 +3,13 @@ import { useBackHandler } from '../native/back-stack'
 import type { CSSProperties } from 'react'
 import { LayoutGroup, m } from 'motion/react'
 import { amountText, money, monthLabel, shortDate } from '../data/format'
-import { billTypeLabels } from '../data/model'
+import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
-import { categoryMonthlyTrend, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import { categoryMonthlyTrend, itemBreakdown, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, MonthControl, Sheet } from '../ui/controls'
-import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
+import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { LedgerBackButton, SwitchTabs } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
@@ -382,7 +382,7 @@ function Trend({ stats, yearly, type, categories, editBill }: {
             onClick={() => { setActive(undefined); editBill(bill) }}>
             <CategoryBadge category={category} type={type} size={14} />
             <time dateTime={bill.date}>{bill.date.slice(2).replaceAll('-', '/')}</time>
-            <span>{bill.note || category?.name || '其他'}</span>
+            <span>{bill.note || itemOf(category, bill.itemId)?.name || category?.name || '其他'}</span>
             <strong>{amountText(bill.amountFen, 2, true)}</strong>
           </button>
         })}
@@ -398,19 +398,31 @@ function CategoryBills({ category, categories, allBills, endMonth, type, close, 
   type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
   const [sort, setSort] = useState<'amount' | 'date'>('amount')
-  const rows = [...category.bills].sort((a, b) => (sort === 'amount' ? b.amountFen - a.amountFen : 0)
+  const [itemId, setItemId] = useState<string>()
+  const groups = useMemo(() => itemBreakdown(category), [category])
+  const selected = groups.find(row => row.id === itemId)
+  const matches = (bill: Bill) => !selected || (bill.itemId ?? '') === selected.id
+  const rows = category.bills.filter(matches).sort((a, b) => (sort === 'amount' ? b.amountFen - a.amountFen : 0)
     || b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
   const categoryIds = useMemo(() => new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId)), [category])
-  const trend = useMemo(() => categoryMonthlyTrend(allBills, type, categoryIds, endMonth, 12), [allBills, type, categoryIds, endMonth])
+  const trend = useMemo(() => categoryMonthlyTrend(selected ? allBills.filter(matches) : allBills, type, categoryIds, endMonth, 12), [allBills, type, categoryIds, endMonth, selected])
   return <Sheet title={category.name + '明细'} close={close} compact>
     <div className="stats-detail-toolbar">
-      <span>{rows.length} 笔 · {money(category.amountFen)}</span>
+      <span>{rows.length} 笔 · {money(selected?.amountFen ?? category.amountFen)}</span>
       <div className="segmented" role="group" aria-label="明细排序">
         <button type="button" aria-pressed={sort === 'amount'} onClick={() => setSort('amount')}>金额</button>
         <button type="button" aria-pressed={sort === 'date'} onClick={() => setSort('date')}>日期</button>
       </div>
     </div>
     <div className="sheet-scroll stats-detail-list">
+      {!!groups.length && <div className="item-chips stats-items" role="group" aria-label="项目统计">
+        <button type="button" aria-pressed={!selected} onClick={() => setItemId(undefined)}>全部</button>
+        {groups.map(row => <button type="button" key={row.id} aria-pressed={selected?.id === row.id}
+          onClick={() => setItemId(row.id === itemId ? undefined : row.id)}>
+          {row.icon && <RecordIcon name={row.icon} size={22} />}
+          <span>{row.name} · {row.count} 笔<small>{money(row.amountFen)}</small></span>
+        </button>)}
+      </div>}
       {trend.maxFen > 0n && <section className="stats-cat-trend" aria-label="近12个月趋势">
         <header><span>近 12 个月趋势</span><small>峰值 {money(trend.maxFen).replace(/\.00$/, '')}</small></header>
         <div className="stats-cat-bars">
@@ -426,7 +438,7 @@ function CategoryBills({ category, categories, allBills, endMonth, type, close, 
       </section>}
       {rows.map(bill => <button type="button" className="record-row" key={bill.id} onClick={() => editBill(bill)}>
         <CategoryBadge category={categories.get(bill.categoryId)} type={type} />
-        <span className="row-copy"><strong>{bill.note || categories.get(bill.categoryId)?.name || category.name}</strong>
+        <span className="row-copy"><strong>{[itemOf(categories.get(bill.categoryId), bill.itemId)?.name, bill.note].filter(Boolean).join(' · ') || categories.get(bill.categoryId)?.name || category.name}</strong>
           <small><time dateTime={bill.date}>{bill.date.replaceAll('-', '/')}</time></small></span>
         <strong className="row-money">{money(bill.amountFen)}</strong>
       </button>)}

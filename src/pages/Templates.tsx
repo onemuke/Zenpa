@@ -4,13 +4,13 @@ import { DialogPresence } from '../ui/animation'
 import { useMemo, useState } from 'react'
 import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import { orderTemplates } from '../data/quick-entry'
-import { billTypeLabels } from '../data/model'
+import { billTypeLabels, itemOf } from '../data/model'
 import type { BillType, Snapshot, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
 
-type TemplateDraft = { name: string; type: BillType; categoryId: string; amountFen: number; note: string; count: number }
+type TemplateDraft = { itemId?: string; name: string; type: BillType; categoryId: string; amountFen: number; note: string; count: number }
 
 export function Templates({ data, back, notify, backLabel }: {
   data: Snapshot; back: () => void; notify: (value: string) => void; backLabel?: string
@@ -20,20 +20,20 @@ export function Templates({ data, back, notify, backLabel }: {
     const today = localDate()
     const cutoff = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
     const cats = new Map(data.categories.map(row => [row.id, row]))
-    const existing = new Set(data.templates.map(row => `${row.type}:${row.categoryId}:${row.amountFen ?? ''}:${row.note.trim()}`))
+    const existing = new Set(data.templates.map(row => `${row.type}:${row.categoryId}:${row.itemId ?? ""}:${row.amountFen ?? ''}:${row.note.trim()}`))
     const groups = new Map<string, TemplateDraft>()
     for (const bill of data.bills) {
       if (bill.date < cutoff || bill.subscriptionId) continue
       const cat = cats.get(bill.categoryId)
       if (!cat) continue
       const note = bill.note.trim()
-      const key = `${bill.type}:${bill.categoryId}:${bill.amountFen}:${note}`
+      const key = `${bill.type}:${bill.categoryId}:${bill.itemId ?? ""}:${bill.amountFen}:${note}`
       if (existing.has(key)) continue
       const prev = groups.get(key)
       if (prev) prev.count++
       else groups.set(key, {
-        name: (note || `${cat.name} ${money(bill.amountFen).replace(/\.00$/, '')}`).slice(0, 32),
-        type: bill.type, categoryId: bill.categoryId, amountFen: bill.amountFen, note, count: 1,
+        name: (note || `${itemOf(cat, bill.itemId)?.name ?? cat.name} ${money(bill.amountFen).replace(/\.00$/, '')}`).slice(0, 32),
+        type: bill.type, itemId: bill.itemId, categoryId: bill.categoryId, amountFen: bill.amountFen, note, count: 1,
       })
     }
     return [...groups.values()].filter(row => row.count >= 3).sort((a, b) => b.count - a.count).slice(0, 6)
@@ -47,11 +47,11 @@ export function Templates({ data, back, notify, backLabel }: {
       <h2 className="manage-label">近一年高频推荐</h2>
       {suggestions.map(item => {
         const category = data.categories.find(row => row.id === item.categoryId)
-        return <button type="button" className="record-row" key={`${item.type}-${item.categoryId}-${item.amountFen}-${item.note}`}
+        return <button type="button" className="record-row" key={`${item.type}-${item.categoryId}-${item.itemId}-${item.amountFen}-${item.note}`}
           onClick={() => setEditing(item)}>
           <CategoryBadge category={category} type={item.type} />
           <span className="row-copy"><strong>{item.name}</strong>
-            <small>{category?.name} · 出现 {item.count} 次</small>
+            <small>{[category?.name, itemOf(category, item.itemId)?.name].filter(Boolean).join(' · ')} · 出现 {item.count} 次</small>
           </span>
           <strong className={'row-money ' + item.type}>{money(item.amountFen).replace(/\.00$/, '')}</strong>
           <Icon name="plus" size={16} className="row-chevron" />
@@ -84,7 +84,7 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
               <button type="button" className="record-row" onClick={() => edit(row)}>
                 {row.icon ? <IconBadge appearance={row} /> : <CategoryBadge category={category} type={row.type} />}
                 <span className="row-copy"><strong>{row.name}</strong>
-                  <small>{[billTypeLabels[row.type], category?.name].filter(Boolean).join(' · ')}</small>
+                  <small>{[billTypeLabels[row.type], category?.name, itemOf(category, row.itemId)?.name].filter(Boolean).join(' · ')}</small>
                 </span>
                 {row.amountFen !== undefined && <strong className={'row-money ' + row.type}>{money(row.amountFen)}</strong>}
               </button>
@@ -108,6 +108,7 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const seed = item ?? draft
   const [name, setName] = useState(seed?.name ?? '')
   const [type, setType] = useState<BillType>(seed?.type ?? 'expense')
+  const [itemId, setItemId] = useState(seed?.itemId)
   const [category, setCategory] = useState(seed?.categoryId ?? '')
   const [amount, setAmount] = useState(seed?.amountFen === undefined ? '' : inputAmount(seed.amountFen).replace(/\.00$/, ''))
   const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? !!draft)
@@ -117,6 +118,7 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const task = useAction()
   const categories = data.categories.filter(row => row.type === type)
   const currentCategory = categories.find(row => row.id === category) ?? categories[0]
+  const symbol = icon ?? itemOf(currentCategory, itemId)?.icon ?? currentCategory?.icon
   const accountId = item?.accountId ?? data.settings.defaultAccountId
 
   return <>
@@ -128,8 +130,8 @@ function TemplateEditor({ data, item, draft, close, notify }: {
           if (amountFen === null || amountFen === 0) throw new Error('请输入大于 0 的金额')
           if (!currentCategory) throw new Error('请选择分类')
           await repository.saveTemplate({
-            name, type, categoryId: currentCategory.id, accountId, amountFen, fixedAmount, note: note.trim(),
-            icon: icon ?? currentCategory.icon,
+            name, type, categoryId: currentCategory.id, itemId, accountId, amountFen, fixedAmount, note: note.trim(),
+            icon: symbol,
           }, item?.id)
           close()
           notify('模板已保存')
@@ -139,19 +141,24 @@ function TemplateEditor({ data, item, draft, close, notify }: {
           <label className="field full-field">模板名称<input required maxLength={32} value={name}
             onChange={event => setName(event.currentTarget.value)} /></label>
           <div className="full-field">
-            <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={setType} />
+            <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={value => { setType(value); setItemId(undefined) }} />
           </div>
-          <label className="field full-field">分类<Select value={currentCategory?.id ?? ''} onChange={event => setCategory(event.currentTarget.value)}>
+          <label className="field full-field">分类<Select value={currentCategory?.id ?? ''} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </Select></label>
+          {!!currentCategory?.items?.length && <label className="field full-field">项目<Select value={itemId ?? ''}
+            onChange={event => setItemId(event.currentTarget.value || undefined)}>
+            <option value="">不选项目</option>
+            {currentCategory.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </Select></label>}
           <label className="field">预设金额<input inputMode="decimal" placeholder="选填" required={fixedAmount} value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <label className="check-field template-fixed"><input type="checkbox" checked={fixedAmount}
             onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额（点按即入账）</label>
           <label className="field full-field">默认备注<input maxLength={200} value={note} onChange={event => setNote(event.currentTarget.value)} /></label>
           <details className="full-field template-icons">
-            <summary><RecordIcon name={icon ?? currentCategory?.icon ?? 'more'} size={24} />图标<Icon name="caret-down" size={16} /></summary>
-            <IconPicker value={icon ?? currentCategory?.icon ?? ''} onChange={setIcon} />
+            <summary><RecordIcon name={symbol ?? 'more'} size={24} />图标<Icon name="caret-down" size={16} /></summary>
+            <IconPicker value={symbol ?? ''} onChange={setIcon} />
           </details>
           {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}
         </div>

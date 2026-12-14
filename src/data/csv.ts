@@ -121,7 +121,7 @@ export function initialMapping(document: CsvDocument, data: Snapshot): CsvMappin
   }
   return {
     columns, dateOrder: 'ymd', typeMode: columns.type === null ? 'signed' : 'column', expenseValue: '', incomeValue: '',
-    expenseCategory: category('expense', '其他支出'), incomeCategory: category('income', '其他收入'),
+    expenseCategory: category('expense', '其他'), incomeCategory: category('income', '其他'),
     defaultAccountId: data.settings.defaultAccountId,
   }
 }
@@ -196,8 +196,7 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
     const existing = mapped.get(key)
     if (existing) return existing
     const normalized = normalize(name)
-    const alias = normalized === '其它' || normalized === '其他'
-      ? type === 'income' ? '其他收入' : '其他支出' : categoryAliases[normalized]
+    const alias = normalized === '其它' ? '其他' : categoryAliases[normalized]
     const matched = name ? byName.get(key) ?? (alias ? byName.get(csvCategoryKey(type, alias)) : undefined) : byId.get(fallback)
     const choice = choices[key] ?? (matched ? { categoryId: matched.id } : { newName: name })
     const category: CsvCategory = { key, type, name, count: 0, matchedId: matched?.id, choice }
