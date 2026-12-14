@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import { localDate, money, shiftMonth, summarize } from '../data/format'
+import { compactMoney, localDate, shiftMonth, summarize } from '../data/format'
 import type { Snapshot } from '../data/model'
 
 export type WidgetAction = 'ledger' | 'record'
@@ -17,7 +17,7 @@ export function syncMonthWidget(data: Snapshot) {
   if (Capacitor.getPlatform() !== 'android') return
   const summary = (month: string) => {
     const totals = summarize(data.bills.filter(bill => bill.date.startsWith(month)))
-    return { month, expense: money(totals.expense), income: money(totals.income) }
+    return { month, expense: compactMoney(totals.expense), income: compactMoney(totals.income) }
   }
   // Include future entries so the launcher can roll over without starting the WebView.
   const month = localDate().slice(0, 7)

@@ -14,8 +14,19 @@ public class MonthWidgetPlugin extends Plugin {
     private boolean awaitingLaunch = true;
     private String widgetAction;
 
+    @Override
+    public synchronized void load() {
+        if (getActivity() != null) {
+            String target = extractAction(getActivity().getIntent());
+            if (target != null) widgetAction = target;
+        }
+    }
+
     @PluginMethod
     public synchronized void launch(PluginCall call) {
+        if (widgetAction == null && getActivity() != null) {
+            widgetAction = extractAction(getActivity().getIntent());
+        }
         JSObject result = new JSObject();
         result.put("mode", widgetAction != null ? widgetAction : firstLaunch ? "cold" : "resume");
         firstLaunch = false;
@@ -42,13 +53,18 @@ public class MonthWidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    private String extractAction(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+        String action = intent.getAction();
+        if (!MonthWidgetProvider.RECORD.equals(action) && !MonthWidgetProvider.LEDGER.equals(action)) return null;
+        intent.setAction(null);
+        return MonthWidgetProvider.RECORD.equals(action) ? "record" : "ledger";
+    }
+
     @Override
     protected synchronized void handleOnNewIntent(Intent intent) {
-        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-        String action = intent.getAction();
-        if (!MonthWidgetProvider.RECORD.equals(action) && !MonthWidgetProvider.LEDGER.equals(action)) return;
-        intent.setAction(null);
-        String target = MonthWidgetProvider.RECORD.equals(action) ? "record" : "ledger";
+        String target = extractAction(intent);
+        if (target == null) return;
         if (awaitingLaunch) {
             widgetAction = target;
             return;

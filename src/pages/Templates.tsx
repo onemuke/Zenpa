@@ -1,8 +1,8 @@
 import { SwitchTabs } from '../ui/p4'
 import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
-import { useState } from 'react'
-import { inputAmount, money, parseAmount } from '../data/format'
+import { useMemo, useState } from 'react'
+import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import { orderTemplates } from '../data/quick-entry'
 import { billTypeLabels } from '../data/model'
 import type { BillType, Snapshot, Template } from '../data/model'
@@ -10,15 +10,57 @@ import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
 
+type TemplateDraft = { name: string; type: BillType; categoryId: string; amountFen: number; note: string; count: number }
+
 export function Templates({ data, back, notify, backLabel }: {
   data: Snapshot; back: () => void; notify: (value: string) => void; backLabel?: string
 }) {
-  const [editing, setEditing] = useState<Template | 'new' | null>(null)
+  const [editing, setEditing] = useState<Template | TemplateDraft | 'new' | null>(null)
+  const suggestions = useMemo<TemplateDraft[]>(() => {
+    const today = localDate()
+    const cutoff = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
+    const cats = new Map(data.categories.map(row => [row.id, row]))
+    const existing = new Set(data.templates.map(row => `${row.type}:${row.categoryId}:${row.amountFen ?? ''}:${row.note.trim()}`))
+    const groups = new Map<string, TemplateDraft>()
+    for (const bill of data.bills) {
+      if (bill.date < cutoff || bill.subscriptionId) continue
+      const cat = cats.get(bill.categoryId)
+      if (!cat) continue
+      const note = bill.note.trim()
+      const key = `${bill.type}:${bill.categoryId}:${bill.amountFen}:${note}`
+      if (existing.has(key)) continue
+      const prev = groups.get(key)
+      if (prev) prev.count++
+      else groups.set(key, {
+        name: (note || `${cat.name} ${money(bill.amountFen).replace(/\.00$/, '')}`).slice(0, 32),
+        type: bill.type, categoryId: bill.categoryId, amountFen: bill.amountFen, note, count: 1,
+      })
+    }
+    return [...groups.values()].filter(row => row.count >= 3).sort((a, b) => b.count - a.count).slice(0, 6)
+  }, [data.bills, data.categories, data.templates])
+
   return <>
     <SubHeader title="记账模板" back={back} backLabel={backLabel} action={<button type="button" className="primary-button header-action"
       onClick={() => setEditing('new')}><Icon name="plus" size={17} />新增模板</button>} />
     <TemplateList data={data} edit={setEditing} />
-    <DialogPresence>{editing && <TemplateEditor key="template" data={data} item={editing === 'new' ? undefined : editing}
+    {suggestions.length > 0 && <section className="card profile-menu template-suggestions">
+      <h2 className="manage-label">近一年高频推荐</h2>
+      {suggestions.map(item => {
+        const category = data.categories.find(row => row.id === item.categoryId)
+        return <button type="button" className="record-row" key={`${item.type}-${item.categoryId}-${item.amountFen}-${item.note}`}
+          onClick={() => setEditing(item)}>
+          <CategoryBadge category={category} type={item.type} />
+          <span className="row-copy"><strong>{item.name}</strong>
+            <small>{category?.name} · 出现 {item.count} 次</small>
+          </span>
+          <strong className={'row-money ' + item.type}>{money(item.amountFen).replace(/\.00$/, '')}</strong>
+          <Icon name="plus" size={16} className="row-chevron" />
+        </button>
+      })}
+    </section>}
+    <DialogPresence>{editing && <TemplateEditor key="template" data={data}
+      item={editing !== 'new' && 'id' in editing ? editing : undefined}
+      draft={editing !== 'new' && !('id' in editing) ? editing : undefined}
       close={() => setEditing(null)} notify={notify} />}</DialogPresence>
   </>
 }
@@ -59,24 +101,23 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
   </>
 }
 
-function TemplateEditor({ data, item, close, notify }: {
-  data: Snapshot; item?: Template; close: () => void; notify: (value: string) => void
+function TemplateEditor({ data, item, draft, close, notify }: {
+  data: Snapshot; item?: Template; draft?: TemplateDraft; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
-  const [name, setName] = useState(item?.name ?? '')
-  const [type, setType] = useState<BillType>(item?.type ?? 'expense')
-  const [category, setCategory] = useState(item?.categoryId ?? '')
-  const [account, setAccount] = useState(item?.accountId ?? data.settings.defaultAccountId)
-  const [amount, setAmount] = useState(item?.amountFen === undefined ? '' : inputAmount(item.amountFen))
-  const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? false)
-  const [note, setNote] = useState(item?.note ?? '')
+  const seed = item ?? draft
+  const [name, setName] = useState(seed?.name ?? '')
+  const [type, setType] = useState<BillType>(seed?.type ?? 'expense')
+  const [category, setCategory] = useState(seed?.categoryId ?? '')
+  const [amount, setAmount] = useState(seed?.amountFen === undefined ? '' : inputAmount(seed.amountFen).replace(/\.00$/, ''))
+  const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? !!draft)
+  const [note, setNote] = useState(seed?.note ?? '')
   const [icon, setIcon] = useState(item?.icon)
   const [confirm, setConfirm] = useState(false)
   const task = useAction()
   const categories = data.categories.filter(row => row.type === type)
   const currentCategory = categories.find(row => row.id === category) ?? categories[0]
-  const accounts = data.accounts.filter(row => !row.disabled || row.id === item?.accountId)
-  const accountId = accounts.some(row => row.id === account) ? account : ''
+  const accountId = item?.accountId ?? data.settings.defaultAccountId
 
   return <>
     <Sheet title={item ? '编辑模板' : '新建模板'} close={close} busy={task.busy}>
@@ -100,17 +141,13 @@ function TemplateEditor({ data, item, close, notify }: {
           <div className="full-field">
             <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={setType} />
           </div>
-          <label className="field">分类<Select value={currentCategory?.id ?? ''} onChange={event => setCategory(event.currentTarget.value)}>
+          <label className="field full-field">分类<Select value={currentCategory?.id ?? ''} onChange={event => setCategory(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </Select></label>
-          <label className="field">默认账户<Select value={accountId} required onChange={event => setAccount(event.currentTarget.value)}>
-            {!accountId && <option value="">请选择账户</option>}
-            {accounts.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled ? '（已停用）' : ''}</option>)}
           </Select></label>
           <label className="field">预设金额<input inputMode="decimal" placeholder="选填" required={fixedAmount} value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <label className="check-field template-fixed"><input type="checkbox" checked={fixedAmount}
-            onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额</label>
+            onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额（点按即入账）</label>
           <label className="field full-field">默认备注<input maxLength={200} value={note} onChange={event => setNote(event.currentTarget.value)} /></label>
           <details className="full-field template-icons">
             <summary><RecordIcon name={icon ?? currentCategory?.icon ?? 'more'} size={24} />图标<Icon name="caret-down" size={16} /></summary>

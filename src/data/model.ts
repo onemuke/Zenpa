@@ -39,8 +39,9 @@ export interface Bill {
   templateId?: string
   tagIds?: string[]
   imageData?: string
+  excludeBudget?: boolean
 }
-export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData'>
+export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData' | 'excludeBudget'>
 
 export interface GearCategory extends IconAppearance {
   id: string
@@ -159,6 +160,7 @@ export interface Subscription extends IconAppearance {
   categoryId: string
   accountId: string
   reminderDays: number
+  totalPeriods?: number
   note: string
   status: SubscriptionStatus
   lastUsedDate: string

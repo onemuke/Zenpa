@@ -43,6 +43,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [accountId, setAccountId] = useState(bill?.accountId ?? preset?.accountId ?? data.settings.defaultAccountId)
   const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
+  const [excludeBudget, setExcludeBudget] = useState(!!bill?.excludeBudget)
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageData, setImageData] = useState(bill?.imageData)
   const [templateId, setTemplateId] = useState(preset?.templateId)
@@ -92,15 +93,19 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
   const changed = bill && (type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
-    || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note || imageData !== bill.imageData)
-  const gearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
-  const collected = gearKind && data.gear.some(item => item.billId === bill?.id)
+    || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
+    || imageData !== bill.imageData || excludeBudget !== !!bill.excludeBudget)
+  const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
+  const collected = !!bill && data.gear.some(item => item.billId === bill.id)
+  const gearKind = rawGearKind === 'vehicle' && !collected && (bill?.amountFen ?? 0) < 20_000 ? undefined : rawGearKind
   const selectedId = category?.id
   const purchaseKind = !bill && gearKindForCategory(category, bookId)
   const gearChoice = purchaseKind !== 'vehicle' && purchaseKind
   const showContracts = category && !bill && (isService(category) || category.type === 'expense' &&
     (['游戏', '学习'].includes(category.name) || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId)))
   const month = date.slice(0, 7)
+  const hasMonthBudget = useMemo(() => data.budgets.some(row => row.month === month), [data.budgets, month])
+  const showExcludeBudget = type === 'expense' && (excludeBudget || hasMonthBudget && ((amount ?? 0) >= 20_000 || !!bill))
   const schedules = (data.settings.reminder.schedules ?? []).filter(row => row.enabled && row.categoryId === selectedId
     && row.handledMonth !== month && month === today.slice(0, 7))
   const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today) : [], [data.bills, selectedId, today, bill])
@@ -111,15 +116,15 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     const spending = monthlySpending(data.bills, month)
     return budgetUsage(budget, spending).remaining
   }, [month, type, selectedId, data.budgets, data.bills, bill])
-  const balance = remaining !== undefined ? remaining - BigInt(amount ?? 0) : undefined
+  const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
   const suggestions = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
     return suggestEntryNotes(data.templates, bill ? data.bills.filter(row => row.id !== bill.id) : data.bills, { type, categoryId: selectedId, note })
   }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, type, note])
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
-  const hasActions = !!(!bill && category && !noteFocused && (link || gearChoice || showContracts
-    || isSale(category) || schedules.length > 0 || quickAmounts.length > 0))
+  const hasActions = !!(category && !noteFocused && (showExcludeBudget || (!bill && (link || gearChoice || showContracts
+    || isSale(category) || schedules.length > 0 || quickAmounts.length > 0))))
   const linkLabel = link?.type === 'schedule' ? '本月 · ' + link.schedule.title
     : link?.type === 'purchase' ? '入库 · ' + link.gear.name
     : link?.type === 'sale' ? '出售 · ' + link.gear.name
@@ -247,6 +252,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (!validDate(date)) throw new Error('请选择日期')
       const input = {
         type, categoryId: category.id, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
+        excludeBudget: type === 'expense' ? excludeBudget : false,
         tagIds: templateId ? data.templates.find(row => row.id === templateId)?.tagIds : undefined,
       }
       const result = link ? await repository.saveLinkedEntry(input, link)
@@ -426,7 +432,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             </div>
           </div>
           {hasActions && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="记账快捷操作">
-            {link ? <div className="entry-linked">
+            {!bill && (link ? <div className="entry-linked">
               {link.type === 'schedule' ? <span className="entry-scheduled"><Icon name="check-circle" size={18} />{linkLabel}</span>
                 : <button type="button" onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
                   <Icon name="check-circle" size={18} /><span>{linkLabel}</span>
@@ -442,7 +448,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               {showContracts && <button type="button" className="entry-contract" onClick={() => setPanel('contract')}><Icon name="receipt" size={18} />选择契约</button>}
               {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
                 onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/\.00$/, '')}</button>)}
-            </>}
+            </>)}
+            {showExcludeBudget && <button type="button" className="entry-budget-toggle" aria-pressed={excludeBudget}
+              onClick={() => { triggerFeedback('select'); setExcludeBudget(value => !value) }}>
+              <Icon name={excludeBudget ? 'check-circle' : 'gauge'} active={excludeBudget} size={16} />
+              <span>{excludeBudget ? '已不计预算' : '不计预算'}</span>
+            </button>}
           </div>}
           <div className="editor-note-strip">
             <Icon name="edit" size={19} />

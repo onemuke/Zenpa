@@ -23,26 +23,27 @@ export function Accounts({ data, back, notify }: { data: Snapshot; back: () => v
   const name = (id: string) => data.accounts.find(row => row.id === id)?.name
   const accounts = [...data.accounts].sort((a, b) => Number(a.disabled) - Number(b.disabled))
   const canTransfer = accounts.filter(row => !row.disabled).length >= 2
+  const tracksBalance = history.length > 0 || accounts.some(row => row.initialBalanceFen !== 0 || row.type === 'credit')
 
   return (
     <>
       <SubHeader title="账户管理" back={back} action={<button type="button" className="primary-button header-action"
         onClick={() => setEditing('new')}><Icon name="plus" size={18} />新增账户</button>} />
-      <section className="asset-summary" aria-label="资产概览">
+      {tracksBalance && <section className="asset-summary" aria-label="资产概览">
         <h2 className="binder-heading">净资产</h2>
         <strong className="budget-amount" data-long={netAmount.length > 11}>{netAmount.slice(0, -3)}<small>{netAmount.slice(-3)}</small></strong>
         <dl>
           <div><dt>总资产</dt><dd>{money(totalAssets)}</dd></div>
           <div><dt>总负债</dt><dd>{money(totalLiabilities)}</dd></div>
         </dl>
-      </section>
+      </section>}
       <div className="binder-section-heading">
-        <h2 className="binder-heading">账户余额</h2>
+        <h2 className="binder-heading">{tracksBalance ? '账户余额' : '支付账户'}</h2>
         {canTransfer && <button type="button" className="binder-all" onClick={() => setTransfer('new')}>
           <Icon name="transfer" size={17} />转账
         </button>}
       </div>
-      <section className="card profile-menu" aria-label="账户余额">
+      <section className="card profile-menu" aria-label="账户列表">
         {accounts.map(row => {
           const balance = balances.get(row.id) ?? 0n
           const credit = row.type === 'credit' ? creditPosition(row, balance) : undefined
@@ -55,11 +56,11 @@ export function Accounts({ data, back, notify }: { data: Snapshot; back: () => v
             <span className="row-copy"><strong>{row.name}</strong>
               {detail && <small>{detail}</small>}
             </span>
-            <span className="row-money account-position" data-debt={balance < 0n || undefined}>
+            {tracksBalance && <span className="row-money account-position" data-debt={balance < 0n || undefined}>
               <strong>{credit ? '欠款 ' + money(credit.debt) : money(balance)}</strong>
               {credit && <small>{credit.available === undefined ? '额度未设置' : '可用 ' + money(credit.available)}</small>}
               {credit && balance > 0n && <small>溢缴 {money(balance)}</small>}
-            </span>
+            </span>}
             <Icon name="caret-right" size={16} className="row-chevron" />
           </button>
         })}

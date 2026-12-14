@@ -111,8 +111,33 @@ export function periodStatistics(
     }
   })
 
-  const divisor = BigInt(!weekly && !yearly && today >= start && today <= end ? Number(today.slice(8)) : pointCount)
+  const currentPeriod = today >= start && today <= end
+  const elapsed = !currentPeriod ? pointCount
+    : yearly ? Number(today.slice(5, 7))
+      : weekly ? Math.max(1, Math.min(7, daysBetween(start, today) + 1))
+        : Number(today.slice(8))
+  const divisor = BigInt(Math.max(1, elapsed))
   return { totalFen, averageFen: (totalFen + divisor / 2n) / divisor, maxPointFen, count, points, ranking }
+}
+
+export function categoryMonthlyTrend(
+  bills: readonly Bill[], type: BillType, categoryIds: ReadonlySet<string>, endMonth: string, count = 12,
+) {
+  const months = Array.from({ length: count }, (_, index) => shiftMonth(endMonth, index - count + 1))
+  const totals = new Map<string, bigint>(months.map(month => [month, 0n]))
+  for (const bill of bills) {
+    if (bill.type !== type || !categoryIds.has(bill.categoryId)) continue
+    const month = bill.date.slice(0, 7)
+    const current = totals.get(month)
+    if (current !== undefined) totals.set(month, current + BigInt(bill.amountFen))
+  }
+  let maxFen = 0n
+  const rows = months.map(month => {
+    const amountFen = totals.get(month) ?? 0n
+    if (amountFen > maxFen) maxFen = amountFen
+    return { month, label: `${Number(month.slice(5))}月`, amountFen }
+  })
+  return { rows, maxFen }
 }
 
 function percentageOf(amountFen: bigint, totalFen: bigint) {

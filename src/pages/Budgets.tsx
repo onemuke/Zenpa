@@ -1,8 +1,8 @@
 import { DialogPresence } from '../ui/animation'
 import { CategoryBadge, FeatureIcon, Icon } from '../ui/icons'
 import { useState } from 'react'
-import { budgetUsage, dailyAllowance, monthlySpending } from '../data/budgets'
-import { inputAmount, money, parseAmount } from '../data/format'
+import { budgetUsage, dailyAllowance, latestPriorBudgets, monthlySpending } from '../data/budgets'
+import { inputAmount, money, monthLabel, parseAmount } from '../data/format'
 import type { Budget, Snapshot } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
@@ -11,8 +11,11 @@ import { MonthToolbar } from '../ui/p4'
 export function Budgets({ data, today, month, onMonth, back, notify }: {
   data: Snapshot; today: string; month: string; onMonth: (value: string) => void; back: () => void; notify: (value: string) => void
 }) {
+  const repository = useRepository()
+  const carryTask = useAction()
   const [editing, setEditing] = useState<Budget | 'total' | 'category' | null>(null)
   const rows = data.budgets.filter(row => row.month === month)
+  const prior = !rows.length ? latestPriorBudgets(data.budgets, month) : undefined
   const spending = monthlySpending(data.bills, month)
   const total = rows.find(row => row.categoryId === '')
   const categories = data.categories.filter(row => row.type === 'expense')
@@ -38,7 +41,17 @@ export function Budgets({ data, today, month, onMonth, back, notify }: {
       {usage ? <>
         <BudgetUsage usage={usage} />
         {current && !usage.over && <div className="budget-daily">日均可花 <strong>{money(dailyAllowance(usage.remaining, today))}</strong></div>}
-      </> : <button className="primary-button" type="button" onClick={() => setEditing('total')}>设置月度预算</button>}
+      </> : <div className="budget-empty-actions">
+        <button className="primary-button" type="button" onClick={() => setEditing('total')}>设置月度预算</button>
+        {prior && <button className="secondary-button" type="button" disabled={carryTask.busy}
+          onClick={() => void carryTask.run(async () => {
+            const copied = await repository.copyBudgetsFromMonth(prior.month, month)
+            notify(`已沿用 ${monthLabel(prior.month)} 的 ${copied} 项预算`)
+          })}>
+          {carryTask.busy ? '沿用中…' : `沿用 ${Number(prior.month.slice(5))} 月预算（${prior.rows.length} 项）`}
+        </button>}
+      </div>}
+      {carryTask.error && <p className="form-error" role="alert">{carryTask.error}</p>}
     </section>
     <section className="budget-list" aria-label="分类预算">
       <div className="binder-section-heading">

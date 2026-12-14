@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useMemo, useState } from 'react'
 import { decodeCsv, initialMapping, parseCsv, reviewCsvBatch } from '../data/csv'
 import type { CsvCategory, CsvCategoryChoice, CsvMapping, CsvSource } from '../data/csv'
@@ -12,7 +13,7 @@ const fields = { date: '日期', amount: '金额', type: '收支类型', categor
 type Column = keyof typeof fields
 const fieldKey = (source: CsvSource) => JSON.stringify(source.document.headers)
 
-export function CsvImport({ data, back }: { data: Snapshot; back: () => void }) {
+export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: () => void; openLedger?: () => void }) {
   const repository = useRepository()
   const [sources, setSources] = useState<CsvSource[]>([])
   const [choices, setChoices] = useState<Record<string, CsvCategoryChoice>>({})
@@ -84,12 +85,17 @@ export function CsvImport({ data, back }: { data: Snapshot; back: () => void }) 
         {sources.length ? <small>{totalRows.toLocaleString('zh-CN')} 行账单</small> : <small>选择或拖入 CSV、TSV 表格</small>}
       </span>
       <label className="secondary-button upload-field"><Icon name="upload" size={16} />{sources.length ? '更换' : '选文件'}
-        <input type="file" multiple aria-label="选择 CSV 文件" accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        <input type="file" multiple aria-label="选择 CSV 文件"
+          accept={Capacitor.isNativePlatform() ? undefined : '.csv,.tsv,text/csv,text/tab-separated-values,text/plain'}
           onChange={event => { choose([...(event.currentTarget.files ?? [])]); event.currentTarget.value = '' }} disabled={task.busy || fileTask.busy} />
       </label>
     </section>
     {fileTask.error && <p className="form-error" role="alert">{fileTask.error}</p>}
-    {done !== undefined && <div className="card budget-card import-success" role="status"><Icon name="check-circle" size={20} />已导入 {done} 笔账单</div>}
+    {done !== undefined && <div className="card budget-card import-success" role="status">
+      <Icon name="check-circle" size={20} />
+      <span className="row-copy">已导入 {done} 笔账单</span>
+      {openLedger && <button type="button" className="primary-button" onClick={openLedger}>查看明细</button>}
+    </div>}
     {ready && <>
       <details className="card budget-card import-mapping" key={sources.map(row => row.filename).join('|')} open={review.missing || undefined}>
         <summary>核对表格列</summary>

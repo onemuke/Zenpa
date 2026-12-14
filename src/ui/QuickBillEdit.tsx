@@ -19,10 +19,16 @@ export function QuickBillEdit({ bill, field, categories, close, save }: {
   const [date, setDate] = useState(bill.date)
   const [dateOpen, setDateOpen] = useState(false)
   const amount = evaluateAmountExpression(expression)
+  const needsCalculation = /[+-]/.test(expression)
   const dateLabel = billDateLabel(date)
 
   const press = useEventCallback((key: string) => {
     if (key === 'Enter') {
+      if (needsCalculation && amount !== null) {
+        setFeedback({ action: 'result' })
+        setExpression(inputAmount(amount).replace(/\.00$/, ''))
+        return
+      }
       if (amount !== null) void task.run(() => save({ amountFen: amount, date }))
       return
     }
@@ -47,9 +53,9 @@ export function QuickBillEdit({ bill, field, categories, close, save }: {
           <div className="quick-bill-heading">
             <button type="button" className="secondary-button quick-bill-date" aria-label={'账单日期，' + dateLabel}
               disabled={task.busy} onClick={() => setDateOpen(true)}><Icon name="calendar" size={16} />{dateLabel}</button>
-            <output className="quick-bill-amount" aria-label="金额">¥ <AmountDigits value={expression || '0.00'} feedback={feedback} /></output>
+            <output className="quick-bill-amount" aria-label="金额">{bill.type === 'income' ? '+¥ ' : '¥ '}<AmountDigits value={expression || '0.00'} feedback={feedback} /></output>
           </div>
-          <AmountKeys press={press} busy={task.busy} canComplete={amount !== null} />
+          <AmountKeys press={press} busy={task.busy} calculate={needsCalculation} canComplete={amount !== null} />
         </>}
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
       </div>

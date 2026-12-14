@@ -6,6 +6,8 @@ import { amountText, compactMoney, shortDate, monthLabel, summarize } from '../d
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
 import television from '../assets/zenpa-tv.webp?inline'
 import { monthlyReminderDate } from '../data/reminders'
+import { triggerFeedback } from '../native/feedback'
+import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
 import { Empty, MonthControl, useAction } from '../ui/controls'
@@ -102,15 +104,18 @@ function ReminderStrip({ rows, month, record }: {
   </section>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, actions, chart, highlight }: {
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, dismissDaily, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
+  dailyPrompt?: { today: string; dueToday: boolean; missedDate?: string }
+  dismissDaily?: () => void
 }) {
   const page = useRef<HTMLDivElement>(null)
   const { reduced } = useAnimationPreference()
+  const privacy = usePrivacyMode()
   useLayoutEffect(() => {
     if (highlight && !page.current?.closest('[hidden]')) {
       page.current?.querySelector('[data-bill-highlight]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
@@ -168,7 +173,14 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
     <header className="ledger-hero">
       <P4HeroTitle title="明细">
-        <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
+        <div className="ledger-hero-tools">
+          <button type="button" className="icon-button ledger-privacy-button"
+            aria-label={privacy ? '显示金额' : '隐藏金额'} aria-pressed={privacy}
+            onClick={() => { triggerFeedback('select'); setPrivacyMode(!privacy) }}>
+            <Icon name={privacy ? 'hide' : 'show'} size={21} />
+          </button>
+          <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
+        </div>
       </P4HeroTitle>
       <section className="ledger-summary" aria-label={monthLabel(month) + '收支总览'}
         data-sign={balanceSign} data-armed={pull?.armed}>
@@ -253,6 +265,23 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
       </nav>
     </header>
     {month === current && reminders.length > 0 && <ReminderStrip rows={reminders} month={current} record={recordReminder} />}
+    {month === current && dailyPrompt && <section className="reminder-banner card" aria-label="记账提醒">
+      <span className="record-icon"><Icon name="bell" size={19} /></span>
+      <div className="reminder-copy">
+        <p role="status"><strong>{dailyPrompt.dueToday ? '今天还没有记账' : '昨天还没有记账'}</strong>
+          {dailyPrompt.dueToday && dailyPrompt.missedDate && <small>昨天的账单也可以补记</small>}
+        </p>
+        <div className="reminder-actions">
+          {dailyPrompt.dueToday && <button type="button" className="secondary-button"
+            onClick={() => newBill(dailyPrompt.today)}>记今天</button>}
+          {dailyPrompt.missedDate && <button type="button" className="secondary-button"
+            onClick={() => newBill(dailyPrompt.missedDate)}>补记昨天</button>}
+        </div>
+      </div>
+      {dismissDaily && <button type="button" className="icon-button" aria-label="关闭记账提醒" onClick={dismissDaily}>
+        <Icon name="close" size={18} />
+      </button>}
+    </section>}
     {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>

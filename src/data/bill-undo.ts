@@ -2,7 +2,7 @@ import type { Bill, GearItem, Subscription } from './model'
 
 export interface BillUndoInfo {
   id: string
-  kind: 'save' | 'delete' | 'category'
+  kind: 'save' | 'delete' | 'category' | 'note'
   count: number
 }
 
@@ -19,5 +19,6 @@ export function billFingerprint(bill?: Bill) {
   return bill && JSON.stringify([
     bill.id, bill.amountFen, bill.type, bill.categoryId, bill.accountId, bill.date, bill.note,
     bill.source, bill.createdAt, bill.subscriptionId, bill.templateId, bill.tagIds ?? [], bill.imageData || undefined,
+    bill.excludeBudget || undefined,
   ])
 }

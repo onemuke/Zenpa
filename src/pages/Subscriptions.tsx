@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { m, usePresence } from 'motion/react'
 import { monthDates } from '../data/calendar'
 import { MonthGrid } from '../ui/MonthGrid'
-import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, nextRenewal, parseAmount, shiftMonth, shortDate, toCnyFen, validDate } from '../data/format'
+import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputAmount, money, nextRenewal, observeCnyRates, parseAmount, shiftMonth, shortDate, toCnyFen, validDate } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
@@ -46,6 +46,7 @@ function billingRhythm(item: Subscription) {
 export function Subscriptions({ data, today, jump, recorded, notify }: {
   data: Snapshot; today: string; jump: number; recorded: (bill: Bill) => void; notify: (text: string) => void
 }) {
+  const fxRates = useSyncExternalStore(observeCnyRates, getCnyRates, getCnyRates)
   const [view, setView] = useState<keyof typeof views | 'all'>('overview')
   const [edit, setEdit] = useState<Subscription | 'new' | null>(null)
   const [selectedId, setSelectedId] = useState('')
@@ -63,7 +64,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const activeView = view === 'all' ? 'overview' : view
   const currentMonth = today.slice(0, 7)
   const tickets = useMemo(() => upcomingTickets(subscriptions, renewals, today)
-    .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) })), [subscriptions, renewals, today])
+    .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) })), [subscriptions, renewals, today, fxRates])
   const index = Math.max(0, tickets.findIndex(ticket => ticket.subscription.id === ticketId))
   const next = tickets[0]
   const nextAmount = next && money(next.amountFen)
@@ -213,7 +214,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
       {visible.length ? <div className="subscription-tickets">
         {visible.map(item => <TicketRow key={item.id} item={item} open={open} amountFen={toCnyFen(item.amountMinor, item.currency)}
           subtitle={[statusLabels[item.status], periodLabels[item.period]].join(' · ')} />)}
-      </div> : <Empty icon={<Icon name="repeat" />} title={subscriptions.length ? '没有匹配的契约' : '还没有使用中的契约'} />}
+      </div> : <Empty icon={<Icon name="repeat" />} title={subscriptions.length ? '没有匹配的契约' : '还没有契约'} />}
     </>}
 
     <DialogPresence>{selected && !edit && <SubscriptionDetail key={selected.id} item={selected} data={data} today={today}
@@ -477,6 +478,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const accountId = item?.accountId ?? (data.accounts.find(row => !row.disabled && row.id === data.settings.defaultAccountId)?.id
     ?? data.accounts.find(row => !row.disabled)?.id ?? '')
   const [reminder, setReminder] = useState(item?.reminderDays ?? 3)
+  const [totalPeriods, setTotalPeriods] = useState(item?.totalPeriods ? String(item.totalPeriods) : '')
   const [note, setNote] = useState(item?.note ?? '')
   const amountInput = useRef<HTMLInputElement>(null)
   const task = useAction()
@@ -489,6 +491,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const optionsSummary = [
     categoryName,
     reminderLabel,
+    totalPeriods.trim() ? `共 ${totalPeriods.trim()} 期` : '',
     startedAt && startedAt !== today ? startedAt.slice(0, 7).replace('-', '/') + '起' : '',
     note.trim(),
   ].filter(Boolean).join(' · ')
@@ -556,11 +559,15 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
         void task.run(async () => {
           const amountMinor = parseAmount(amount, currencyDigits(currency))
           if (!amountMinor) throw new Error('请输入大于 0 的有效金额')
+          const periodsValue = totalPeriods.trim() ? Number(totalPeriods.trim()) : undefined
+          if (periodsValue !== undefined && (!Number.isInteger(periodsValue) || periodsValue < 1 || periodsValue > 600)) {
+            throw new Error('总期数请填写 1 到 600 的整数')
+          }
           const updated = await repository.saveSubscription({
             name, icon: appearance.icon, color: appearance.color, amountMinor, currency, period,
             startedAt: startedAt || undefined, nextRenewalDate,
             trialEndDate: item?.trialEndDate ?? '', categoryId, accountId,
-            reminderDays: reminder, note: note.trim(), status: item?.status ?? 'active',
+            reminderDays: reminder, totalPeriods: periodsValue, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
             ...(imageData !== item?.imageData ? { imageData } : {}),
           }, item)
@@ -648,6 +655,8 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
               {isMonthly && <label className="field">指定下次日期<input type="date" value={nextRenewalDate}
                 min="0001-01-01" max="9999-12-31"
                 onChange={event => { setRenewal(event.currentTarget.value); setManualRenewal(true) }} /></label>}
+              <label className="field">总期数（选填）<input inputMode="numeric" maxLength={3} placeholder="持续扣款留空"
+                value={totalPeriods} onChange={event => setTotalPeriods(event.currentTarget.value.replace(/\D/g, ''))} /></label>
               <label className="field full-field">备注<input value={note} maxLength={200} placeholder="选填"
                 onChange={event => setNote(event.currentTarget.value)} /></label>
             </div>
@@ -998,6 +1007,10 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                           <div><dt>到期提醒</dt><dd>{reminderText}</dd></div>
                           <div><dt>折合年费</dt><dd>{money(annualFen)}</dd></div>
                           <div><dt>开始日期</dt><dd>{item.startedAt || '未设置'}</dd></div>
+                          {item.totalPeriods !== undefined && <div><dt>分期进度</dt><dd>
+                            {Math.min(history.length, item.totalPeriods)} / {item.totalPeriods} 期
+                            {history.length < item.totalPeriods && ` · 剩 ${money((item.totalPeriods - history.length) * amountFen).replace(/\.00$/, '')}`}
+                          </dd></div>}
                           {item.note && <div className="card-back-note"><dt>备注</dt><dd>{item.note}</dd></div>}
                         </dl>
 
@@ -1064,7 +1077,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                     onClick={() => { setMenuOpen(false); setPayment(item) }}>
                     <Icon name="check-circle" size={16} /><span>提前确认扣款并记账</span>
                   </button>}
-                  {item.status !== 'cancelled' && <>
+                  {item.status !== 'cancelled' ? <>
                     <button type="button" role="menuitem" disabled={task.busy}
                       onClick={() => { setMenuOpen(false); void task.run(() => changeStatus(active ? 'paused' : 'active')) }}>
                       <Icon name={active ? 'pause' : 'play'} size={16} /><span>{active ? '暂停契约' : '恢复契约'}</span>
@@ -1073,7 +1086,10 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                       onClick={() => { setMenuOpen(false); setConfirm('cancel') }}>
                       <Icon name="prohibit" size={16} /><span>取消契约</span>
                     </button>
-                  </>}
+                  </> : <button type="button" role="menuitem" disabled={task.busy}
+                    onClick={() => { setMenuOpen(false); void task.run(() => changeStatus('active')) }}>
+                    <Icon name="play" size={16} /><span>重新启用契约</span>
+                  </button>}
                   <button type="button" role="menuitem" className="danger-text" disabled={task.busy}
                     onClick={() => { setMenuOpen(false); setConfirm('delete') }}>
                     <Icon name="delete" size={16} /><span>删除契约</span>
@@ -1119,13 +1135,13 @@ function PaymentEditor({ item, today, allowEarly = false, close, recorded }: {
         event.preventDefault()
         void task.run(async () => {
           const amountFen = parseAmount(amount)
-          if (!amountFen) throw new Error('请输入大于 0 的人民币实扣金额')
+          if (!amountFen) throw new Error(item.currency === 'CNY' ? '请输入大于 0 的实扣金额' : '请输入大于 0 的人民币实扣金额')
           recorded(await repository.confirmRenewal(item, amountFen, date, allowEarly))
         })
       }}>
         <div className="sheet-scroll field-grid">
           <p className="payment-context full-field"><strong>{item.name}</strong><span>{item.nextRenewalDate} 周期 · {money(item.amountMinor, item.currency)}</span></p>
-          <label className="field full-field">人民币实扣金额<input required inputMode="decimal" value={amount}
+          <label className="field full-field">{item.currency === 'CNY' ? '实扣金额' : '人民币实扣金额'}<input required inputMode="decimal" value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <label className="field full-field">扣款日期<input required type="date" value={date} min="0001-01-01" max={today}
             onChange={event => setDate(event.currentTarget.value)} /></label>

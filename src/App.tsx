@@ -22,6 +22,7 @@ import { writeAutoBackup } from './native/auto-backup'
 import { triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
+import { skipStartupEnabled } from './native/preferences'
 import { Startup } from './ui/Startup'
 import { EntryTemplateSheet } from './pages/EntryChoices'
 import { BillEditor } from './pages/BillEditor'
@@ -67,7 +68,7 @@ export default function App() {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
     return navigation?.type === 'navigate' ? 'cold' : 'resume'
   })
-  const [finished, setFinished] = useState(reduced || document.hidden)
+  const [finished, setFinished] = useState(reduced || document.hidden || skipStartupEnabled())
   const finish = useCallback(() => {
     setFinished(true)
     setMode(current => current === 'record' ? 'resume' : current)
@@ -233,7 +234,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       triggerFeedback('undo')
       setHighlight(undefined)
       setUndo(current => current?.id === undoId ? undefined : current)
-      notify(kind === 'delete' ? '已恢复删除的账单' : kind === 'category' ? '已还原账单分类' : '已撤销保存')
+      notify(kind === 'delete' ? '已恢复删除的账单' : kind === 'category' ? '已还原账单分类' : kind === 'note' ? '已还原账单备注' : '已撤销保存')
     } catch (cause) {
       notify(errorText(cause), undefined, true)
       throw cause
@@ -467,6 +468,11 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
     busy: quickAction.busy, highlight: highlight?.id, repeat, remove,
   }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
 
+  const dismissDaily = useEventCallback(() => {
+    if (!reminder) return
+    void dismissal.run(() => repository.dismissReminder(reminder.today, reminder.dueToday, !!reminder.missedDate))
+  })
+
   const ledger = useMemo(() => data && (
     <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
@@ -475,11 +481,12 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
         preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
       })}
+      dailyPrompt={reminder} dismissDaily={dismissDaily}
       shortcut={(icon, button) => {
         const { left, top, width, height } = button.getBoundingClientRect()
         navigate(icon, undefined, false, { icon, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, ledgerSession, month, today, browseMonth, openEditor, navigate, highlight, ledgerActions, monthlyReminders])
+  ), [data, ledgerSession, month, today, browseMonth, openEditor, navigate, highlight, ledgerActions, monthlyReminders, reminder, dismissDaily])
 
   return (
     <RepositoryContext.Provider value={repository}>
@@ -504,12 +511,12 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Gear data={data} today={today} notify={notify} />
+                <Gear data={data} today={today} notify={notify} editBill={bill => openEditor({ bill })} />
               </div>}
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} />
+                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={() => navigate('ledger')} />
               </div>}
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
@@ -522,27 +529,8 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
                   back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
-                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} />}
+                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={() => navigate('ledger')} />}
               </m.div>}
-              {reminder && <section className="reminder-banner card" aria-label="记账提醒">
-                <span className="record-icon"><Icon name="bell" size={19} /></span>
-                <div className="reminder-copy">
-                  <p role="status"><strong>{reminder.dueToday ? '今天还没有记账' : '昨天还没有记账'}</strong>
-                    {reminder.dueToday && reminder.missedDate && <small>昨天的账单也可以补记</small>}
-                  </p>
-                  <div className="reminder-actions">
-                    {reminder.dueToday && <button type="button" className="secondary-button"
-                      onClick={() => openEditor({ date: reminder.today })}>记今天</button>}
-                    {reminder.missedDate && <button type="button" className="secondary-button"
-                      onClick={() => openEditor({ date: reminder.missedDate })}>补记昨天</button>}
-                  </div>
-                  {dismissal.error && <p className="form-error" role="alert">{dismissal.error}</p>}
-                </div>
-                <button type="button" className="icon-button" aria-label="关闭记账提醒" disabled={dismissal.busy}
-                  onClick={() => void dismissal.run(() => repository.dismissReminder(reminder.today, reminder.dueToday, !!reminder.missedDate))}>
-                  <Icon name="close" size={18} />
-                </button>
-              </section>}
             </Suspense>
           )}
         </main>
@@ -592,8 +580,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
           setQuickEdit(undefined)
           finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
         }} />}</DialogPresence>
-      <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} openBill={bill => {
-        setSearchOpen(false)
+      <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
         openEditor({ bill })
       }} />}</DialogPresence>
       <DialogPresence settlement={highlight?.settlement}>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}

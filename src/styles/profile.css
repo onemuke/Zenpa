@@ -1,5 +1,10 @@
 [data-profile-section] .page-content:not(.page-tab) { gap: 13px; grid-template-columns: minmax(0, 1fr); }
 .profile-toolbar { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.sub-header-title {
+  margin: 0; padding: 4px 10px; justify-self: start; background: var(--ink); color: var(--yellow);
+  font-size: 1.05rem; font-weight: 900; font-style: italic; line-height: 1.2;
+  transform: skewX(-7deg); box-shadow: 2px 3px var(--ink), 4px 5px #ff2478; white-space: nowrap;
+}
 .profile-toolbar > button:last-child:not(:first-child) { grid-column: 3; background: var(--yellow); padding-inline: 10px; }
 .manage-label {
   padding: 8px 12px 11px; font-size: 1rem; font-weight: 900; font-style: italic; color: var(--yellow);

@@ -22,6 +22,7 @@ function offlineShell(): Plugin {
           'const files = new Set(' + JSON.stringify(assets) + '.map(path => new URL(path, scope).href));',
           'files.add(shell);',
           'self.addEventListener("install", event => {',
+          '  self.skipWaiting();',
           '  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([...files].map(url => new Request(url, { cache: "reload" })))));',
           '});',
           'self.addEventListener("activate", event => {',
@@ -31,8 +32,11 @@ function offlineShell(): Plugin {
           '  if (event.request.method !== "GET") return;',
           '  const url = new URL(event.request.url);',
           '  const route = url.origin + url.pathname;',
-          '  const target = event.request.mode === "navigate" && (route === shell || route === index) ? shell : event.request.url;',
-          '  if (files.has(target)) event.respondWith(caches.open(cacheName).then(cache => cache.match(target)).then(hit => hit || fetch(event.request)));',
+          '  if (event.request.mode === "navigate" && (route === shell || route === index)) {',
+          '    event.respondWith(fetch(event.request).then(res => { const copy = res.clone(); void caches.open(cacheName).then(cache => cache.put(shell, copy)); return res; }).catch(() => caches.open(cacheName).then(cache => cache.match(shell))));',
+          '    return;',
+          '  }',
+          '  if (files.has(event.request.url)) event.respondWith(caches.open(cacheName).then(cache => cache.match(event.request.url)).then(hit => hit || fetch(event.request)));',
           '});',
         ].join('\n')
         this.emitFile({ type: 'asset', fileName: 'sw.js', source })

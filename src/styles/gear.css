@@ -1,3 +1,5 @@
+.gear-pick-bill { width: 100%; justify-content: center; border-radius: 0; border: 2px solid var(--ink); box-shadow: 2px 2px var(--ink); }
+.gear-linked-bill { width: 100%; border: 2px solid var(--ink); background: #fffdf0; padding: 6px 8px; }
 .gear-page {
   display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px;
   padding-right: 3px; font-variant-numeric: tabular-nums;

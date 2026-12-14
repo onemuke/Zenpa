@@ -244,6 +244,20 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
+  async function updateBillNotes(ids: string[], note: string) {
+    const trimmed = note.trim().slice(0, 200)
+    return db.transaction('rw', db.bills, db.billUndo, async () => {
+      const unique = [...new Set(ids)]
+      if (!unique.length) return
+      const records = await db.bills.bulkGet(unique)
+      const rows = records.filter((row): row is Stored<Bill> => row?.bookId === bookId && row.note !== trimmed)
+      if (!rows.length) return
+      const updated = rows.map(row => ({ ...row, note: trimmed }))
+      await db.bills.bulkPut(updated)
+      return rememberBillChange('note', rows.map(withoutBook), updated.map(withoutBook))
+    })
+  }
+
   async function undoBillChange(token: string) {
     return db.transaction('rw', [db.bills, db.billUndo, db.accounts, db.categories, db.renewals, db.tags, db.gear, db.books, db.subscriptions], async () => {
       const change = await db.billUndo.get(bookId)
@@ -304,11 +318,12 @@ export function repositoryForBook(bookId: string) {
     checkAmount(amountFen)
     if (!validDate(date)) throw new Error('请选择有效的账单日期')
 
-    const stores = [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo,
+    const stores = [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo, db.gear,
       ...(monthlyReminder ? [db.books] : [])]
     return db.transaction('rw', stores, async () => {
       const fields: BillInput = { amountFen, type, categoryId, accountId, date, note }
       if (input.imageData) fields.imageData = input.imageData
+      if (input.excludeBudget) fields.excludeBudget = true
       if (input.tagIds !== undefined) {
         const tagIds = [...new Set(input.tagIds)]
         if ((await db.tags.bulkGet(tagIds)).some(row => row?.bookId !== bookId)) throw new Error('部分标签已删除，请重新选择')
@@ -344,7 +359,20 @@ export function repositoryForBook(bookId: string) {
       }
       const updated = { ...withoutBook(current), ...fields }
       if (Object.hasOwn(input, 'imageData') && !input.imageData) delete updated.imageData
+      if (Object.hasOwn(input, 'excludeBudget') && !input.excludeBudget) delete updated.excludeBudget
       await db.bills.put(scoped(updated))
+      // 若账单关联了装备买入/出售，同步更新对应金额与日期。
+      const linkedGear = await inBook(db.gear).filter(row => row.billId === current.id || row.soldBillId === current.id).toArray()
+      for (const item of linkedGear) {
+        if (item.billId === current.id) {
+          const nextPurchaseDate = item.endDate && date > item.endDate ? item.purchaseDate : date
+          await db.gear.update(item.id, { priceFen: amountFen, purchaseDate: nextPurchaseDate })
+        }
+        if (item.soldBillId === current.id && item.status === 'sold') {
+          const nextEndDate = date < item.purchaseDate ? item.endDate : date
+          await db.gear.update(item.id, { soldFen: amountFen, endDate: nextEndDate })
+        }
+      }
       const undo = await rememberBillChange('save', [withoutBook(current)], [updated])
       return { bill: updated, undo }
     })
@@ -357,8 +385,8 @@ export function repositoryForBook(bookId: string) {
     const { date, amountFen, categoryId, accountId } = input
     if (date > localDate()) throw new Error('请选择今天或之前的日期')
     if (input.type !== (link.type === 'sale' ? 'income' : 'expense')) throw new Error('请选择对应的收支分类')
-    const stores = [db.bills, db.billUndo, db.categories, db.accounts, db.renewals, ...(link.type === 'renew' || link.type === 'subscribe'
-      ? [db.subscriptions] : [db.gear, db.books, db.tags, db.templates])]
+    const stores = [db.bills, db.billUndo, db.categories, db.accounts, db.renewals, db.books, ...(link.type === 'renew' || link.type === 'subscribe'
+      ? [db.subscriptions] : [db.gear, db.tags, db.templates])]
     return db.transaction('rw', stores, async () => {
       if (link.type === 'renew' || link.type === 'subscribe') {
         if (link.type === 'subscribe' && await inBook(db.subscriptions).filter(row =>
@@ -610,11 +638,13 @@ export function repositoryForBook(bookId: string) {
       if (input.disabled) {
         const remaining = rows.filter(row => row.id !== existingId && !row.disabled)
         if (!remaining.length) throw new Error('请保留至少一个启用中的账户')
-        if (existingId && await db.subscriptions.where('accountId').equals(existingId).filter(row => row.status === 'active').count()) {
-          throw new Error('请先修改使用此账户的契约，或暂停这些契约')
+        const fallbackAccountId = remaining[0].id
+        if (existingId) {
+          await db.subscriptions.where('accountId').equals(existingId).and(row => row.bookId === bookId)
+            .modify({ accountId: fallbackAccountId })
         }
         const settings = await db.books.get(bookId)
-        if (settings?.defaultAccountId === existingId) await db.books.update(bookId, { defaultAccountId: remaining[0].id })
+        if (settings?.defaultAccountId === existingId) await db.books.update(bookId, { defaultAccountId: fallbackAccountId })
       }
       const account = { ...input, ...savedIcon(input), icon: input.icon, id: existingId ?? id(), name }
       if (account.type !== 'credit') delete account.creditLimitFen
@@ -769,6 +799,9 @@ export function repositoryForBook(bookId: string) {
     if (!Number.isInteger(input.reminderDays) || input.reminderDays < 0 || input.reminderDays > 365) {
       throw new Error('提前提醒天数须为 0 到 365 的整数')
     }
+    if (input.totalPeriods !== undefined && (!Number.isInteger(input.totalPeriods) || input.totalPeriods < 1 || input.totalPeriods > 600)) {
+      throw new Error('总期数须为 1 到 600 的整数')
+    }
 
     return db.transaction('rw', db.subscriptions, db.categories, db.accounts, db.renewals, async () => {
       const current = existing && await owned(db.subscriptions, existing.id)
@@ -804,15 +837,24 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function updateSubscription(id: string, changes: Partial<Pick<Subscription, 'status' | 'lastUsedDate' | 'imageData'>>) {
-    await db.transaction('rw', db.subscriptions, db.accounts, async () => {
+    await db.transaction('rw', db.subscriptions, db.accounts, db.books, async () => {
       const current = await owned(db.subscriptions, id)
       if (!current) throw new Error('这项契约已删除')
+      const next: Partial<Subscription> = { ...changes }
       if ('status' in changes && changes.status === 'active') {
         const account = await owned(db.accounts, current.accountId)
-        if (!account || account.disabled) throw new Error('请先在契约中选择启用中的账户')
+        if (!account || account.disabled) {
+          const [book, activeAccounts] = await Promise.all([
+            db.books.get(bookId),
+            inBook(db.accounts).filter(row => !row.disabled).toArray(),
+          ])
+          const fallback = activeAccounts.find(row => row.id === book?.defaultAccountId) ?? activeAccounts[0]
+          if (!fallback) throw new Error('请保留至少一个启用中的账户')
+          next.accountId = fallback.id
+        }
         nextRenewal(current.nextRenewalDate, current.period, current.renewalDay)
       }
-      await db.subscriptions.update(id, changes)
+      await db.subscriptions.update(id, next)
     })
   }
 
@@ -821,13 +863,21 @@ export function repositoryForBook(bookId: string) {
     const today = localDate()
     if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
     if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
-    return db.transaction('rw', db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, async () => {
+    return db.transaction('rw', [db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, db.books], async () => {
       const current = await owned(db.subscriptions, selected.id)
       if (!current || current.status !== 'active') throw new Error('请先将契约设为使用中')
       const dueDate = selected.nextRenewalDate
       const existing = await db.renewals.where('[subscriptionId+dueDate]').equals([current.id, dueDate]).first()
       if (existing || current.nextRenewalDate !== dueDate) throw new Error('此续费周期已处理，请关闭后查看最新日期')
-      const accountId = entry?.accountId ?? current.accountId
+      let accountId = entry?.accountId ?? current.accountId
+      const targetAccount = await owned(db.accounts, accountId)
+      if (!targetAccount || targetAccount.disabled) {
+        const [book, activeAccounts] = await Promise.all([
+          db.books.get(bookId),
+          inBook(db.accounts).filter(row => !row.disabled).toArray(),
+        ])
+        accountId = (activeAccounts.find(row => row.id === book?.defaultAccountId) ?? activeAccounts[0])?.id ?? accountId
+      }
       await checkReferences(current.categoryId, accountId, 'expense')
       const nextDate = nextRenewal(dueDate, current.period, current.renewalDay)
       const bill: Bill = {
@@ -837,7 +887,13 @@ export function repositoryForBook(bookId: string) {
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
       await db.bills.add(scoped(bill))
-      await db.subscriptions.update(current.id, { nextRenewalDate: nextDate })
+      const paidCount = await db.renewals.where('subscriptionId').equals(current.id).count()
+      const finished = current.totalPeriods !== undefined && paidCount >= current.totalPeriods
+      await db.subscriptions.update(current.id, {
+        nextRenewalDate: nextDate,
+        accountId,
+        ...(finished ? { status: 'cancelled' as const } : {}),
+      })
       return bill
     })
   }
@@ -872,6 +928,32 @@ export function repositoryForBook(bookId: string) {
       const row = { ...input, id: current?.id ?? id() }
       await db.budgets.put(scoped(row))
       return row
+    })
+  }
+
+  async function copyBudgetsFromMonth(fromMonth: string, toMonth: string) {
+    if (!validDate(fromMonth + '-01') || !validDate(toMonth + '-01')) throw new Error('请选择有效月份')
+    return db.transaction('rw', db.budgets, db.categories, async () => {
+      const [source, existing, categories] = await Promise.all([
+        inBook(db.budgets).filter(row => row.month === fromMonth).toArray(),
+        inBook(db.budgets).filter(row => row.month === toMonth).toArray(),
+        inBook(db.categories).filter(row => row.type === 'expense').toArray(),
+      ])
+      const validCategories = new Set(categories.map(row => row.id))
+      const existingKeys = new Set(existing.map(row => row.categoryId))
+      const additions = source
+        .filter(row => !existingKeys.has(row.categoryId) && (!row.categoryId || validCategories.has(row.categoryId)))
+        .map(row => scoped<Budget>({ id: id(), month: toMonth, categoryId: row.categoryId, amountFen: row.amountFen }))
+      if (additions.length) await db.budgets.bulkAdd(additions)
+      return additions.length
+    })
+  }
+
+  async function clearBookData() {
+    const clearTables = [db.bills, db.gear, db.transfers, db.budgets, db.subscriptions, db.renewals, db.tags, db.templates]
+    await db.transaction('rw', [...clearTables, db.billUndo], async () => {
+      await Promise.all(clearTables.map(table => table.where('bookId').equals(bookId).delete()))
+      await db.billUndo.delete(bookId)
     })
   }
 
@@ -1003,11 +1085,12 @@ export function repositoryForBook(bookId: string) {
     importBills, saveSuggestionsEnabled, saveReminder, dismissReminder, setQuickAmount,
     saveMonthlyReminder, setMonthlyReminderEnabled, deleteMonthlyReminder, markMonthlyReminderHandled,
     saveTag, deleteTag, saveTemplate, pinTemplate, moveTemplate, deleteTemplate: (templateId: string) => deleteOwned(db.templates, templateId),
-    saveBudget, deleteBudget: (budgetId: string) => deleteOwned(db.budgets, budgetId),
+    saveBudget, copyBudgetsFromMonth, deleteBudget: (budgetId: string) => deleteOwned(db.budgets, budgetId),
     saveTransfer, deleteTransfer: (transferId: string) => deleteOwned(db.transfers, transferId),
     observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
       liveQuery(readBillUndo).subscribe({ next, error }),
-    readSnapshot, saveBillWithUndo, saveLinkedEntry, deleteBills, changeBillCategory, undoBillChange,
+    readSnapshot, saveBillWithUndo, saveLinkedEntry, deleteBills, changeBillCategory, updateBillNotes, undoBillChange,
+    clearBookData,
     saveGear, deleteGear, saveGearCategories,
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,

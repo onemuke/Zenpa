@@ -6,7 +6,7 @@ import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { MonthGrid } from '../ui/MonthGrid'
 import { MonthToolbar } from '../ui/p4'
 
-const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 0 })
+const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
 
 function CalendarAmount({ type, value }: { type: BillType; value: bigint }) {
   const yuan = (value + 50n) / 100n
@@ -32,6 +32,7 @@ export function Calendar({ data, month, today, selected, onSelect, onMonth, back
       <div className="calendar-totals" data-wide={totals.income >= 100_000_000n || totals.expense >= 100_000_000n || undefined}>
         <span>收入<strong>{money(totals.income)}</strong></span>
         <span>支出<strong>{money(totals.expense)}</strong></span>
+        <span>结余<strong>{money(totals.balance)}</strong></span>
       </div>
       <MonthGrid calendar={calendar} today={today} selected={focused} onSelect={onSelect} cell={({ income, expense }) => ({
         label: '，收入 ' + money(income) + '，支出 ' + money(expense),

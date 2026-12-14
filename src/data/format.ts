@@ -40,13 +40,67 @@ const currencySymbols: Partial<Record<Currency, string>> = {
   CNY: '¥', USD: '$', EUR: '€', GBP: '£', HKD: 'HK$', JPY: 'JP¥', TRY: '₺',
 }
 
-const cnyRates: Record<Currency, number> = {
+export const defaultCnyRates: Record<Currency, number> = {
   CNY: 1, USD: 7.12, HKD: 0.91, EUR: 8.23, JPY: 0.047, GBP: 9.48,
   TWD: 0.23, SGD: 5.48, CAD: 5.13, AUD: 4.65, KRW: 0.0051, TRY: 0.17,
 }
 
+const fxKey = 'zenpa:fx-rates'
+const fxEvent = 'zenpa:fx-rates-changed'
+let cachedFx: Record<Currency, number> | undefined
+
+function loadFxRates(): Record<Currency, number> {
+  if (cachedFx) return cachedFx
+  const merged: Record<Currency, number> = { ...defaultCnyRates }
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(fxKey) : null
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      for (const code of Object.keys(defaultCnyRates) as Currency[]) {
+        if (code === 'CNY') continue
+        const value = parsed[code]
+        if (typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 1000) {
+          merged[code] = value
+        }
+      }
+    }
+  } catch { /* fallback to defaults */ }
+  cachedFx = merged
+  return merged
+}
+
+export function getCnyRates(): Record<Currency, number> {
+  return loadFxRates()
+}
+
+export function saveCnyRates(overrides: Partial<Record<Currency, number>>) {
+  const next: Record<Currency, number> = { ...defaultCnyRates }
+  for (const code of Object.keys(defaultCnyRates) as Currency[]) {
+    if (code === 'CNY') continue
+    const value = overrides[code]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 1000) {
+      next[code] = value
+    }
+  }
+  cachedFx = next
+  try { localStorage.setItem(fxKey, JSON.stringify(next)) } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(fxEvent))
+}
+
+export function resetCnyRates() {
+  cachedFx = { ...defaultCnyRates }
+  try { localStorage.removeItem(fxKey) } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(fxEvent))
+}
+
+export function observeCnyRates(change: () => void) {
+  window.addEventListener(fxEvent, change)
+  return () => window.removeEventListener(fxEvent, change)
+}
+
 export function toCnyFen(amountMinor: number, currency: Currency) {
-  return Math.round(amountMinor * cnyRates[currency] * 10 ** (2 - currencyDigits(currency)))
+  const rate = loadFxRates()[currency]
+  return Math.round(amountMinor * rate * 10 ** (2 - currencyDigits(currency)))
 }
 
 export function money(amount: number | bigint, currency: Currency = 'CNY') {

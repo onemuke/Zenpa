@@ -5,10 +5,10 @@ import { LayoutGroup, m } from 'motion/react'
 import { amountText, money, monthLabel, shortDate } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
-import { periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import { categoryMonthlyTrend, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
-import { Empty, Sheet } from '../ui/controls'
+import { Empty, MonthControl, Sheet } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
 import { LedgerBackButton, SwitchTabs } from '../ui/p4'
 
@@ -98,15 +98,22 @@ export default function Statistics({ data, today, back, editBill, initial }: {
           {granularities[value]}
         </button>)}
       </div></LayoutGroup>
-      <div className="stats-periods" role="group" aria-label="选择周期" ref={rail}>
-        {periods.map(option => {
-          const date = granularity === 'week' ? shortDate(option.start) + '至' + shortDate(option.end)
-            : granularity === 'month' ? monthLabel(option.key) : Number(option.key) + '年'
-          return <button type="button" key={option.key} aria-pressed={option.key === period.key}
-            title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>{option.label}</button>
-        })}
+      <div className="stats-periods-row">
+        <div className="stats-periods" role="group" aria-label="选择周期" ref={rail}>
+          {periods.map(option => {
+            const date = granularity === 'week' ? shortDate(option.start) + '至' + shortDate(option.end)
+              : granularity === 'month' ? monthLabel(option.key) : Number(option.key) + '年'
+            return <button type="button" key={option.key} aria-pressed={option.key === period.key}
+              title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>{option.label}</button>
+          })}
+        </div>
+        {granularity === 'month' && <MonthControl month={period.key}
+          onChange={value => setSelectedPeriods(previous => ({ ...previous, month: value }))}
+          trigger={open => <button type="button" className="icon-button stats-month-jump" aria-label="快速跳转年月" onClick={open}>
+            <Icon name="calendar" size={18} />
+          </button>} />}
       </div>
-      <StatisticsSummary stats={stats} type={type} />
+      <StatisticsSummary stats={stats} type={type} granularity={granularity} />
     </header>
     <m.section key={showTrend ? 'trend' : 'radar'} className="stats-visual"
       initial={reduced ? false : { opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }}
@@ -135,18 +142,20 @@ export default function Statistics({ data, today, back, editBill, initial }: {
         </span>
       </button>) : <Empty icon={<Icon name="chart" />} title={'这段时间还没有' + typeLabel} />}
     </section>
-    <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories} type={type}
+    <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories}
+      allBills={data.bills} endMonth={period.end.slice(0, 7)} type={type}
       close={() => setDetailKey(undefined)} editBill={bill => { setDetailKey(undefined); editBill(bill) }} />}</DialogPresence>
   </div>
 }
 
-function StatisticsSummary({ stats, type }: { stats: StatisticsData; type: BillType }) {
+function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData; type: BillType; granularity: StatsGranularity }) {
   const average = money(stats.averageFen)
   const total = money(stats.totalFen)
   const peak = money(stats.maxPointFen)
+  const averageLabel = (granularity === 'year' ? '月均' : '日均') + billTypeLabels[type]
   return <div className="stats-summary">
     <dl className="stats-average">
-      <div><dt>平均值</dt><dd data-size={amountSize(average)}>{average}</dd></div>
+      <div><dt>{averageLabel}</dt><dd data-size={amountSize(average)}>{average}</dd></div>
       <div><dt>本期笔数</dt><dd>{stats.count} 笔</dd></div>
     </dl>
     <dl className="stats-total">
@@ -384,12 +393,15 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   </div>
 }
 
-function CategoryBills({ category, categories, type, close, editBill }: {
-  category: CategoryBreakdown; categories: Map<string, Category>; type: BillType; close: () => void; editBill: (bill: Bill) => void
+function CategoryBills({ category, categories, allBills, endMonth, type, close, editBill }: {
+  category: CategoryBreakdown; categories: Map<string, Category>; allBills: readonly Bill[]; endMonth: string
+  type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
   const [sort, setSort] = useState<'amount' | 'date'>('amount')
   const rows = [...category.bills].sort((a, b) => (sort === 'amount' ? b.amountFen - a.amountFen : 0)
     || b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+  const categoryIds = useMemo(() => new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId)), [category])
+  const trend = useMemo(() => categoryMonthlyTrend(allBills, type, categoryIds, endMonth, 12), [allBills, type, categoryIds, endMonth])
   return <Sheet title={category.name + '明细'} close={close} compact>
     <div className="stats-detail-toolbar">
       <span>{rows.length} 笔 · {money(category.amountFen)}</span>
@@ -399,6 +411,19 @@ function CategoryBills({ category, categories, type, close, editBill }: {
       </div>
     </div>
     <div className="sheet-scroll stats-detail-list">
+      {trend.maxFen > 0n && <section className="stats-cat-trend" aria-label="近12个月趋势">
+        <header><span>近 12 个月趋势</span><small>峰值 {money(trend.maxFen).replace(/\.00$/, '')}</small></header>
+        <div className="stats-cat-bars">
+          {trend.rows.map(bar => {
+            const pct = trend.maxFen ? Math.max(bar.amountFen > 0n ? 6 : 0, Number((bar.amountFen * 100n) / trend.maxFen)) : 0
+            return <div key={bar.month} className="stats-cat-bar" data-active={bar.month === endMonth || undefined}
+              title={`${bar.month} ${money(bar.amountFen)}`}>
+              <span className="stats-cat-track"><i style={{ height: pct + '%' }} /></span>
+              <small>{bar.label.replace('月', '')}</small>
+            </div>
+          })}
+        </div>
+      </section>}
       {rows.map(bill => <button type="button" className="record-row" key={bill.id} onClick={() => editBill(bill)}>
         <CategoryBadge category={categories.get(bill.categoryId)} type={type} />
         <span className="row-copy"><strong>{bill.note || categories.get(bill.categoryId)?.name || category.name}</strong>

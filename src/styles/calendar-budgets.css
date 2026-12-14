@@ -47,6 +47,8 @@
 .budget-amount[data-long="true"] { font-size: clamp(1.35rem, 6.5vw, 2rem); }
 .budget-amount small, .stats-total-main small, .statement-balance small { font-size: .64em; }
 .budget-total .primary-button { border-radius: 0; justify-self: start; }
+.budget-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.budget-empty-actions .secondary-button { border-radius: 0; color: var(--ink); background: #fff6c4; border: 2px solid white; }
 .budget-daily { display: flex; gap: 10px; align-items: baseline; border-top: 1px dashed #fff8; padding-top: 8px; font-size: .85rem; }
 .budget-daily strong { color: var(--yellow); font-size: 1.1rem; }
 .budget-list { display: grid; min-width: 0; gap: 11px; }
@@ -73,12 +75,12 @@
 }
 .budget-total[data-over="true"] .budget-amount { color: white; text-shadow: 2px 3px #b41d2e; }
 .calendar-totals {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--ink); color: white;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--ink); color: white;
 }
-.calendar-totals span { padding: 7px 10px; font-size: .76rem; font-weight: 850; }
-.calendar-totals span:first-child { color: var(--ink); background: var(--yellow); transform: skewX(-6deg); }
-.calendar-totals strong { display: block; font: italic 900 clamp(.9rem, 5.3cqi, 1.5rem)/1.25 var(--font-display); overflow-wrap: anywhere; }
-.calendar-totals span:last-child strong { color: var(--yellow); }
+.calendar-totals span { padding: 7px 8px; font-size: .74rem; font-weight: 850; }
+.calendar-totals span:first-child { color: var(--ink); background: var(--yellow); transform: skewX(-5deg); }
+.calendar-totals strong { display: block; font: italic 900 clamp(.8rem, 4.3cqi, 1.3rem)/1.25 var(--font-display); overflow-wrap: anywhere; }
+.calendar-totals span:last-child strong { color: #63dd92; }
 .calendar-totals[data-wide] strong { font-size: 4cqi; }
 .calendar-page .subscription-calendar-grid { grid-auto-rows: clamp(56px, 16cqi, 78px); }
 .calendar-page .subscription-calendar-grid button {

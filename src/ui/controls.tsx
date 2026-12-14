@@ -36,10 +36,10 @@ export function useAction() {
 export function errorText(cause: unknown) {
   const error = cause as Error | undefined
   const messages: Record<string, string> = {
-    QuotaExceededError: '浏览器储存空间不足，请释放空间后重试',
-    DatabaseClosedError: '本地账本已关闭，请刷新页面后重试',
-    SecurityError: '当前浏览器无法访问本地储存，请检查浏览器设置',
-    UnknownError: '浏览器暂时无法读写本地储存，请刷新页面后重试',
+    QuotaExceededError: '设备存储空间不足，请清理空间后重试',
+    DatabaseClosedError: '本地账本暂时关闭，请重新打开应用后重试',
+    SecurityError: '当前环境无法访问本地数据，请检查存储权限',
+    UnknownError: '暂时无法读写本地数据，请重新打开应用后重试',
   }
   if (error?.name && messages[error.name]) return messages[error.name]
   return error?.message || '操作未完成，请重试'
@@ -52,7 +52,7 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
     <button type="button" className="icon-button ledger-back-button" aria-label={'返回' + backLabel} onClick={back}>
       <Icon name="arrow-left" size={20} />
     </button>
-    {children}
+    {children ?? <h1 className="sub-header-title">{title}</h1>}
     {action}
   </header>
 }

@@ -61,6 +61,11 @@
 .statement-subtotal dd { font-size: clamp(.98rem, 4.55vw, 1.7rem); line-height: 1.12; }
 
 .statement-subtotal dd[data-long="true"] { font-size: clamp(.78rem, 3.6vw, 1.3rem); }
+.statement-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding-top: 8px;
+  border-top: 2px dashed var(--ink); font-size: .82rem; font-weight: 800; color: var(--ink);
+}
+.statement-meta b { font-weight: 950; }
 .statement-table {
   width: calc(100% - 3px); margin-top: 12px; table-layout: fixed; border-spacing: 0 7px;
 }

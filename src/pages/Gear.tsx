@@ -3,7 +3,7 @@ import { money } from '../data/format'
 import { gearGroups, gearMetrics, gearStatusLabels, gearTotals } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
-import type { GearCategory, GearItem, Snapshot } from '../data/model'
+import type { Bill, GearCategory, GearItem, Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Empty, Sheet, useAction } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon } from '../ui/icons'
@@ -14,7 +14,7 @@ import { GearCategories } from './GearCategories'
 
 const views = { collection: '我的收藏', history: '历史装备' }
 const sorts = { recent: '最近购入', earliest: '最早购入', price: '购入价最高', daily: '日均成本最高', name: '名称顺序' }
-type GearProps = { data: Snapshot; today: string; notify: (message: string) => void }
+type GearProps = { data: Snapshot; today: string; notify: (message: string) => void; editBill?: (bill: Bill) => void }
 type Edit = { item?: GearItem; parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired' }
 const price = (amount: number | bigint) => money(amount).replace(/\.00$/, '')
 const netCost = (amount: number) => (amount < 0 ? '赚了 ' : '净花费 ') + price(Math.abs(amount))
@@ -42,7 +42,7 @@ function gameLabel(item: GearItem) {
   return [item.platform, item.edition === 'digital' ? '数字版' : '实体版'].filter(Boolean).join(' · ')
 }
 
-export function Gear({ data, today, notify }: GearProps) {
+export function Gear({ data, today, notify, editBill }: GearProps) {
   const [view, setView] = useState<keyof typeof views>('collection')
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -137,14 +137,14 @@ export function Gear({ data, today, notify }: GearProps) {
       </Sheet>}
     </DialogPresence>
     <DialogPresence>{current && <GearDetail key={current.id} item={current} parts={groups.get(current.id) ?? []}
-      parent={byId.get(current.parentId ?? '')} data={data} today={today} notify={notify}
+      parent={byId.get(current.parentId ?? '')} data={data} today={today} notify={notify} editBill={editBill}
       open={id => { setReturnTo(current.parentId ? '' : current.id); setSelected(id) }}
       edit={setEdit} close={() => { setSelected(returnTo); setReturnTo('') }} />}</DialogPresence>
     <DialogPresence>{edit && <GearEditor key="editor" {...edit} data={data} today={today} notify={notify}
       kind={edit.replace?.kind ?? edit.parent?.kind ?? kind} close={() => setEdit(undefined)}
       saved={item => {
         setReturnTo('')
-        if (edit.parent || edit.item?.parentId) setSelected(edit.parent?.id ?? returnTo)
+        if (edit.parent || edit.item?.parentId) setSelected(edit.parent?.id ?? edit.item?.parentId ?? returnTo)
         else if (!edit.item) {
           closeSearch()
           setView('collection')
@@ -155,7 +155,7 @@ export function Gear({ data, today, notify }: GearProps) {
   </div>
 }
 
-function GearDetail({ data, today, item, parts, parent, close, open, edit, notify }: GearProps & {
+function GearDetail({ data, today, item, parts, parent, close, open, edit, notify, editBill }: GearProps & {
   item: GearItem; parts: GearItem[]; parent?: GearItem; close: () => void; open: (id: string) => void; edit: (options: Edit) => void
 }) {
   const repository = useRepository()
@@ -212,7 +212,14 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
         </section>}
         {links.length > 0 && <section className="gear-facts">
           <h4>关联账单</h4>
-          {links.map(row => <p key={row.id}><span>{row.date} · {data.categories.find(c => c.id === row.categoryId)?.name} · {data.accounts.find(a => a.id === row.accountId)?.name}</span>
+          {links.map(row => editBill ? <button type="button" className="record-row gear-linked-bill" key={row.id} onClick={() => editBill(row)}>
+            <span className="row-copy">
+              <strong>{row.note || data.categories.find(c => c.id === row.categoryId)?.name}</strong>
+              <small>{row.date} · {data.categories.find(c => c.id === row.categoryId)?.name}</small>
+            </span>
+            <b>{row.type === 'income' ? '+' : '−'}{price(row.amountFen)}</b>
+            <Icon name="caret-right" size={15} />
+          </button> : <p key={row.id}><span>{row.date} · {data.categories.find(c => c.id === row.categoryId)?.name}</span>
             <b>{row.type === 'income' ? '+' : '−'}{price(row.amountFen)}</b></p>)}
         </section>}
         {parent && active && <div className="gear-field-pair">

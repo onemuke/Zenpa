@@ -9,6 +9,52 @@ const range = 100_000_000
 type PlannedNotification = LocalNotificationSchema & { nextMonth?: Date }
 export const notificationPermissionEvent = 'zenpa:notification-permission'
 
+export interface NotificationDiagnostics {
+  display: 'granted' | 'denied' | 'prompt'
+  exact: boolean
+}
+
+export async function checkNotificationDiagnostics(): Promise<NotificationDiagnostics | undefined> {
+  if (!Capacitor.isNativePlatform()) return undefined
+  try {
+    const [{ display }, { exact_alarm }] = await Promise.all([
+      LocalNotifications.checkPermissions(),
+      LocalNotifications.checkExactNotificationSetting(),
+    ])
+    return {
+      display: display === 'granted' ? 'granted' : display.startsWith('prompt') ? 'prompt' : 'denied',
+      exact: exact_alarm === 'granted',
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export async function sendTestNotification(notify: (text: string) => void) {
+  if (!Capacitor.isNativePlatform()) return
+  try {
+    const current = await LocalNotifications.checkPermissions()
+    const { display } = current.display.startsWith('prompt') ? await LocalNotifications.requestPermissions() : current
+    if (display !== 'granted') {
+      notify('请先在系统设置中开启钱波通知权限')
+      return
+    }
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: 99_999_901,
+        title: '钱波通知测试',
+        body: '通知通道正常，到期日程与契约会按时提醒你',
+        schedule: { at: new Date(Date.now() + 1200) },
+        extra: { route: 'ledger' },
+      }],
+    })
+    notify('测试通知已发出，请留意状态栏')
+    window.dispatchEvent(new Event(notificationPermissionEvent))
+  } catch {
+    notify('发送失败，请检查系统通知权限')
+  }
+}
+
 export async function requestZenpaNotifications(notify: (text: string) => void) {
   if (!Capacitor.isNativePlatform()) return
   try {

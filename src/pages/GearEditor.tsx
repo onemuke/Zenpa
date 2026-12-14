@@ -1,13 +1,13 @@
-import { useState, type ChangeEvent } from 'react'
+import { useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, money, parseAmount } from '../data/format'
-import { gearMetrics } from '../data/gear'
+import { gearKindForCategory, gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
-import type { Bill, GearInput, GearItem, Snapshot } from '../data/model'
+import { MAIN_BOOK_ID, type Bill, type GearInput, type GearItem, type Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
-import { Confirm, Select, Sheet, useAction } from '../ui/controls'
-import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
+import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
+import { AppearancePicker, CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 
 export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved, draft }: {
@@ -27,6 +27,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
   const status = action ?? item?.status ?? 'using'
   const [pickingIcon, setPickingIcon] = useState(false)
+  const [pickingBill, setPickingBill] = useState(false)
+  const [billQuery, setBillQuery] = useState('')
+  const [pickedBill, setPickedBill] = useState<Bill | undefined>(bill)
   const [icon, setIcon] = useState(seed?.icon)
   const [color, setColor] = useState(seed?.color)
   const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
@@ -51,7 +54,24 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const busy = task.busy || imageTask.busy
   const sold = status === 'sold' || disposition === 'sold'
   const saleAlreadyRecorded = data.bills.some(row => row.id === item?.soldBillId)
-  const purchaseAlreadyRecorded = !!bill || data.bills.some(row => row.id === item?.billId)
+  const purchaseAlreadyRecorded = !!pickedBill || data.bills.some(row => row.id === item?.billId)
+  const canPickFromBills = !item && !bill && !draft && !action && !replace
+  const candidateBills = useMemo(() => {
+    if (!pickingBill) return []
+    const collectedIds = new Set(data.gear.map(row => row.billId).filter(Boolean))
+    const byCat = new Map(data.categories.map(row => [row.id, row]))
+    const term = searchKey(billQuery)
+    return data.bills
+      .filter(row => {
+        if (row.type !== 'expense' || row.subscriptionId || collectedIds.has(row.id)) return false
+        const cat = byCat.get(row.categoryId)
+        if (!gearKindForCategory(cat, MAIN_BOOK_ID)) return false
+        if (!term) return true
+        return searchKey([row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 60)
+  }, [pickingBill, data.bills, data.gear, data.categories, billQuery])
   const saleAmount = parseAmount(salePrice)
   const saleNet = action === 'sold' && bundle && saleAmount !== null ? bundle.net - saleAmount : undefined
   const title = action === 'sold' ? '出售装备' : action === 'retired' ? '淘汰装备' : item ? '编辑装备'
@@ -92,12 +112,12 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         return
       }
       const result = await repository.saveGear(gear, {
-        existingId: item?.id, billId: bill?.id, syncPurchase, syncSale: sold && syncSale && !saleAlreadyRecorded,
+        existingId: item?.id, billId: pickedBill?.id, syncPurchase: syncPurchase && !pickedBill, syncSale: sold && syncSale && !saleAlreadyRecorded,
         replace: replace && { id: replace.id, action: disposition, soldFen: amount },
       })
       saved?.(result)
       close()
-      notify(bill ? '已收入装备库' : action === 'sold' ? '装备已出售' : action === 'retired' ? '装备已淘汰' : '装备已保存')
+      notify(pickedBill ? '已收入装备库' : action === 'sold' ? '装备已出售' : action === 'retired' ? '装备已淘汰' : '装备已保存')
     })
   }
 
@@ -130,6 +150,10 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             {!!bundled && <p>{bundled} 件配件将随整机一起{action === 'sold' ? '出售' : '淘汰'}</p>}
           </div> : <>
             {parent && <strong>{parent.name}</strong>}
+            {canPickFromBills && <button type="button" className="secondary-button gear-pick-bill" onClick={() => setPickingBill(true)}>
+              <Icon name="receipt" size={17} />
+              <span>{pickedBill ? `已选账单 · ${pickedBill.date}` : '从历史账单选取入库'}</span>
+            </button>}
             <label className="field">{replace ? '新配件名称' : '名称'}<input value={name} required maxLength={200} autoComplete="off"
               onChange={event => setName(event.currentTarget.value)} /></label>
             {duplicate && <small role="status">已持有「{duplicate.name}」{duplicate.platform && ' · ' + duplicate.platform}</small>}
@@ -162,11 +186,11 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
                 {groups.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select>
             </label>}
-            {!draft && !parent && !bill && kind !== 'game' && (!item || !!parts.length) && <label className="gear-sync">
+            {!draft && !parent && !pickedBill && kind !== 'game' && (!item || !!parts.length) && <label className="gear-sync">
               <input type="checkbox" checked={partsOnly} onChange={event => {
                 setPartsOnly(event.target.checked)
                 if (event.target.checked) setSyncPurchase(false)
-              }} />按配件合计价格
+              }} />价格由配件累加
             </label>}
             {item && bundle && !!parts.length && <strong>
               配置合计 {money(bundle.current - item.priceFen + (partsOnly ? 0 : parseAmount(price) ?? 0))}
@@ -224,6 +248,33 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         </footer>
       </form>
     </Sheet>
+    <DialogPresence>{pickingBill && <Sheet key="pick-bill" title="从历史账单选取" close={() => setPickingBill(false)}>
+      <div className="sheet-scroll gear-fields">
+        <label className="search-field"><Icon name="search" size={18} />
+          <input type="search" placeholder="搜索设备名、游戏名或金额" value={billQuery} autoFocus
+            onChange={event => setBillQuery(event.currentTarget.value)} />
+        </label>
+        {candidateBills.length ? candidateBills.map(row => {
+          const cat = data.categories.find(c => c.id === row.categoryId)
+          return <button type="button" className="record-row" key={row.id} onClick={() => {
+            setPickedBill(row)
+            setName(row.note.trim() || cat?.name || '')
+            setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
+            setPurchaseDate(row.date)
+            if (row.imageData) setImageData(row.imageData)
+            const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
+            if (matchedKind && categories.some(c => c.id === matchedKind)) setKind(matchedKind)
+            setSyncPurchase(false)
+            setPartsOnly(false)
+            setPickingBill(false)
+          }}>
+            <CategoryBadge category={cat} type="expense" />
+            <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
+            <strong className="row-money">{money(row.amountFen).replace(/\.00$/, '')}</strong>
+          </button>
+        }) : <Empty icon={<Icon name="receipt" />} title={billQuery ? '没有匹配的装备支出' : '没有可入库的数码/游戏/购物支出'} />}
+      </div>
+    </Sheet>}</DialogPresence>
     <DialogPresence>{pickingIcon && <Sheet key="icon" title="装备图标" close={() => setPickingIcon(false)}>
       <div className="sheet-scroll gear-fields">
         <AppearancePicker value={resolveIcon(appearance).id} color={appearance?.color}

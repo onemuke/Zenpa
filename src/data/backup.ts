@@ -84,6 +84,7 @@ function isBill(row: unknown): row is Bill {
     && (row.templateId === undefined || (row.source === 'manual' && nonempty(row.templateId)))
     && (row.source === 'subscription' ? nonempty(row.subscriptionId) && row.type === 'expense' : row.subscriptionId === undefined)
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
+    && (row.excludeBudget === undefined || typeof row.excludeBudget === 'boolean')
 }
 
 function isGearItem(row: unknown): row is GearItem {
@@ -111,6 +112,7 @@ function isSubscription(row: unknown): row is Subscription {
     && optionalDate(row.trialEndDate) && optionalDate(row.lastUsedDate)
     && nonempty(row.categoryId) && nonempty(row.accountId)
     && integer(row.reminderDays, 0, 365) && typeof row.note === 'string'
+    && (row.totalPeriods === undefined || integer(row.totalPeriods, 1, 600))
     && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
 }
 

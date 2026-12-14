@@ -1,18 +1,20 @@
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
-import { lazy, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
 import { createBackup, createCsv, readBackup } from '../data/backup'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
-import { inputAmount, localDate, money, parseAmount } from '../data/format'
+import { defaultCnyRates, getCnyRates, inputAmount, localDate, money, parseAmount, resetCnyRates, saveCnyRates } from '../data/format'
 import { workspaceRepository } from '../data/repository'
 import { APP_VERSION, billTypeLabels } from '../data/model'
-import type { BillType, Category, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
-import { getAutoBackupState, observeAutoBackup, writeAutoBackup } from '../native/auto-backup'
-import { requestZenpaNotifications } from '../native/notifications'
+import type { BillType, Category, Currency, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
+import { getAutoBackupState, listAutoBackups, observeAutoBackup, readAutoBackupFile, writeAutoBackup, type AutoBackupFile } from '../native/auto-backup'
+import { exportTextFile } from '../native/file-export'
+import { checkNotificationDiagnostics, notificationPermissionEvent, requestZenpaNotifications, sendTestNotification, type NotificationDiagnostics } from '../native/notifications'
+import { setPrivacyMode, setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/preferences'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Select, Sheet, SubHeader, useAction } from '../ui/controls'
@@ -28,22 +30,23 @@ const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: mo
 
 export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'import'
 const sections = [
-  { id: 'accounts', name: '账户管理', icon: 'wallet' },
   { id: 'categories', name: '分类管理', icon: 'categories' },
   { id: 'templates', name: '记账模板', icon: 'bookmark' },
   { id: 'backup', name: '数据备份', icon: 'database' },
   { id: 'settings', name: '设置', icon: 'settings' },
+  { id: 'accounts', name: '账户管理', icon: 'wallet' },
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
-export function Profile({ data, today, section, navigate, notify }: {
-  data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void; notify: (value: string) => void
+export function Profile({ data, today, section, navigate, notify, openLedger }: {
+  data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
+  notify: (value: string) => void; openLedger?: () => void
 }) {
   if (section === 'accounts') return <Accounts data={data} back={() => navigate()} notify={notify} />
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
-  if (section === 'backup') return <Backup back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
-  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} />
+  if (section === 'backup') return <Backup data={data} back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
+  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} openLedger={openLedger} />
   if (section === 'settings') return <Settings data={data} today={today} back={() => navigate()} notify={notify} />
 
   const totals = [
@@ -155,25 +158,33 @@ function CategoryEditor({ item, type, close, notify }: { item?: Category; type: 
   )
 }
 
-function download(filename: string, content: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }))
-  const link = document.createElement('a')
-  link.download = filename
-  link.href = url
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-function Backup({ back, notify, importCsv }: { back: () => void; notify: (value: string) => void; importCsv: () => void }) {
+function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () => void; notify: (value: string) => void; importCsv: () => void }) {
   const repository = useRepository()
   const backup = useSyncExternalStore(observeAutoBackup, getAutoBackupState)
   const autoTask = useAction()
   const [restore, setRestore] = useState<WorkspaceBackup | null>(null)
+  const [clearConfirm, setClearConfirm] = useState(false)
+  const [autoFiles, setAutoFiles] = useState<AutoBackupFile[]>([])
   const [operation, setOperation] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const task = useAction()
+  const isNative = Capacitor.isNativePlatform()
+
+  useEffect(() => {
+    if (!isNative) return
+    void listAutoBackups().then(setAutoFiles)
+  }, [isNative, backup.at])
+
+  const storageStats = useMemo(() => {
+    let images = 0
+    let imageBytes = 0
+    for (const row of data.bills) if (row.imageData) { images++; imageBytes += row.imageData.length }
+    for (const row of data.gear) if (row.imageData) { images++; imageBytes += row.imageData.length }
+    for (const row of data.subscriptions) if (row.imageData) { images++; imageBytes += row.imageData.length }
+    const estimatedMb = (imageBytes + data.bills.length * 220 + data.gear.length * 260) / (1024 * 1024)
+    return { bills: data.bills.length, images, mb: estimatedMb < 0.1 ? '< 0.1 MB' : estimatedMb.toFixed(1) + ' MB' }
+  }, [data.bills, data.gear, data.subscriptions])
+
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
@@ -191,47 +202,83 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在准备备份…')
-            download(`钱波-备份-${localDate()}.json`, createBackup(await workspaceRepository.createWorkspaceBackup()), 'application/json;charset=utf-8')
-            notify('已开始下载备份')
+            const message = await exportTextFile(
+              `钱波-备份-${localDate()}.json`,
+              createBackup(await workspaceRepository.createWorkspaceBackup()),
+              'application/json;charset=utf-8',
+              '分享或保存钱波备份',
+            )
+            notify(message)
           })}>
           <span className="record-icon"><Icon name="download" size={20} /></span>
-          <span className="row-copy"><strong>保存完整备份</strong><small>账单、账户、设置与图片</small></span>
+          <span className="row-copy"><strong>保存完整备份</strong><small>账单、契约、装备、设置与图片</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={() => fileInput.current?.click()}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>恢复备份</strong><small>选择钱波备份文件</small></span>
+          <span className="row-copy"><strong>恢复备份</strong><small>选择钱波 JSON 备份文件</small></span>
         </button>
-        <input ref={fileInput} type="file" hidden accept=".json,application/json" onChange={pick} />
+        <input ref={fileInput} type="file" hidden accept={isNative ? undefined : '.json,application/json,text/plain'} onChange={pick} />
       </section>
       <section className="card profile-menu">
         <h2 className="manage-label">账单表格</h2>
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在读取账单…')
-            download(`钱波-账单-${localDate()}.csv`, createCsv(await repository.readSnapshot()), 'text/csv;charset=utf-8')
-            notify('已开始下载账单')
+            const message = await exportTextFile(
+              `钱波-账单-${localDate()}.csv`,
+              createCsv(await repository.readSnapshot()),
+              'text/csv;charset=utf-8',
+              '分享或保存账单表格',
+            )
+            notify(message)
           })}>
           <span className="record-icon"><Icon name="csv" size={20} /></span>
-          <span className="row-copy"><strong>导出账单</strong><small>保存为 CSV 表格</small></span>
+          <span className="row-copy"><strong>导出账单</strong><small>保存或分享 CSV 表格</small></span>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={importCsv}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>导入账单</strong><small>从表格导入历史账单</small></span>
+          <span className="row-copy"><strong>导入账单</strong><small>从鲨鱼记账等表格导入</small></span>
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>
       </section>
-      {Capacitor.isNativePlatform() && <section className="card settings-card auto-backup">
-        <div className="row-copy">
-          <strong>自动备份</strong>
-          <small>Documents/Zenpa/</small>
-          <small>{backup.at ? '上次备份 ' + new Date(backup.at).toLocaleString('zh-CN') : '尚未备份'}
-            {backup.failed && ' · 待重试'}</small>
+      {isNative && <section className="card settings-card settings-group">
+        <h2 className="manage-label">自动备份</h2>
+        <div className="auto-backup">
+          <div className="row-copy">
+            <strong>Documents/Zenpa/</strong>
+            <small>{backup.at ? '上次备份 ' + new Date(backup.at).toLocaleString('zh-CN') : '尚未备份'}
+              {backup.failed && ' · 待重试'}</small>
+          </div>
+          <button type="button" className="secondary-button" disabled={autoTask.busy}
+            onClick={() => void autoTask.run(async () => {
+              const ok = await writeAutoBackup(true)
+              if (ok) void listAutoBackups().then(setAutoFiles)
+              notify(ok ? '备份已保存' : '备份未完成')
+            })}>
+            {autoTask.busy ? '备份中…' : '立即备份'}
+          </button>
         </div>
-        <button type="button" className="secondary-button" disabled={autoTask.busy}
-          onClick={() => void autoTask.run(async () => notify(await writeAutoBackup(true) ? '备份已保存' : '备份未完成'))}>
-          {autoTask.busy ? '备份中…' : '立即备份'}
-        </button>
+        {autoFiles.length > 0 && <div className="auto-backup-files">
+          {autoFiles.map(file => <div key={file.name} className="auto-backup-file">
+            <span className="row-copy"><strong>{file.day}</strong><small>{file.name}</small></span>
+            <button type="button" className="secondary-button" disabled={task.busy}
+              onClick={() => void task.run(async () => {
+                setOperation('正在读取自动备份…')
+                setRestore(readBackup(await readAutoBackupFile(file.name)))
+              })}>恢复</button>
+          </div>)}
+        </div>}
       </section>}
+      <section className="card settings-card settings-group backup-storage">
+        <div className="version-row">
+          <span>本地数据占用</span>
+          <span>{storageStats.bills} 笔 · {storageStats.images} 图 · {storageStats.mb}</span>
+        </div>
+        <button type="button" className="secondary-button danger-text backup-clear-button" disabled={task.busy}
+          onClick={() => setClearConfirm(true)}>
+          <Icon name="delete" size={17} />清空账本数据
+        </button>
+      </section>
       {task.busy && <p className="quiet-row" role="status">{operation}</p>}
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
@@ -239,30 +286,64 @@ function Backup({ back, notify, importCsv }: { back: () => void; notify: (value:
           + restore.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
         action={async () => { await workspaceRepository.restoreWorkspace(restore); notify('账本已恢复') }} />}</DialogPresence>
+      <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空当前账本全部数据？"
+        description={`将清空 ${data.bills.length} 笔账单以及契约、装备、预算和模板（保留分类与设置），建议先保存一份备份。`}
+        actionLabel="确认清空" close={() => setClearConfirm(false)}
+        action={async () => { await repository.clearBookData(); notify('账本数据已清空') }} />}</DialogPresence>
     </>
   )
 }
 
+const commonFxCurrencies: Currency[] = ['USD', 'HKD', 'JPY', 'EUR', 'GBP']
+
 function Settings({ data, today, back, notify }: { data: Snapshot; today: string; back: () => void; notify: (value: string) => void }) {
   const [sound, setSound] = useState(soundEnabled)
   const [haptics, setHaptics] = useState(hapticsEnabled)
+  const privacy = usePrivacyMode()
+  const skipStartup = useSkipStartup()
+  const [diagnostics, setDiagnostics] = useState<NotificationDiagnostics>()
+  const [fxDraft, setFxDraft] = useState<Record<string, string>>(() => {
+    const current = getCnyRates()
+    return Object.fromEntries(commonFxCurrencies.map(code => [code, String(current[code])]))
+  })
   const repository = useRepository()
   const task = useAction()
   const motion = useAnimationPreference()
   const reminder = data.settings.reminder
+  const isNative = Capacitor.isNativePlatform()
+
+  useEffect(() => {
+    if (!isNative) return
+    const refresh = () => void checkNotificationDiagnostics().then(setDiagnostics)
+    refresh()
+    window.addEventListener(notificationPermissionEvent, refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener(notificationPermissionEvent, refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [isNative])
+
+  function applyFx() {
+    const next: Partial<Record<Currency, number>> = {}
+    for (const code of commonFxCurrencies) {
+      const parsed = Number(fxDraft[code])
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= 1000) {
+        notify(`${code} 汇率请输入有效正数`)
+        return
+      }
+      next[code] = parsed
+    }
+    saveCnyRates(next)
+    notify('外币参考汇率已更新')
+  }
+
   return (
     <>
       <SubHeader title="设置" back={back} />
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <section className="card settings-card settings-group" aria-labelledby="entry-settings-title">
-        <h2 id="entry-settings-title" className="manage-label">记账偏好</h2>
-        <label className="setting-toggle setting-account"><strong>默认记账账户</strong><Select value={data.settings.defaultAccountId} disabled={task.busy}
-          onChange={event => {
-            const accountId = event.currentTarget.value
-            void task.run(async () => { await repository.saveDefaultAccount(accountId); notify('默认账户已更新') })
-          }}>
-          {data.accounts.filter(row => !row.disabled).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-        </Select></label>
+        <h2 id="entry-settings-title" className="manage-label">记账与显示</h2>
         <label className="setting-toggle">
           <span><strong>历史备注推荐</strong></span>
           <input type="checkbox" role="switch" checked={data.settings.suggestionsEnabled} disabled={task.busy}
@@ -270,6 +351,16 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
               const enabled = event.currentTarget.checked
               void task.run(() => repository.saveSuggestionsEnabled(enabled))
             }} />
+        </label>
+        <label className="setting-toggle">
+          <span><strong>隐藏金额</strong><small>外出时遮挡收入与金额数字</small></span>
+          <input type="checkbox" role="switch" checked={privacy}
+            onChange={event => setPrivacyMode(event.currentTarget.checked)} />
+        </label>
+        <label className="setting-toggle">
+          <span><strong>跳过开屏动画</strong><small>冷启动时直接进入明细页</small></span>
+          <input type="checkbox" role="switch" checked={skipStartup}
+            onChange={event => setSkipStartup(event.currentTarget.checked)} />
         </label>
       </section>
       <section className="card settings-card settings-group" aria-labelledby="reminder-settings-title">
@@ -291,6 +382,16 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
             if (validReminderTime(time)) void task.run(() => repository.saveReminder({ time }))
           }} />
         </label>}
+        {isNative && <div className="setting-toggle notification-diag">
+          <span>
+            <strong>系统通知状态</strong>
+            <small>
+              通知：{diagnostics?.display === 'granted' ? '已开启' : diagnostics?.display === 'denied' ? '未开启' : '待授权'}
+              {' · '}精准闹钟：{diagnostics?.exact ? '已开启' : '未开启'}
+            </small>
+          </span>
+          <button type="button" className="secondary-button" onClick={() => void sendTestNotification(notify)}>测试通知</button>
+        </div>}
         <MonthlyReminders data={data} today={today} notify={notify} />
       </section>
       <section className="card settings-card settings-group" aria-labelledby="feel-settings-title">
@@ -300,7 +401,7 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           <input type="checkbox" role="switch" checked={sound}
             onChange={event => { setSound(event.currentTarget.checked); setSoundEnabled(event.currentTarget.checked) }} />
         </label>
-        {Capacitor.isNativePlatform() && <label className="setting-toggle">
+        {isNative && <label className="setting-toggle">
           <span><strong>触觉震动</strong></span>
           <input type="checkbox" role="switch" checked={haptics}
             onChange={event => { setHaptics(event.currentTarget.checked); setHapticsEnabled(event.currentTarget.checked) }} />
@@ -310,6 +411,24 @@ function Settings({ data, today, back, notify }: { data: Snapshot; today: string
           <input type="checkbox" role="switch" checked={motion.reduced} disabled={motion.systemReduced}
             aria-label="减少动态效果" onChange={event => motion.setReduced(event.currentTarget.checked)} />
         </label>
+        <details className="fx-settings">
+          <summary><span>外币参考汇率（折算人民币）</span><Icon name="caret-down" size={16} /></summary>
+          <div className="fx-grid">
+            {commonFxCurrencies.map(code => <label key={code} className="field">
+              <span>1 {code} ≈ ¥</span>
+              <input inputMode="decimal" value={fxDraft[code]}
+                onChange={event => setFxDraft(current => ({ ...current, [code]: event.currentTarget.value }))} />
+            </label>)}
+          </div>
+          <div className="fx-actions">
+            <button type="button" className="secondary-button" onClick={() => {
+              resetCnyRates()
+              setFxDraft(Object.fromEntries(commonFxCurrencies.map(code => [code, String(defaultCnyRates[code])])))
+              notify('已恢复默认参考汇率')
+            }}>恢复默认</button>
+            <button type="button" className="primary-button" onClick={applyFx}>保存汇率</button>
+          </div>
+        </details>
         <div className="version-row"><span>应用版本</span><span>{APP_VERSION}</span></div>
       </section>
     </>
@@ -368,15 +487,12 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
   const [day, setDay] = useState(item?.dayOfMonth ?? Number(today.slice(8)))
   const [type, setType] = useState<BillType>(item?.type ?? 'income')
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? '')
-  const [accountId, setAccountId] = useState(item?.accountId ?? '')
   const [amount, setAmount] = useState(item?.amountFen === undefined ? '' : inputAmount(item.amountFen))
   const [note, setNote] = useState(item?.note ?? '')
   const [confirm, setConfirm] = useState(false)
   const categories = data.categories.filter(row => row.type === type)
   const category = categories.find(row => row.id === categoryId)
     ?? (type === 'income' ? categories.find(row => row.name === '工资') : undefined) ?? categories[0]
-  const accounts = data.accounts.filter(row => !row.disabled)
-  const account = accounts.find(row => row.id === accountId)
 
   return <>
     <Sheet title={item ? '编辑日程' : '新增日程'} close={close} busy={task.busy} compact>
@@ -387,7 +503,7 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
           const amountFen = amount.trim() ? parseAmount(amount) : undefined
           if (amountFen === null || amountFen === 0) throw new Error('请输入大于 0 的金额')
           await repository.saveMonthlyReminder({ title, dayOfMonth: day, type, categoryId: category.id,
-            accountId: account?.id, amountFen, note, enabled: item?.enabled ?? true }, item?.id)
+            accountId: item?.accountId, amountFen, note, enabled: item?.enabled ?? true }, item?.id)
           close()
           notify('日程已保存')
           if (item?.enabled !== false) void requestZenpaNotifications(notify)
@@ -407,11 +523,7 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
           <label className="field">分类<Select value={category?.id ?? ''} onChange={event => setCategoryId(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </Select></label>
-          <label className="field">账户<Select value={account?.id ?? ''} onChange={event => setAccountId(event.currentTarget.value)}>
-            <option value="">默认账户</option>
-            {accounts.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </Select></label>
-          <label className="field">金额<input inputMode="decimal" placeholder="选填" value={amount}
+          <label className="field full-field">金额<input inputMode="decimal" placeholder="选填" value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <label className="field full-field">备注<input placeholder="选填" maxLength={200} value={note}
             onChange={event => setNote(event.currentTarget.value)} /></label>

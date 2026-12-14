@@ -35,8 +35,13 @@
 }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:checked { background: var(--yellow); justify-items: end; }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:disabled { opacity: .5; cursor: default; }
-.reminder-banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px; background: #fff9e6; border-color: #eee0a9; }
-.reminder-banner > .record-icon { background: var(--yellow-soft); color: #6d4e18; }
+.reminder-banner {
+  display: flex; align-items: flex-start; gap: 8px; margin: 5px calc(var(--page-gutter) + 3px) 13px var(--page-gutter);
+  padding: 10px; background: #fffdf0; border: 2.5px solid var(--ink); border-radius: 0; box-shadow: var(--hard-shadow);
+}
+.reminder-banner > .record-icon {
+  background: var(--yellow); color: var(--ink); border: var(--outline); border-radius: 0; box-shadow: 2px 2px var(--ink);
+}
 .reminder-copy { display: grid; flex: 1; gap: 7px; min-width: 0; }
 .reminder-copy > p:first-child { display: grid; gap: 2px; padding-top: 3px; font-size: .9375rem; }
 .reminder-actions { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -114,8 +119,53 @@
 
 .search-field > input { min-width: 0; }
 .search-field > .icon-button { flex: 0 0 auto; margin-right: -6px; }
+.search-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.search-type-chips { display: flex; gap: 5px; }
+.search-type-chips button, .search-batch-toggle {
+  min-height: 36px; padding: 4px 10px; border: 2px solid var(--ink); background: white;
+  font-size: .82rem; font-weight: 850; box-shadow: 2px 2px var(--ink);
+}
+.search-type-chips button[aria-pressed="true"], .search-batch-toggle[aria-pressed="true"] {
+  background: var(--ink); color: var(--yellow);
+}
+.search-summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 9px 0 6px; padding: 7px 10px;
+  border: 2px solid var(--ink); background: #fff6c9; font-size: .84rem; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+.search-summary b { font-weight: 900; }
+.search-summary .expense b { color: #a5271e; }
+.search-summary .income b { color: #115f3c; }
+.search-select-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+  font-size: .84rem; font-weight: 800;
+}
+.search-select-bar .secondary-button { min-height: 36px; padding: 4px 10px; }
+.search-check {
+  display: grid; place-items: center; flex: none; width: 22px; height: 22px;
+  border: 2px solid var(--ink); background: white;
+}
+.search-result[data-selected] { background: #fff3b0; }
+.search-result[data-selected] .search-check { background: var(--ink); color: var(--yellow); }
+.search-batch-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.search-batch-footer button { min-height: 44px; padding-inline: 6px; font-weight: 850; }
 .search-result .row-money { font-size: .9rem; }
 .search-more { width: 100%; margin-top: 8px; }
+
+.notification-diag .secondary-button { flex: none; min-height: 38px; padding-inline: 10px; }
+.fx-settings { border-top: 1px solid var(--border); padding: 4px 0; }
+.fx-settings summary {
+  display: flex; align-items: center; justify-content: space-between; min-height: 44px;
+  cursor: pointer; font-size: .9rem; font-weight: 850;
+}
+.fx-settings[open] summary svg { rotate: 180deg; }
+.fx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 6px 0 10px; }
+.fx-grid input { background: white; border: var(--outline); border-radius: 0; font-variant-numeric: tabular-nums; }
+.fx-actions { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 8px; }
+.auto-backup-files { display: grid; gap: 6px; border-top: 1px dashed var(--ink); margin-top: 10px; padding-top: 10px; }
+.auto-backup-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.auto-backup-file .secondary-button { min-height: 36px; padding-inline: 12px; }
+.backup-storage { gap: 10px; }
+.backup-clear-button { width: 100%; justify-content: center; }
 
 
 .sheet[data-keyboard] { inset: auto 0 var(--sheet-keyboard-inset, 0px); }

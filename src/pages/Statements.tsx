@@ -30,9 +30,13 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const { total, months, years } = useMemo(() => statementTotals(bills), [bills])
   const year = years.has(selectedYear) ? selectedYear : currentYear
   const yearOptions = [...new Set([...years.keys(), currentYear])].sort().reverse()
+  const monthsInYear = [...months.keys()].filter(key => key.startsWith(year))
   const monthKeys = year === currentYear
-    ? Array.from({ length: Number(today.slice(5, 7)) }, (_, index) => year + '-' + String(index + 1).padStart(2, '0'))
-    : [...months.keys()].filter(key => key.startsWith(year))
+    ? [...new Set([
+      ...Array.from({ length: Number(today.slice(5, 7)) }, (_, index) => year + '-' + String(index + 1).padStart(2, '0')),
+      ...monthsInYear,
+    ])]
+    : monthsInYear
   const period = annual ? '年' : '月'
   const scope = annual ? '总' : '年'
   const summary = annual ? total : years.get(year) ?? zero
@@ -40,6 +44,11 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const rows = annual ? yearOptions : monthKeys.sort().reverse()
   const activePeriod = annual ? year : month
   const rowItems = rows.map(key => ({ key, amounts: (annual ? years : months).get(key) ?? zero }))
+  const activeMonthsCount = annual ? Math.max(1, months.size) : Math.max(1, rows.length)
+  const avgMonthlyExpense = summary.expense / BigInt(activeMonthsCount)
+  const savingsRate = summary.income > 0n
+    ? Number((summary.balance * 1000n) / summary.income) / 10
+    : undefined
   let flowWidth = 1
   let balanceWidth = 1
   for (const { amounts } of rowItems) {
@@ -70,6 +79,10 @@ export function Statements({ bills, today, month, back, openMonth }: {
         <div className="statement-subtotal"><dt>{scope}收入</dt><dd data-long={summary.income >= 100_000_000n}><StatementAmount value={summary.income} /></dd></div>
         <div className="statement-subtotal"><dt>{scope}支出</dt><dd data-long={summary.expense >= 100_000_000n}><StatementAmount value={summary.expense} /></dd></div>
       </dl>
+      {(savingsRate !== undefined || summary.expense > 0n) && <p className="statement-meta">
+        {savingsRate !== undefined && <span>结余率 <b>{savingsRate.toFixed(1)}%</b></span>}
+        {summary.expense > 0n && <span>月均支出 <b>{money(avgMonthlyExpense).replace(/\.00$/, '')}</b></span>}
+      </p>}
     </section>
     <table className="statement-table" aria-label={annual ? '年账单明细' : Number(year) + '年月账单明细'}
       style={{ '--flow-width': flowWidth, '--balance-width': balanceWidth } as CSSProperties}>

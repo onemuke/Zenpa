@@ -1,3 +1,19 @@
+.ledger-hero-tools { display: flex; align-items: center; gap: 6px; }
+.ledger-privacy-button {
+  border: 2.5px solid var(--ink); border-radius: 0; background: white; box-shadow: 2px 3px var(--ink);
+  transform: skewX(-6deg);
+}
+.ledger-privacy-button[aria-pressed="true"] { background: var(--ink); color: var(--yellow); }
+:root[data-privacy] :is(
+  .ledger-total-amount, .ledger-balance strong, .bill-day-totals span,
+  .ledger-swipe-face .row-money, .search-result .row-money, .search-summary b,
+  .budget-amount, .profile-budget-amount, .budget-numbers, .budget-category-title strong, .budget-daily strong,
+  .statement-summary dd, .statement-meta b, .statement-table td,
+  .stats-total-main dd, .stats-average dd, .stats-peak dd, .stats-rank-amount, .stats-radar-values span,
+  .subscription-month-amount, .subscription-meter-annual strong, .subscription-meter-stamp, .subscription-row-price,
+  .gear-summary dd, .gear-price, .gear-metrics b, .calendar-totals strong
+) { filter: blur(7px); transition: filter 140ms ease; }
+
 [data-tuning="up"] { --tune-y: 18px; }
 [data-tuning="down"] { --tune-y: -18px; }
 [data-tuning] .ledger-screen-static { animation: tv-static 230ms steps(4); }
