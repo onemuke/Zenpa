@@ -22,6 +22,7 @@ import { ChartPieSliceIcon } from '@phosphor-icons/react/dist/csr/ChartPieSlice'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
@@ -102,6 +103,7 @@ const functions = {
   'hide': EyeSlashIcon,
   'flip': ArrowsClockwiseIcon,
   'prohibit': ProhibitIcon,
+  'more': DotsThreeIcon,
 } as const
 
 const customIcons = import.meta.glob<string>('../assets/icons/*.{png,webp,svg}', { eager: true, import: 'default' })

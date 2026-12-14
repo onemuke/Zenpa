@@ -710,8 +710,9 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   )
 }
 
-const flipOpenSpring = { type: 'spring', stiffness: 255, damping: 25, mass: 0.92 } as const
-const flipCloseTransition = { duration: 0.25, ease: motionEase } as const
+const liftOpenSpring = { type: 'spring', stiffness: 295, damping: 24, mass: 0.86 } as const
+const flipOpenSpring = { type: 'spring', stiffness: 250, damping: 24, mass: 0.9 } as const
+const flipCloseTransition = { duration: 0.24, ease: motionEase } as const
 const rankSlots = Array.from({ length: 10 }, (_, index) => index + 1)
 
 function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close, edit, recorded }: {
@@ -722,6 +723,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
   const dialog = useRef<HTMLDialogElement>(null)
   const tiltRef = useRef<HTMLDivElement>(null)
   const backBodyRef = useRef<HTMLDivElement>(null)
+  const interactedRef = useRef(false)
   const dragRef = useRef<{
     id: number; x: number; y: number; at: number; mode: 'pending' | 'tilt' | 'scroll'; canScroll: boolean
   }>(undefined)
@@ -729,6 +731,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
   const [present, safeToRemove] = usePresence()
   const { reduced } = useAnimationPreference()
   const [turns, setTurns] = useState(1)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [payment, setPayment] = useState<Subscription | null>(null)
   const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null)
   const task = useAction()
@@ -743,6 +746,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
   const side: 'front' | 'back' = Math.abs(turns) % 2 === 1 ? 'back' : 'front'
 
   const back = () => {
+    if (menuOpen) { setMenuOpen(false); return }
     if (!task.busy && !payment && !confirm) close()
   }
   useBackHandler(present && !payment && !confirm, back)
@@ -768,11 +772,11 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
     if (!origin || typeof window === 'undefined') return null
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const targetWidth = Math.min(vw * 0.9, 360)
+    const targetWidth = Math.min(vw * 0.92, 368)
     return {
       x: origin.x + origin.width / 2 - vw / 2,
-      y: origin.y + origin.height / 2 - (vh / 2 - 22),
-      scale: Math.max(0.45, Math.min(1, origin.width / targetWidth)),
+      y: origin.y + origin.height / 2 - (vh / 2 - 28),
+      scale: Math.max(0.45, Math.min(0.95, origin.width / targetWidth)),
     }
   }, [origin])
 
@@ -814,11 +818,14 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
 
   const flipBy = useCallback((delta: number) => {
     if (task.busy) return
+    interactedRef.current = true
+    setMenuOpen(false)
     triggerFeedback('card')
     setTurns(current => current + delta)
   }, [task.busy])
 
   function startPlay(event: PointerEvent<HTMLDivElement>) {
+    if (menuOpen) setMenuOpen(false)
     if (reduced || !present || !event.isPrimary || event.button !== 0) return
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest('button, a, input, select')) return
@@ -876,15 +883,19 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
 
   const stageInitial = reduced ? { opacity: 0 }
     : launch ? { x: launch.x, y: launch.y, scale: launch.scale, rotate: -2, opacity: 1 }
-      : { x: 0, y: 18, scale: 0.86, rotate: 0, opacity: 0 }
+      : { x: 0, y: 24, scale: 0.78, rotate: 0, opacity: 0 }
   const stageAnimate = present
     ? { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1 }
     : reduced ? { opacity: 0 }
-      : launch ? { x: launch.x, y: launch.y, scale: launch.scale, rotate: -2, opacity: 0.15 }
-        : { x: 0, y: 16, scale: 0.88, rotate: 0, opacity: 0 }
+      : launch ? { x: launch.x, y: launch.y, scale: launch.scale, rotate: -2, opacity: 0.12 }
+        : { x: 0, y: 20, scale: 0.82, rotate: 0, opacity: 0 }
   const closeRotateY = side === 'back' ? (turns - 1) * 180 : turns * 180
   const rotorInitial = reduced ? { rotateY: 180 } : { rotateY: 0 }
   const rotorAnimate = { rotateY: !present && !reduced ? closeRotateY : turns * 180 }
+  const rotorTransition = reduced ? { duration: 0 }
+    : !present ? flipCloseTransition
+      : !interactedRef.current && launch ? { ...flipOpenSpring, delay: 0.085 } : flipOpenSpring
+  const urgentPay = active && daysUntil <= 3
   const subDialogOpen = !!payment || !!confirm
 
   return (
@@ -893,20 +904,21 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
         data-sheet-state={present ? 'open' : 'closing'}
         onCancel={event => { event.preventDefault(); if (present && !subDialogOpen) back() }}
         onClick={event => {
-          if (present && !task.busy && !subDialogOpen && (event.target === event.currentTarget
-            || (event.target instanceof Element && event.target.matches('.subscription-flip-shell, .subscription-flip-topbar, .subscription-flip-stage')))) close()
+          if (!present || task.busy || subDialogOpen) return
+          const target = event.target instanceof Element ? event.target : null
+          if (menuOpen && !target?.closest('.card-dock-menu-wrap')) {
+            setMenuOpen(false)
+            return
+          }
+          if (event.target === event.currentTarget || target?.matches('.subscription-flip-shell, .subscription-flip-stage')) {
+            close()
+          }
         }}>
         <div className="subscription-flip-shell" inert={!present || subDialogOpen}>
-          <div className="subscription-flip-topbar">
-            <button type="button" className="subscription-flip-close" aria-label="关闭" disabled={task.busy} onClick={close}>
-              <Icon name="close" size={19} />
-            </button>
-          </div>
-
           <div className="subscription-flip-stage">
             <m.div className="subscription-flip-positioner"
               initial={stageInitial} animate={stageAnimate}
-              transition={reduced ? { duration: 0.12 } : present ? flipOpenSpring : flipCloseTransition}
+              transition={reduced ? { duration: 0.12 } : present ? liftOpenSpring : flipCloseTransition}
               onAnimationComplete={() => { if (!present) finishExit() }}>
               <div ref={tiltRef} className="subscription-flip-tilt"
                 onPointerDown={startPlay} onPointerMove={movePlay}
@@ -914,7 +926,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                 onLostPointerCapture={event => { if (event.target === event.currentTarget) endPlay(event) }}>
                 <m.div className="subscription-flip-rotor"
                   initial={rotorInitial} animate={rotorAnimate}
-                  transition={reduced ? { duration: 0 } : present ? flipOpenSpring : flipCloseTransition}>
+                  transition={rotorTransition}>
 
                   {/* 卡片正面（纯净收藏卡） */}
                   <div className="subscription-flip-face subscription-flip-face-front" data-tier={rank.tier}
@@ -989,7 +1001,7 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                           {item.note && <div className="card-back-note"><dt>备注</dt><dd>{item.note}</dd></div>}
                         </dl>
 
-                        {!!history.length && <section className="card-back-history" aria-label="续费记录">
+                        {history.length ? <section className="card-back-history" aria-label="续费记录">
                           <div className="card-back-history-head">
                             <h3>续费记录</h3>
                             <span>{history.length} 笔</span>
@@ -1003,7 +1015,11 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
                               <strong>{money(row.amountFen)}</strong>
                             </div>)}
                           </div>
-                        </section>}
+                        </section> : <div className="card-back-crest" aria-hidden="true">
+                          <span className="card-back-crest-line" />
+                          <span className="card-back-crest-mark">ZENPA · CONTRACT</span>
+                          <span className="card-back-crest-line" />
+                        </div>}
                       </div>
                     </div>
                     <span className="card-inspect-glint" aria-hidden="true" />
@@ -1013,39 +1029,62 @@ function SubscriptionDetail({ item, data, today, cardNumber, paid, origin, close
             </m.div>
           </div>
 
-          {/* 外部底部操作栏位：正反面通用，不占用卡面空间 */}
+          {/* 外部单行暗色底栏：紧跟卡片下方，不抢卡面焦点 */}
           <m.footer className="subscription-flip-dock"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
-            animate={present ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
+            animate={present ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
             transition={reduced ? { duration: 0.1 } : { duration: 0.22, ease: motionEase }}>
             {task.error && <p className="form-error card-dock-error" role="alert">{task.error}</p>}
-            <div className="card-dock-primary">
-              {active && <button type="button"
-                className={daysUntil <= 3 ? 'primary-button card-dock-pay' : 'secondary-button card-dock-pay card-dock-pay-quiet'}
-                disabled={task.busy} onClick={() => setPayment(item)}>
-                {daysUntil <= 0 ? '确认扣款并记账' : daysUntil <= 3 ? `确认扣款（${dueLabel(daysUntil)}）` : '提前确认扣款并记账'}
+            <div className="card-dock-bar" data-urgent={urgentPay || undefined} role="toolbar" aria-label="契约操作">
+              {urgentPay && <button type="button" className="primary-button card-dock-pay"
+                disabled={task.busy} onClick={() => { setMenuOpen(false); setPayment(item) }}>
+                {daysUntil <= 0 ? '确认扣款并记账' : `确认扣款（${dueLabel(daysUntil)}）`}
               </button>}
-              <button type="button" className="card-dock-flip" disabled={task.busy}
-                aria-label={side === 'back' ? '翻到正面' : '翻回背面'} onClick={() => flipBy(1)}>
-                <Icon name="flip" size={16} />
-                <span>{side === 'back' ? '翻正面' : '翻背面'}</span>
+
+              <button type="button" className={urgentPay ? 'card-dock-icon' : 'card-dock-pill card-dock-flip'}
+                disabled={task.busy} aria-label={side === 'back' ? '翻到正面' : '翻回背面'} onClick={() => flipBy(1)}>
+                <Icon name="flip" size={17} />
+                {!urgentPay && <span>{side === 'back' ? '翻正面' : '翻背面'}</span>}
               </button>
-            </div>
-            <div className="card-dock-tools" role="group" aria-label="契约管理">
-              <button type="button" className="card-dock-btn" onClick={edit} disabled={task.busy}>
-                <Icon name="edit" size={15} /><span>编辑</span>
+
+              <button type="button" className={urgentPay ? 'card-dock-icon' : 'card-dock-pill'}
+                disabled={task.busy} aria-label="编辑契约" onClick={() => { setMenuOpen(false); edit() }}>
+                <Icon name="edit" size={16} />
+                {!urgentPay && <span>编辑</span>}
               </button>
-              {item.status !== 'cancelled' && <>
-                <button type="button" className="card-dock-btn" disabled={task.busy}
-                  onClick={() => void task.run(() => changeStatus(active ? 'paused' : 'active'))}>
-                  <Icon name={active ? 'pause' : 'play'} size={15} /><span>{active ? '暂停' : '恢复'}</span>
+
+              <div className="card-dock-menu-wrap">
+                <button type="button" className="card-dock-icon" disabled={task.busy}
+                  aria-label="更多操作" aria-haspopup="menu" aria-expanded={menuOpen}
+                  onClick={() => { triggerFeedback('select'); setMenuOpen(open => !open) }}>
+                  <Icon name="more" size={20} />
                 </button>
-                <button type="button" className="card-dock-btn" disabled={task.busy} onClick={() => setConfirm('cancel')}>
-                  <Icon name="prohibit" size={15} /><span>取消</span>
-                </button>
-              </>}
-              <button type="button" className="card-dock-btn danger-text" disabled={task.busy} onClick={() => setConfirm('delete')}>
-                <Icon name="delete" size={15} /><span>删除</span>
+                {menuOpen && <div className="card-dock-popover" role="menu" aria-label="更多管理操作">
+                  {active && !urgentPay && <button type="button" role="menuitem" disabled={task.busy}
+                    onClick={() => { setMenuOpen(false); setPayment(item) }}>
+                    <Icon name="check-circle" size={16} /><span>提前确认扣款并记账</span>
+                  </button>}
+                  {item.status !== 'cancelled' && <>
+                    <button type="button" role="menuitem" disabled={task.busy}
+                      onClick={() => { setMenuOpen(false); void task.run(() => changeStatus(active ? 'paused' : 'active')) }}>
+                      <Icon name={active ? 'pause' : 'play'} size={16} /><span>{active ? '暂停契约' : '恢复契约'}</span>
+                    </button>
+                    <button type="button" role="menuitem" disabled={task.busy}
+                      onClick={() => { setMenuOpen(false); setConfirm('cancel') }}>
+                      <Icon name="prohibit" size={16} /><span>取消契约</span>
+                    </button>
+                  </>}
+                  <button type="button" role="menuitem" className="danger-text" disabled={task.busy}
+                    onClick={() => { setMenuOpen(false); setConfirm('delete') }}>
+                    <Icon name="delete" size={16} /><span>删除契约</span>
+                  </button>
+                </div>}
+              </div>
+
+              <span className="card-dock-divider" aria-hidden="true" />
+              <button type="button" className="card-dock-icon card-dock-close" disabled={task.busy}
+                aria-label="关闭" onClick={close}>
+                <Icon name="close" size={18} />
               </button>
             </div>
           </m.footer>

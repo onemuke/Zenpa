@@ -238,9 +238,10 @@
   rotate: -2deg; animation: sticker-drop 185ms 110ms var(--motion-ease) backwards;
 }
 .ledger-shortcuts button:nth-child(even) { rotate: 2deg; }
-.ledger-shortcuts button:nth-child(2) { animation-delay: 145ms; }
-.ledger-shortcuts button:nth-child(3) { animation-delay: 180ms; }
-.ledger-shortcuts button:nth-child(4) { animation-delay: 215ms; }
+.ledger-shortcuts button:nth-child(1) { --shortcut-accent: #00d2ff; }
+.ledger-shortcuts button:nth-child(2) { --shortcut-accent: #2ce074; animation-delay: 145ms; }
+.ledger-shortcuts button:nth-child(3) { --shortcut-accent: #ff3b9a; animation-delay: 180ms; }
+.ledger-shortcuts button:nth-child(4) { --shortcut-accent: #ff7a1a; animation-delay: 215ms; }
 @keyframes sticker-drop {
   from { opacity: 0; transform: translateY(-14px) scale(1.13) rotate(-6deg); }
   68% { opacity: 1; transform: translateY(2px) scale(.96); }
@@ -253,12 +254,7 @@
 .ledger-shortcuts button::before {
   content: ""; position: absolute; z-index: -2; inset: 0;
   border: 3px solid var(--ink); box-shadow: 5px 5px 0 #11111170; transform: skewX(-5deg);
-  background: var(--p4-dots) 0 0 / 5px 5px, linear-gradient(to top, var(--ink) 23px, #fff8db 23px, #fffdf2);
-}
-.ledger-shortcuts button::after {
-  content: ""; position: absolute; z-index: -1; inset: 3px auto auto 5px; width: 58%; height: 23px;
-  background: var(--p4-check) 0 0 / 11px 11px, #111111a8;
-  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: var(--p4-dots) 0 0 / 5px 5px, linear-gradient(to top, var(--ink) 23px, var(--shortcut-accent, var(--yellow)) 23px 27px, #fffdf4 27px, #ffffff);
 }
 .sticker-label {
   display: grid; place-items: center; width: 100%; min-height: 24px;
@@ -269,19 +265,19 @@
   translate: var(--press-offset); transition: none;
 }
 .ledger-shortcuts button:is(:active, [data-pressing])::before {
-  background: var(--p4-dots) 0 0 / 5px 5px, linear-gradient(to top, var(--ink) 23px, var(--yellow) 23px);
+  background: var(--p4-dots) 0 0 / 5px 5px, linear-gradient(to top, var(--ink) 23px, var(--shortcut-accent, var(--yellow)) 23px 27px, var(--yellow) 27px);
   box-shadow: 1px 1px 0 var(--ink);
 }
 .ledger-shortcut-icon { position: relative; width: 100%; height: clamp(38px, 11vw, 50px); }
 .ledger-shortcut-icon > [data-icon] {
-  position: absolute; bottom: 2px; left: 50%; width: clamp(47px, 14.4vw, 66px); height: auto; aspect-ratio: 1;
-  translate: -50% 0; rotate: -7deg; filter: drop-shadow(2px 3px 0 #11111159);
+  position: absolute; bottom: 1px; left: 50%; width: clamp(50px, 15.2vw, 68px); height: auto; aspect-ratio: 1;
+  translate: -50% 0; rotate: -7deg; filter: drop-shadow(2px 3px 0 #11111166);
 }
 .ledger-shortcuts button:nth-child(even) .ledger-shortcut-icon > [data-icon] { rotate: 4deg; }
 .ledger-shortcut-icon .feature-icon-image { object-fit: contain; }
 .ledger-budget-dot {
-  position: absolute; top: -3px; right: -1px; z-index: 1; border: 2px solid var(--ink);
-  background: #af241b; box-shadow: 1px 1px 0 var(--ink); border-radius: 50%; rotate: 9deg;
+  position: absolute; top: -4px; right: 0; z-index: 1; border: 2px solid var(--ink);
+  background: #ff2147; box-shadow: 1px 1px 0 var(--ink); border-radius: 50%; rotate: 9deg;
   width: 13px; height: 13px;
 }
 .monthly-prompts { margin: 5px calc(var(--page-gutter) + 3px) 15px var(--page-gutter); }

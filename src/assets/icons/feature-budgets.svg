@@ -1,10 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <g stroke="#111111" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-    <path fill="#f5b623" d="M3 36v-3a21 21 0 0 1 42 0v8H7z"/>
-    <path fill="#fffdf2" stroke="none" d="M3 36v-3a20 20 0 0 1 40 0v3z"/>
-    <path fill="#ffe000" stroke="none" d="M43 36H12l26-20a20 20 0 0 1 5 17z"/>
-    <path fill="none" d="M3 36v-3a20 20 0 0 1 40 0v3zM8 31a15 15 0 0 1 30 0M11 22l4 3m8-10v5m13 2-4 3M9 31h4m20 0h4"/>
-    <path fill="#111111" stroke-width="1" d="m21 32 13-11-9 15z"/>
-    <circle cx="23" cy="33" r="3.2" fill="#f5b623" stroke-width="2.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g stroke="#111" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="white" stroke="white" stroke-width="9" d="M7 40a25 25 0 0 1 50 0v12q0 3-3 3H10q-3 0-3-3Z"/>
+    <path fill="#ff3b9a" d="M7 40a25 25 0 0 1 50 0v12q0 3-3 3H10q-3 0-3-3Z"/>
+    <path fill="#cc1c73" stroke="none" d="M8.6 44h46.8v7.6q0 1.8-1.8 1.8H10.4q-1.8 0-1.8-1.8Z"/>
+    <path fill="none" stroke="#ff8cc5" stroke-width="3.2" d="M12 31a21.5 21.5 0 0 1 13-11.5"/>
+    <path fill="none" d="M7 40a25 25 0 0 1 50 0v12q0 3-3 3H10q-3 0-3-3Z"/>
+    <path fill="#fffdf2" stroke-width="3" d="M13 41a19 19 0 0 1 38 0Z"/>
+    <g fill="none" stroke-width="5.6" stroke-linecap="butt">
+      <path stroke="#2ce074" d="M17.9 39a14.2 14.2 0 0 1 7-10.3"/>
+      <path stroke="#ffe000" d="M24.9 28.7a14.2 14.2 0 0 1 14.2 0"/>
+      <path stroke="#ff2185" d="M39.1 28.7a14.2 14.2 0 0 1 7 10.3"/>
+    </g>
+    <path fill="none" stroke-width="2.4" d="M32 23v4.5m-8.2-1 2.2 3.8m14.2-3.8-2.2 3.8"/>
+    <path fill="none" stroke-width="3" d="M13 41a19 19 0 0 1 38 0Z"/>
+    <path fill="#111" stroke-width="1.6" d="M29.5 39.5 44.5 27.5 34.5 43Z"/>
+    <circle cx="32" cy="41" r="5" fill="#ffe000" stroke-width="3"/>
+    <circle cx="30.5" cy="39.5" r="1.4" fill="white" stroke="none"/>
+    <rect x="13" y="46.5" width="9.5" height="4.2" rx="2" fill="#00d2ff" stroke-width="2"/>
+    <circle cx="44.5" cy="48.6" r="1.9" fill="#fffdf2" stroke="none"/>
+    <circle cx="50" cy="48.6" r="1.9" fill="#ffe000" stroke="none"/>
   </g>
 </svg>
