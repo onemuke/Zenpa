@@ -5,6 +5,7 @@ import { ArrowDownLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowDownLeft'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
 import { BellSimpleIcon } from '@phosphor-icons/react/dist/csr/BellSimple'
@@ -34,6 +35,7 @@ import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { ProhibitIcon } from '@phosphor-icons/react/dist/csr/Prohibit'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { PushPinSlashIcon } from '@phosphor-icons/react/dist/csr/PushPinSlash'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
@@ -98,6 +100,8 @@ const functions = {
   'pin-off': PushPinSlashIcon,
   'show': EyeIcon,
   'hide': EyeSlashIcon,
+  'flip': ArrowsClockwiseIcon,
+  'prohibit': ProhibitIcon,
 } as const
 
 const customIcons = import.meta.glob<string>('../assets/icons/*.{png,webp,svg}', { eager: true, import: 'default' })
