@@ -121,29 +121,68 @@ export function upcomingTickets(subscriptions: Subscription[], renewals: Renewal
     })
 }
 
-const presetServices = [
-  ['游戏月卡', 'game', 'CNY', '30d'],
-  ['Claude', 'brand-claude', 'USD', 1],
-  ['ChatGPT', 'brand-chatgpt', 'USD', 1],
-  ['Google AI Pro', 'brand-gemini', 'USD', 1],
-  ['PlayStation Plus', 'brand-playstation', 'USD', 12],
-  ['Nintendo Switch Online', 'brand-nintendo', 'USD', 12],
-  ['YouTube', 'brand-youtube', 'USD', 1],
-  ['Spotify', 'brand-spotify', 'USD', 1],
-  ['GitHub', 'brand-github', 'USD', 1],
-  ['X', 'brand-x', 'USD', 1],
-  ['Netflix', 'brand-netflix', 'USD', 1],
-  ['Apple iCloud', 'brand-apple', 'CNY', 1],
-  ['B站大会员', 'brand-bilibili', 'CNY', 1],
-  ['QQ音乐', 'brand-qqmusic', 'CNY', 1],
-  ['微信读书', 'brand-weread', 'CNY', 1],
-  ['宽带话费', 'phone', 'CNY', 1],
-  ['腾讯视频', 'brand-tencentvideo', 'CNY', 1],
-] as const satisfies readonly (readonly [string, RecordIconId, Currency, Period])[]
+export const subscriptionPresetGroups = [
+  { id: 'common', label: '常用' },
+  { id: 'game', label: '游戏' },
+  { id: 'ai', label: 'AI' },
+  { id: 'media', label: '影音' },
+  { id: 'life', label: '生活/贷款' },
+] as const
+export type SubscriptionPresetGroup = typeof subscriptionPresetGroups[number]['id']
+type PresetCategoryGroup = Exclude<SubscriptionPresetGroup, 'common'>
 
-export const subscriptionPresets = presetServices.map(([name, icon, currency, period]) => ({
-  name, icon, color: icon === 'phone' ? 'blue' as const : iconCatalog[icon][2], currency, period,
-}))
+export interface SubscriptionPreset {
+  name: string
+  icon: RecordIconId
+  color: typeof iconCatalog[RecordIconId][2]
+  currency: Currency
+  period: Period
+  group: PresetCategoryGroup
+  common?: boolean
+  amountMinor?: number
+  categoryHint?: string
+}
+
+const presetServices: readonly (readonly [
+  name: string, icon: RecordIconId, currency: Currency, period: Period, group: PresetCategoryGroup,
+  amountMinor?: number, common?: boolean, categoryHint?: string,
+])[] = [
+  ['明日方舟', 'game', 'CNY', '30d', 'game', 3000, true, '游戏'],
+  ['终末地', 'game', 'CNY', '30d', 'game', 3000, true, '游戏'],
+  ['游戏月卡', 'game', 'CNY', '30d', 'game', 3000, false, '游戏'],
+  ['游戏大月卡', 'game', 'CNY', '30d', 'game', 6800, false, '游戏'],
+  ['PlayStation Plus', 'brand-playstation', 'USD', 12, 'game', 7999, false, '游戏'],
+  ['Switch Online', 'brand-nintendo', 'USD', 12, 'game', 1999, false, '游戏'],
+  ['Steam', 'brand-steam', 'CNY', 1, 'game', undefined, false, '游戏'],
+  ['Claude', 'brand-claude', 'USD', 1, 'ai', 2000, true],
+  ['ChatGPT', 'brand-chatgpt', 'USD', 1, 'ai', 2000, true],
+  ['Google AI Pro', 'brand-gemini', 'USD', 1, 'ai', 1999],
+  ['Cursor', 'brand-cursor', 'USD', 1, 'ai', 2000],
+  ['Perplexity', 'brand-perplexity', 'USD', 1, 'ai', 2000],
+  ['B站大会员', 'brand-bilibili', 'CNY', 1, 'media', 1500, true],
+  ['QQ音乐', 'brand-qqmusic', 'CNY', 1, 'media', 1500],
+  ['网易云音乐', 'brand-netease', 'CNY', 1, 'media', 1500],
+  ['腾讯视频', 'brand-tencentvideo', 'CNY', 1, 'media', 2500],
+  ['爱奇艺', 'brand-iqiyi', 'CNY', 1, 'media', 2500],
+  ['微信读书', 'brand-weread', 'CNY', 1, 'media', 1900],
+  ['YouTube', 'brand-youtube', 'USD', 1, 'media', 1399],
+  ['Spotify', 'brand-spotify', 'USD', 1, 'media', 1199],
+  ['Netflix', 'brand-netflix', 'USD', 1, 'media', 1549],
+  ['房贷', 'home', 'CNY', 1, 'life', undefined, true, '居住'],
+  ['车贷', 'car', 'CNY', 1, 'life', undefined, false, '交通'],
+  ['消费分期', 'credit', 'CNY', 1, 'life'],
+  ['房租', 'home', 'CNY', 1, 'life', undefined, false, '居住'],
+  ['宽带话费', 'phone', 'CNY', 1, 'life', 5900],
+  ['水电物业', 'zap', 'CNY', 1, 'life', undefined, false, '居住'],
+  ['健身房', 'dumbbell', 'CNY', 1, 'life'],
+]
+
+export const subscriptionPresets: SubscriptionPreset[] = presetServices.map(
+  ([name, icon, currency, period, group, amountMinor, common, categoryHint]) => ({
+    name, icon, color: icon === 'phone' ? 'blue' as const : iconCatalog[icon][2],
+    currency, period, group, amountMinor, common, categoryHint,
+  }),
+)
 
 const brandAliases = iconKeys.filter(isBrandIcon).map(icon => ({
   icon,

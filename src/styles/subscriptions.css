@@ -524,46 +524,77 @@
 .subscription-form, .subscription-detail, .subscription-appearance { font-variant-numeric: tabular-nums; }
 .subscription-form .sheet-scroll, .subscription-appearance, .subscription-detail { background: #fffdf5; }
 .subscription-editor-fields {
-  display: grid; align-content: start; gap: 9px; padding-top: 14px; min-width: 0;
+  display: grid; align-content: start; gap: 10px; padding-top: 10px; min-width: 0;
 }
-.subscription-name-field, .subscription-amount-field { display: grid; align-items: end; gap: 6px; }
-.subscription-name-field { grid-template-columns: minmax(0, 1fr) 44px; }
-.subscription-name-field .icon-button { padding: 0; border-radius: 0; }
-.subscription-name-field .icon-badge { width: 36px; height: 36px; border-radius: 0; border: 0; }
 .subscription-cover-thumb { display: block; flex: none; object-fit: cover; border: var(--outline); }
-.subscription-cover-button { position: relative; }
-.subscription-cover-button .subscription-cover-thumb { width: 36px; height: 36px; }
-.subscription-cover-camera {
-  position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center;
-  width: 19px; height: 18px; border: 1px solid var(--ink); background: var(--yellow);
+.subscription-presets { display: grid; gap: 6px; min-width: 0; }
+.subscription-preset-groups {
+  display: flex; gap: 4px; border-bottom: 1.5px solid #1111111f; padding-bottom: 4px;
+  overflow-x: auto; scrollbar-width: none;
 }
-.subscription-amount-field { grid-template-columns: minmax(0, 1fr) 90px; }
+.subscription-preset-groups::-webkit-scrollbar { display: none; }
+.subscription-preset-groups button {
+  flex: none; min-height: 36px; padding: 0 10px; border: 0; border-radius: 2px;
+  background: transparent; font-size: .8rem; font-weight: 780; color: var(--muted);
+}
+.subscription-preset-groups button[aria-selected="true"] {
+  background: var(--ink); color: var(--yellow); font-weight: 900;
+}
+.subscription-preset-list {
+  display: flex; gap: 6px; min-width: 0; padding: 1px 4px 4px; margin-inline: -4px;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain;
+}
+.subscription-preset-list::-webkit-scrollbar { display: none; }
+.subscription-preset-list button {
+  flex: none; gap: 5px; min-height: 38px; padding: 0 8px; border-radius: 0; white-space: nowrap; font-size: .78rem;
+}
+.subscription-preset-list button[aria-pressed="true"] {
+  background: var(--yellow); box-shadow: 2px 2px 0 var(--ink); font-weight: 900;
+}
+.subscription-preset-list button small { color: var(--muted); font-size: .7rem; font-weight: 750; }
+.subscription-preset-list .icon-badge { width: 22px; height: 22px; border-radius: 0; }
+
+.subscription-name-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 7px; align-items: stretch; }
+.subscription-icon-trigger {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: var(--outline); background: white; box-shadow: 2px 2px 0 var(--ink);
+}
+.subscription-icon-trigger:is(:active, [data-pressing]) { translate: 1px 1px; box-shadow: 1px 1px 0 var(--ink); }
+.subscription-icon-trigger :is(.icon-badge, .subscription-cover-thumb) { width: 34px; height: 34px; border: 0; border-radius: 0; }
+.subscription-name-row input {
+  width: 100%; min-width: 0; min-height: 44px; padding: 0 10px;
+  border: var(--outline); background: white; font-size: .96rem; font-weight: 800;
+}
+
+.subscription-field-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+}
+.subscription-field-heading small { color: var(--muted); font-size: .74rem; font-weight: 750; }
+.subscription-amount-field { display: grid; align-items: end; gap: 6px; grid-template-columns: minmax(0, 1fr) 86px; }
 .subscription-amount-field select { width: 100%; min-height: 44px; }
 [data-profile-section] .sheet :is(.field > input, .select-field select),
 .subscription-form .field > input, .subscription-form .select-field select,
 .subscription-appearance :is(.icon-preview, .search-field, .select-field select) {
   border: var(--outline); border-radius: 0; background: white;
 }
-.subscription-preset-list {
-  display: flex; gap: 7px; min-width: 0; padding: 2px 4px 4px; margin-inline: -4px;
-  overflow-x: auto; scrollbar-width: thin; overscroll-behavior-inline: contain;
-}
-.subscription-preset-list button {
-  flex: none; padding-inline: 7px; border-radius: 0; white-space: nowrap; font-size: .78rem;
-}
-.subscription-preset-list .icon-badge { width: 26px; height: 26px; border-radius: 0; }
 .subscription-periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .subscription-periods button {
-  min-height: 44px; padding: 0 2px; border: var(--outline); background: white; font-size: .83rem; font-weight: 760;
+  min-height: 42px; padding: 0 2px; border: var(--outline); background: white; font-size: .82rem; font-weight: 760;
 }
 .subscription-periods button[aria-pressed="true"] {
   background: var(--yellow); box-shadow: 2px 2px var(--ink); font-weight: 900;
 }
-.subscription-options { min-width: 0; border: var(--outline); background: var(--yellow-soft); }
+.subscription-options { min-width: 0; border: 1.5px dashed #11111145; background: transparent; }
 .subscription-options summary {
-  display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-inline: 9px;
-  cursor: pointer; list-style: none; font-size: .875rem; font-weight: 780;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding-inline: 9px;
+  cursor: pointer; list-style: none; font-size: .84rem; font-weight: 780; color: var(--muted);
 }
+.subscription-options summary > span { flex: none; }
+.subscription-options summary small {
+  margin-left: auto; margin-right: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font-size: .74rem; font-weight: 700; text-align: right;
+}
+.subscription-options[open] summary small { display: none; }
 .subscription-options summary::-webkit-details-marker { display: none; }
 .subscription-options summary::after {
   content: ""; width: 8px; height: 8px; margin-right: 3px;

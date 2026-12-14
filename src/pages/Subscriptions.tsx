@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { monthDates } from '../data/calendar'
 import { MonthGrid } from '../ui/MonthGrid'
-import { currencyDigits, dayLabel, daysBetween, inputAmount, money, parseAmount, shortDate, toCnyFen } from '../data/format'
+import { currencyDigits, dayLabel, daysBetween, daysInMonth, inputAmount, money, nextRenewal, parseAmount, shiftMonth, shortDate, toCnyFen, validDate } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { compressBillImage } from '../data/image'
@@ -10,9 +10,9 @@ import { currencies, periodLabels, periods, statusLabels, statuses } from '../da
 import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
 import {
   annualizeSubscriptionFen, attentionNeeded, countdown, monthSubscriptionEvents, monthSubscriptionSummary,
-  subscriptionAppearance, subscriptionPresets, subscriptionRank, upcomingTickets,
+  subscriptionAppearance, subscriptionPresetGroups, subscriptionPresets, subscriptionRank, upcomingTickets,
 } from '../data/subscriptions'
-import type { SubscriptionEvent } from '../data/subscriptions'
+import type { SubscriptionEvent, SubscriptionPreset, SubscriptionPresetGroup } from '../data/subscriptions'
 import { triggerFeedback } from '../native/feedback'
 import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
@@ -404,29 +404,106 @@ function TicketRow({ item, subtitle, amountFen, paid, open, pay }: {
   </div>
 }
 
+const reminderOptions = [0, 1, 3, 7] as const
+
+function defaultNextRenewal(today: string, period: Period) {
+  return nextRenewal(today, period, Number(today.slice(8)))
+}
+
+function nextMonthlyDate(today: string, dayOfMonth: number) {
+  const thisMonth = today.slice(0, 7)
+  const clamp = (month: string) => `${month}-${twoDigits(Math.min(dayOfMonth, daysInMonth(month)))}`
+  const current = clamp(thisMonth)
+  return current > today ? current : clamp(shiftMonth(thisMonth, 1))
+}
+
+function presetPriceTag(preset: SubscriptionPreset) {
+  if (preset.amountMinor === undefined) return ''
+  return money(preset.amountMinor, preset.currency).replace(/\.00$/, '')
+}
+
 function SubscriptionEditor({ item, data, today, close, saved }: {
-  item?: Subscription; data: Snapshot; today: string; close: () => void; saved: (item: Subscription) => void
+  item?: Subscription; data: Snapshot; today: string; close: () => void
+  saved: (item: Subscription) => void
 }) {
   const repository = useRepository()
   const categories = data.categories.filter(row => row.type === 'expense')
+  const defaultCategoryId = categories.find(row => row.name === '订阅服务')?.id ?? categories[0]?.id ?? ''
   const [name, setName] = useState(item?.name ?? '')
+  const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
   const [pickingAppearance, setPickingAppearance] = useState(false)
   const [imageData, setImageData] = useState(item?.imageData)
   const [coverDragging, setCoverDragging] = useState(false)
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? 'CNY')
-  const [amount, setAmount] = useState(item ? inputAmount(item.amountMinor, currencyDigits(item.currency)) : '')
+  const [amount, setAmount] = useState(item ? inputAmount(item.amountMinor, currencyDigits(item.currency)).replace(/\.00$/, '') : '')
   const [period, setPeriod] = useState<Period>(item?.period ?? 1)
   const [startedAt, setStartedAt] = useState(item ? item.startedAt ?? '' : today)
-  const [nextRenewalDate, setRenewal] = useState(item?.nextRenewalDate ?? today)
-  const [categoryId, setCategory] = useState(item?.categoryId ?? (categories.find(row => row.name === '订阅服务')?.id ?? categories[0]?.id ?? ''))
-  const [accountId, setAccount] = useState(item?.accountId ?? (data.accounts.find(row => !row.disabled && row.id === data.settings.defaultAccountId)?.id
-    ?? data.accounts.find(row => !row.disabled)?.id ?? ''))
-  const [reminder, setReminder] = useState(String(item?.reminderDays ?? 3))
+  const [nextRenewalDate, setRenewal] = useState(() => item?.nextRenewalDate ?? defaultNextRenewal(today, 1))
+  const [manualRenewal, setManualRenewal] = useState(!!item)
+  const [categoryId, setCategory] = useState(item?.categoryId ?? defaultCategoryId)
+  const accountId = item?.accountId ?? (data.accounts.find(row => !row.disabled && row.id === data.settings.defaultAccountId)?.id
+    ?? data.accounts.find(row => !row.disabled)?.id ?? '')
+  const [reminder, setReminder] = useState(item?.reminderDays ?? 3)
   const [note, setNote] = useState(item?.note ?? '')
+  const amountInput = useRef<HTMLInputElement>(null)
   const task = useAction()
   const imageTask = useAction()
   const appearance = customAppearance ?? item ?? subscriptionAppearance(name)
+  const parsedAmount = parseAmount(amount, currencyDigits(currency))
+  const cnyFen = parsedAmount ? toCnyFen(parsedAmount, currency) : 0
+  const reminderLabel = reminder === 0 ? '当天提醒' : `提前${reminder}天`
+  const categoryName = categories.find(row => row.id === categoryId)?.name
+  const optionsSummary = [
+    categoryName,
+    reminderLabel,
+    startedAt && startedAt !== today ? startedAt.slice(0, 7).replace('-', '/') + '起' : '',
+    note.trim(),
+  ].filter(Boolean).join(' · ')
+  const reminderChoices = reminderOptions.includes(reminder as typeof reminderOptions[number])
+    ? [...reminderOptions] : [...reminderOptions, reminder].sort((a, b) => a - b)
+  const isMonthly = period === 1
+  const monthlyDay = validDate(nextRenewalDate) ? Number(nextRenewalDate.slice(8)) : Number(today.slice(8))
+  const isLoanLike = /贷|分期|房租/.test(name)
+
+  const trimmedName = name.trim().toLowerCase()
+  const matchedPresets = !item && trimmedName && !subscriptionPresets.some(row => row.name.toLowerCase() === trimmedName)
+    ? subscriptionPresets.filter(row => row.name.toLowerCase().includes(trimmedName))
+    : []
+  const visiblePresets = matchedPresets.length
+    ? matchedPresets
+    : subscriptionPresets.filter(row => presetGroup === 'common' ? row.common : row.group === presetGroup)
+
+  function selectPeriod(value: Period) {
+    if (value !== period) triggerFeedback('key')
+    setPeriod(value)
+    if (!manualRenewal) setRenewal(defaultNextRenewal(today, value))
+  }
+
+  function selectMonthlyDay(day: number) {
+    triggerFeedback('key')
+    setRenewal(nextMonthlyDate(today, day))
+    setManualRenewal(true)
+  }
+
+  function applyPreset(preset: SubscriptionPreset) {
+    triggerFeedback('select')
+    setName(preset.name)
+    setCustomAppearance(undefined)
+    setCurrency(preset.currency)
+    setPeriod(preset.period)
+    if (!manualRenewal) setRenewal(defaultNextRenewal(today, preset.period))
+    const matchedCategory = preset.categoryHint
+      ? categories.find(row => row.name === preset.categoryHint)
+      : categories.find(row => row.name === '订阅服务')
+    if (matchedCategory) setCategory(matchedCategory.id)
+    if (preset.amountMinor !== undefined) {
+      setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)).replace(/\.00$/, ''))
+    } else {
+      setAmount('')
+      requestAnimationFrame(() => amountInput.current?.focus())
+    }
+  }
 
   function attachCover(file?: File) {
     if (!file || imageTask.busy || task.busy) return
@@ -448,9 +525,10 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           const amountMinor = parseAmount(amount, currencyDigits(currency))
           if (!amountMinor) throw new Error('请输入大于 0 的有效金额')
           const updated = await repository.saveSubscription({
-            name, icon: appearance.icon, color: appearance.color, amountMinor, currency, period, startedAt: startedAt || undefined,
-            nextRenewalDate, trialEndDate: item?.trialEndDate ?? '', categoryId, accountId,
-            reminderDays: reminder === '' ? 3 : Number(reminder), note: note.trim(), status: item?.status ?? 'active',
+            name, icon: appearance.icon, color: appearance.color, amountMinor, currency, period,
+            startedAt: startedAt || undefined, nextRenewalDate,
+            trialEndDate: item?.trialEndDate ?? '', categoryId, accountId,
+            reminderDays: reminder, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
             ...(imageData !== item?.imageData ? { imageData } : {}),
           }, item)
@@ -458,52 +536,86 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
         })
       }}>
         <div className="sheet-scroll subscription-editor-fields">
-          <div className="full-field subscription-name-field">
-            <label className="field">名称<input required maxLength={40} value={name}
-              onChange={event => setName(event.currentTarget.value)} /></label>
-            <button className="icon-button subscription-cover-button" type="button" aria-label="卡面与图标" title="卡面与图标"
+          {!item && <section className="subscription-presets" aria-label="快捷预设">
+            <div className="subscription-preset-groups" role="tablist" aria-label="预设分类">
+              {subscriptionPresetGroups.map(group => <button key={group.id} type="button" role="tab"
+                aria-selected={presetGroup === group.id && !matchedPresets.length}
+                onClick={() => { triggerFeedback('select'); setPresetGroup(group.id) }}>{group.label}</button>)}
+            </div>
+            <div className="subscription-preset-list" role="group" aria-label="常见契约">
+              {visiblePresets.map(preset => {
+                const tag = presetPriceTag(preset)
+                return <button className="secondary-button" type="button" key={preset.name}
+                  aria-pressed={name.trim() === preset.name}
+                  onClick={() => applyPreset(preset)}>
+                  <IconBadge appearance={preset} size={18} />
+                  <span>{preset.name}</span>
+                  {tag && <small>{tag}</small>}
+                </button>
+              })}
+            </div>
+          </section>}
+
+          <div className="subscription-name-row">
+            <button className="subscription-icon-trigger" type="button" aria-label="更换图标或封面" title="更换图标或封面"
               disabled={task.busy} onClick={() => setPickingAppearance(true)}>
-              <SubscriptionBadge appearance={{ ...appearance, imageData }} size={29} />
-              <span className="subscription-cover-camera" aria-hidden="true"><RecordIcon name="camera" size={13} /></span>
+              <SubscriptionBadge appearance={{ ...appearance, imageData }} size={28} />
             </button>
+            <input required maxLength={40} aria-label="契约名称" placeholder="名称（如：明日方舟、房贷）" value={name}
+              onChange={event => setName(event.currentTarget.value)} />
           </div>
-          {!item && <div className="subscription-preset-list" role="group" aria-label="常见服务">
-            {subscriptionPresets.map(preset => <button className="secondary-button" type="button" key={preset.name} onClick={() => {
-              triggerFeedback('select')
-              setName(preset.name); setCustomAppearance(undefined); setCurrency(preset.currency); setPeriod(preset.period)
-            }}><IconBadge appearance={preset} size={22} />{preset.name}</button>)}
-          </div>}
+
           <div className="subscription-amount-field">
-            <label className="field">每期金额<input required inputMode="decimal" value={amount}
-              onChange={event => setAmount(event.currentTarget.value)} /></label>
+            <label className="field">
+              <span className="subscription-field-heading">
+                <span>金额</span>
+                {currency !== 'CNY' && cnyFen > 0 && <small>≈ {money(cnyFen).replace(/\.00$/, '')}</small>}
+              </span>
+              <input ref={amountInput} required inputMode="decimal" placeholder="0" value={amount}
+                onChange={event => setAmount(event.currentTarget.value)} />
+            </label>
             <Select aria-label="币种" value={currency} onChange={event => setCurrency(event.currentTarget.value as Currency)}>
               {currencies.map(code => <option key={code}>{code}</option>)}
             </Select>
           </div>
-          <div className="field"><span id="subscription-period-label">扣费周期</span>
-            <div className="subscription-periods" role="group" aria-labelledby="subscription-period-label">
-              {periods.map(value => <button type="button" key={value} aria-pressed={period === value} onClick={() => {
-                if (value !== period) triggerFeedback('key')
-                setPeriod(value)
-              }}>{periodLabels[value]}</button>)}
-            </div>
+
+          <div className="subscription-periods" role="group" aria-label="扣费周期">
+            {periods.map(value => <button type="button" key={value} aria-pressed={period === value}
+              onClick={() => selectPeriod(value)}>{periodLabels[value]}</button>)}
           </div>
-          <label className="field">下次续费日期<input type="date" required value={nextRenewalDate}
-            min="0001-01-01" max="9999-12-31" onChange={event => setRenewal(event.currentTarget.value)} /></label>
+
+          {isMonthly ? <label className="field">
+            <span className="subscription-field-heading">
+              <span>{isLoanLike ? '每月还款日' : '每月扣款日'}</span>
+              {validDate(nextRenewalDate) && <small>下次 {shortDate(nextRenewalDate)}</small>}
+            </span>
+            <Select value={String(monthlyDay)} onChange={event => selectMonthlyDay(Number(event.currentTarget.value))}>
+              {Array.from({ length: 31 }, (_, index) => <option key={index + 1} value={index + 1}>每月 {index + 1} 日</option>)}
+            </Select>
+          </label> : <label className="field">
+            <span className="subscription-field-heading">
+              <span>{isLoanLike ? '下次还款日期' : '下次续费日期'}</span>
+              {validDate(nextRenewalDate) && <small>{dueLabel(daysBetween(today, nextRenewalDate))}</small>}
+            </span>
+            <input type="date" required value={nextRenewalDate}
+              min="0001-01-01" max="9999-12-31"
+              onChange={event => { setRenewal(event.currentTarget.value); setManualRenewal(true) }} />
+          </label>}
+
           <details className="subscription-options">
-            <summary>更多设置</summary>
+            <summary><span>更多设置</span>{optionsSummary && <small>{optionsSummary}</small>}</summary>
             <div className="field-grid">
-              <label className="field">支付账户<Select value={accountId} onChange={event => setAccount(event.currentTarget.value)}>
-                {data.accounts.filter(row => !row.disabled || row.id === item?.accountId)
-                  .map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled ? ' · 已停用' : ''}</option>)}
+              <label className="field">到期提醒<Select value={String(reminder)} onChange={event => setReminder(Number(event.currentTarget.value))}>
+                {reminderChoices.map(days => <option key={days} value={days}>{days === 0 ? '当天提醒' : `提前 ${days} 天`}</option>)}
               </Select></label>
               <label className="field">支出分类<Select value={categoryId} onChange={event => setCategory(event.currentTarget.value)}>
                 {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select></label>
-              <label className="field">提前提醒天数<input type="number" min="0" max="365" inputMode="numeric" value={reminder}
-                onChange={event => setReminder(event.currentTarget.value)} /></label>
               <label className="field">开始日期<input type="date" value={startedAt}
                 min="0001-01-01" max={today} onChange={event => setStartedAt(event.currentTarget.value)} /></label>
+              {isMonthly && <label className="field">指定下次日期<input type="date" value={nextRenewalDate}
+                min="0001-01-01" max="9999-12-31"
+                onChange={event => { setRenewal(event.currentTarget.value); setManualRenewal(true) }} /></label>}
               <label className="field full-field">备注<input value={note} maxLength={200} placeholder="选填"
                 onChange={event => setNote(event.currentTarget.value)} /></label>
             </div>
