@@ -14,6 +14,7 @@ import { BookmarkIcon } from '@phosphor-icons/react/dist/csr/Bookmark'
 import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/csr/BookmarkSimple'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { CalendarCheckIcon } from '@phosphor-icons/react/dist/csr/CalendarCheck'
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
@@ -30,6 +31,7 @@ import { FadersHorizontalIcon } from '@phosphor-icons/react/dist/csr/FadersHoriz
 import { FileCsvIcon } from '@phosphor-icons/react/dist/csr/FileCsv'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/csr/GameController'
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge'
+import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
 import { LightningIcon } from '@phosphor-icons/react/dist/csr/Lightning'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
@@ -86,6 +88,8 @@ const functions = {
   'pause': PauseIcon,
   'play': PlayIcon,
   'edit': PencilSimpleIcon,
+  'image': ImageIcon,
+  'camera': CameraIcon,
   'lightning': LightningIcon,
   'delete': TrashIcon,
   'upload': UploadSimpleIcon,

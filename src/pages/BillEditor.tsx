@@ -1,6 +1,6 @@
 import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { ChangeEvent, KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
@@ -50,7 +50,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageId, setImageId] = useState(bill?.imageId)
   const [templateId, setTemplateId] = useState(preset?.templateId)
-  const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear' | 'templates' | 'sale' | 'contract'>()
+  const [panel, setPanel] = useState<'date' | 'image-preview' | 'delete' | 'gear' | 'templates' | 'sale' | 'contract'>()
   const [link, setLink] = useState<EntryLink | undefined>(() => {
     const schedule = data.settings.reminder.schedules?.find(row => row.id === preset?.scheduleId)
     return schedule && { type: 'schedule', schedule }
@@ -133,8 +133,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const suggestions = useMemo(() => suggestEntryNotes(noteHistory, note), [noteHistory, note])
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
-  const hasActions = !!(category && !noteFocused && (showExcludeBudget || (!bill && (link || gearChoice || showContracts
-    || isSale(category) || schedules.length > 0 || quickAmounts.length > 0))))
+  const hasQuickAmounts = !!(category && !noteFocused && !bill && !link && quickAmounts.length > 0)
+  const hasTabs = !!(category && !noteFocused && (showExcludeBudget || (balance !== undefined && !bill)
+    || (!bill && (link || gearChoice || showContracts || isSale(category) || schedules.length > 0))))
   const linkLabel = link?.type === 'schedule' ? '本月 · ' + link.schedule.title
     : link?.type === 'purchase' ? '入库 · ' + link.gear.name
     : link?.type === 'sale' ? '出售 · ' + link.gear.name
@@ -171,7 +172,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [selectedId, hasSuggestions, hasActions, reduced])
+  }, [selectedId, hasSuggestions, hasQuickAmounts, hasTabs, reduced])
 
   useEffect(() => {
     if (!toast) return
@@ -392,6 +393,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
 
   const pickBlob = useImagePicker()
 
+  function pickImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (file) attachImage(file)
+  }
+
   function attachImage(file: File) {
     if (task.busy || imageTask.busy) return
     setPanel(undefined)
@@ -441,16 +448,50 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           initial={reduced ? false : { y: '100%' }}
           animate={{ y: '0%' }} exit={{ y: '100%' }}
           transition={{ duration: reduced ? 0 : panelDuration }}>
+          {hasTabs && <div key={'tabs-' + category.id} className="editor-tabs" role="group" aria-label="记账附加项">
+            {!bill && (link ? <>
+              {link.type === 'schedule' ? <span className="editor-tab editor-tab-linked"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
+                : <button type="button" className="editor-tab editor-tab-linked"
+                  onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
+                  <Icon name="check-circle" size={14} active /><span>{linkLabel}</span>
+                </button>}
+              <button type="button" className="editor-tab editor-tab-unlink" aria-label="取消关联" onClick={unlink}>
+                <Icon name="close" size={14} />
+              </button>
+            </> : <>
+              {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
+                onClick={() => selectLink({ type: 'schedule', schedule })}>
+                <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + money(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
+              </button>)}
+              {isSale(category) && <button type="button" className="editor-tab editor-tab-gear" onClick={() => setPanel('sale')}>
+                <Icon name="game" size={14} /><span>选择出售装备</span>
+              </button>}
+              {gearChoice && <button type="button" className="editor-tab editor-tab-gear" disabled={imageTask.busy} onClick={() => setPanel('gear')}>
+                <Icon name={gearChoice === 'game' ? 'game' : 'plus'} size={14} /><span>加入装备库</span>
+              </button>}
+              {showContracts && <button type="button" className="editor-tab editor-tab-contract" onClick={() => setPanel('contract')}>
+                <Icon name="receipt" size={14} /><span>选择契约</span>
+              </button>}
+            </>)}
+            {showExcludeBudget && <button type="button" className="editor-tab editor-tab-budget" aria-pressed={excludeBudget}
+              aria-label={excludeBudget ? '已不计预算' : '不计预算'}
+              onClick={() => { triggerFeedback('select'); setExcludeBudget(value => !value) }}>
+              <Icon name={excludeBudget ? 'check-circle' : 'gauge'} active={excludeBudget} size={14} />
+              <span>不计预算</span>
+            </button>}
+            {balance !== undefined && !bill && <small className="editor-tab editor-tab-status" data-over={balance < 0n}>
+              <span>{balance < 0n ? '超预算' : '余'}</span>
+              <b>{money(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
+            </small>}
+          </div>}
           <div className="editor-amount-row">
             <div className="editor-context">
-              {!gearKind && !changed && balance === undefined && categoryLabel}
+              {!gearKind && !changed && categoryLabel}
               {gearKind && !changed && (collected ? <small>已收入装备库</small>
                 : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
                   onClick={() => setPanel('gear')}>收入装备库</button>)}
               {changed && <small className="editor-dirty" role="status" aria-label="有未保存的修改">未保存</small>}
             </div>
-            {balance !== undefined && !bill && <small className="entry-budget" data-over={balance < 0n}>
-              {balance < 0n ? '超预算' : '预算剩余'}<b>{money(balance < 0n ? -balance : balance)}</b></small>}
             <div className="editor-amount" data-empty={!expression || undefined} data-type={type} data-long={displayAmount.length > 7}>
               <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
               <div className="editor-amount-field" onClick={focusAmount}>
@@ -474,29 +515,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               {item.icon && <RecordIcon name={item.icon} size={22} />}<span>{item.name}</span>
             </button>)}
           </div>}
-          {hasActions && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="记账快捷操作">
-            {!bill && (link ? <div className="entry-linked">
-              {link.type === 'schedule' ? <span className="entry-scheduled"><Icon name="check-circle" size={18} />{linkLabel}</span>
-                : <button type="button" onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
-                  <Icon name="check-circle" size={18} /><span>{linkLabel}</span>
-                </button>}
-              <button type="button" aria-label="取消关联" onClick={unlink}><Icon name="close" size={16} /></button>
-            </div> : <>
-              {schedules.map(schedule => <button type="button" key={schedule.id} onClick={() => selectLink({ type: 'schedule', schedule })}>
-                <Icon name="calendar-clock" size={17} /><span>{schedule.title}{schedule.amountFen ? ' ' + money(schedule.amountFen) : ''} · 本月待记</span>
-              </button>)}
-              {isSale(category) && <button type="button" onClick={() => setPanel('sale')}><Icon name="game" size={17} />选择出售装备</button>}
-              {gearChoice && <button type="button" className="entry-gear" disabled={imageTask.busy} onClick={() => setPanel('gear')}>
-                <Icon name={gearChoice === 'game' ? 'game' : 'plus'} size={18} />加入装备库</button>}
-              {showContracts && <button type="button" className="entry-contract" onClick={() => setPanel('contract')}><Icon name="receipt" size={18} />选择契约</button>}
-              {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
-                onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/\.00$/, '')}</button>)}
-            </>)}
-            {showExcludeBudget && <button type="button" className="entry-budget-toggle" aria-pressed={excludeBudget}
-              onClick={() => { triggerFeedback('select'); setExcludeBudget(value => !value) }}>
-              <Icon name={excludeBudget ? 'check-circle' : 'gauge'} active={excludeBudget} size={16} />
-              <span>{excludeBudget ? '已不计预算' : '不计预算'}</span>
-            </button>}
+          {hasQuickAmounts && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="常用金额">
+            {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
+              onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</button>)}
           </div>}
           <div className="editor-note-strip">
             <Icon name="edit" size={19} />
@@ -510,11 +531,21 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
                 focusAmount()
               }}
               onChange={event => setNote(event.currentTarget.value)} />
-            <button type="button" className="editor-image-button" disabled={imageTask.busy}
-              aria-label={imageId ? '查看图片备注' : '添加图片备注'}
-              onClick={() => setPanel(imageId ? 'image-preview' : 'image-source')}>
-              {imageId ? <StoredImage imageId={imageId} alt="" /> : <RecordIcon name="camera" size={22} />}
-            </button>
+            {imageId ? <button type="button" className="editor-image-button" disabled={imageTask.busy}
+              aria-label="查看图片备注" onClick={() => setPanel('image-preview')}>
+              <StoredImage imageId={imageId} alt="" />
+            </button> : <div className="editor-image-actions">
+              <label className="upload-field">
+                <Icon name="image" size={20} />
+                <input type="file" accept="image/*" aria-label="从相册选择图片"
+                  disabled={task.busy || imageTask.busy} onChange={pickImage} />
+              </label>
+              <label className="upload-field">
+                <Icon name="camera" size={20} />
+                <input type="file" accept="image/*" capture="environment" aria-label="拍照"
+                  disabled={task.busy || imageTask.busy} onChange={pickImage} />
+              </label>
+            </div>}
           </div>
           {hasSuggestions && <m.div className="editor-suggestions note-suggestions" role="group" aria-label="备注推荐"
             initial={reduced ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
@@ -557,22 +588,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (link?.type === 'schedule' && !value.startsWith(month)) setLink(undefined)
       setDate(value)
     }} close={() => setPanel(undefined)} />}</DialogPresence>
-    <DialogPresence>{panel === 'image-source' && <Sheet key="image-source" title="图片备注" compact close={() => setPanel(undefined)}>
-      <div className="sheet-scroll editor-photo-choices">
-        <label className="secondary-button upload-field"><Icon name="upload" size={18} />选择图片
-          <input type="file" accept="image/*" aria-label="选择图片" onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            if (file) attachImage(file)
-          }} />
-        </label>
-        <label className="secondary-button upload-field"><RecordIcon name="camera" size={18} />拍照
-          <input type="file" accept="image/*" capture="environment" aria-label="拍照" onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            if (file) attachImage(file)
-          }} />
-        </label>
-      </div>
-    </Sheet>}</DialogPresence>
     <DialogPresence>{panel === 'image-preview' && imageId && <Sheet key="image-preview" title="图片备注" close={() => setPanel(undefined)}>
       <div className="sheet-scroll bill-image-preview"><StoredImage imageId={imageId} alt="账单备注图片" /></div>
       <footer className="sheet-footer">
