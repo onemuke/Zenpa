@@ -97,6 +97,8 @@ export default function App() {
     return () => { active = false; stop?.() }
   }, [])
   const startupPlaying = mode === 'cold' && !finished && !reduced
+  const [introComplete, setIntroComplete] = useState(false)
+  const completeIntro = useCallback(() => setIntroComplete(true), [])
   const [ledgerPainted, setLedgerPainted] = useState(false)
   const onLedgerMount = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
@@ -109,11 +111,11 @@ export default function App() {
   if (error) return <main className="app-shell"><div className="card load-state" role="alert"><p>{error}</p>
     <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
   </div></main>
-  const shouldMountBook = !!workspace && !!mode
+  const shouldMountBook = !!workspace && !!mode && (!startupPlaying || introComplete)
   return <>
     {shouldMountBook && <BookApp key={workspace.activeBookId} workspace={workspace} mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying ? onLedgerMount : undefined} finish={finish} />}
     {!mode && <div className="startup" aria-hidden="true" />}
-    {startupPlaying && <Startup ready={ledgerPainted} finish={finish} />}
+    {startupPlaying && <Startup completeIntro={completeIntro} ready={ledgerPainted} finish={finish} />}
   </>
 }
 

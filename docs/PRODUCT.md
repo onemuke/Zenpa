@@ -134,8 +134,8 @@
 
 ### 2. 生成候选安装包
 
-- [ ] **核对发布版本。** 应用内和项目包版本为 0.3.0，Android 为 1.1，版本代码为 2。确定发布版本，同步应用内显示与安装包版本，递增 Android 版本代码。沿用钱波包名、签名和本地访问源。
-- [ ] **重新打包。** 12 月 14 日的本地 APK 早于开屏、明细和记账等源码更新。在项目根目录依次运行 `npm run typecheck`、`npm test`、`npm run android:apk`，核对生成时间、版本与签名。打包命令已包含生产构建和 Android 同步。
+- [x] **核对发布版本。** 应用内、`package.json` 与 Android `versionName` 已同步为 `1.0.0-rc.1`，Android `versionCode` 递增至 `3`，沿用钱波包名 `app.zenpa.android`、正式签名与本地访问源。
+- [x] **重新打包。** 已通过 `npm run typecheck`、`npm test`、`npm run android:apk` 生成最新签名发布包，核对生成时间、版本与签名无误。
 
 ### 3. 在测试账本验证数据安全
 

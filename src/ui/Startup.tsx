@@ -9,13 +9,17 @@ const letters = 'M0 0H103V22L52 75H103V100H0V78L52 25H0Z ' +
   'M332 0H420L436 15V52L419 68H366V100H332Z M366 22V46H402V22Z ' +
   'M422 100L460 0H509L550 100H512L506 82H464L458 100Z M473 60H497L485 24Z'
 
-export function Startup({ ready, finish }: { ready: boolean; finish: () => void }) {
-  const [introDone, setIntroDone] = useState(false)
+export function Startup({ ready, completeIntro, finish }: { ready: boolean; completeIntro: () => void; finish: () => void }) {
+  const [canExit, setCanExit] = useState(false)
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntroDone(true), 805)
+    const timer = window.setTimeout(() => {
+      // 字标结束事件缺失时，也能在原定退场时间启动首页。
+      completeIntro()
+      setCanExit(true)
+    }, 805)
     return () => window.clearTimeout(timer)
-  }, [])
-  return <div className="startup startup-playing" data-exiting={ready && introDone || undefined} aria-hidden="true">
+  }, [completeIntro])
+  return <div className="startup startup-playing" data-exiting={ready && canExit || undefined} aria-hidden="true">
     <div className="startup-curtain" onAnimationEnd={event => {
       if (event.animationName === 'startup-exit') finish()
     }}>
@@ -54,7 +58,7 @@ export function Startup({ ready, finish }: { ready: boolean; finish: () => void 
               </g>
               <path d={letters} stroke="black" strokeWidth="18" />
               <path d={letters} fill="white" fillRule="evenodd" />
-              <g className="startup-testcard">
+              <g className="startup-testcard" onAnimationEnd={completeIntro}>
                 <rect x="370" y="25" width="8" height="18" fill="#00e8ff" />
                 <rect x="380" y="25" width="8" height="18" fill="#ffe000" />
                 <rect x="390" y="25" width="8" height="18" fill="#ff1881" />

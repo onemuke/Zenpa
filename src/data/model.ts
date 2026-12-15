@@ -4,7 +4,7 @@ import type { IconAppearance } from './icon-catalog'
 
 export type CoverCrop = { x: number; y: number; zoom: number }
 
-export const APP_VERSION = '0.3.0'
+export const APP_VERSION = '1.0.0-rc.1'
 export const SCHEMA_VERSION = 9
 
 export const billTypes = ['expense', 'income'] as const
