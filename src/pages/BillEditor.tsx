@@ -1,4 +1,4 @@
-import { AnimatePresence, m, usePresenceData } from 'motion/react'
+import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
@@ -30,6 +30,8 @@ export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'ac
   date: string; itemId?: string; scheduleId?: string; templateId?: string
 }
 
+const panelDuration = .18
+
 export function BillEditor({ bookId, data, bill, preset, date: initialDate, close, saved, notify }: {
   bookId: string; data: Snapshot; bill?: Bill; preset?: BillEditorPreset; date: string; close: () => void
   saved: (bill: Bill, undo: BillUndoInfo, burst: boolean) => void; notify: (text: string, undoId?: string) => void
@@ -57,6 +59,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
   const noteField = useRef<HTMLInputElement>(null)
+  const returnScroll = useRef<{ stop: () => void }>(undefined)
+  useEffect(() => () => returnScroll.current?.stop(), [])
   const categoryList = useRef<HTMLDivElement>(null)
   const task = useAction()
   const imageTask = useAction()
@@ -185,7 +189,18 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     setNoteFocused(false)
     setItemId(undefined)
     setCategoryId('')
-    categoryList.current?.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
+    const list = categoryList.current
+    if (list) {
+      // 和键盘一起回顶，避免键盘卸载后滚动范围骤减。
+      returnScroll.current?.stop()
+      const top = list.scrollTop
+      list.scrollTo({ top, behavior: 'instant' })
+      if (reduced) list.scrollTop = 0
+      else if (top) returnScroll.current = animate(top, 0, {
+        duration: panelDuration, ease: 'easeOut',
+        onUpdate: value => { list.scrollTop = value },
+      })
+    }
     setLink(undefined)
     setTemplateId(undefined)
     task.clearError()
@@ -193,6 +208,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   function selectCategory(row: Category, button: HTMLButtonElement) {
+    returnScroll.current?.stop()
     const id = row.id
     triggerFeedback('select')
     if (selectedId === id) {
@@ -421,7 +437,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         <AnimatePresence initial={false}>{category && <m.section ref={panelRef} className="editor-amount-panel" key="amount-panel"
           initial={reduced ? false : { y: '100%' }}
           animate={{ y: '0%' }} exit={{ y: '100%' }}
-          transition={{ duration: reduced ? 0 : .18 }}>
+          transition={{ duration: reduced ? 0 : panelDuration }}>
           <div className="editor-amount-row">
             <div className="editor-context">
               {!gearKind && !changed && balance === undefined && categoryLabel}

@@ -8,14 +8,12 @@
   position: absolute; top: 0; bottom: 0; left: 0; width: calc(100vw + 20vh);
   transform-origin: top left; will-change: transform;
   transform: translate3d(-18vh, 0, 0) skewX(9deg);
-  animation: startup-exit 205ms 845ms ease-in both;
 }
 .startup-mask { position: absolute; inset: 0; overflow: hidden; background: var(--yellow); }
 .startup-stage {
   position: absolute; top: 0; bottom: 0; left: 0; width: 100vw;
   display: grid; place-items: center; transform-origin: top left; will-change: transform;
   transform: translate3d(18vh, 0, 0) skewX(-9deg);
-  animation: startup-counter 205ms 845ms ease-in both;
 }
 .startup-cut {
   position: absolute; top: 0; bottom: 0; left: -34vw; width: 34vw;
@@ -23,8 +21,11 @@
 }
 .startup-mark {
   position: relative; width: min(71vw, 61vh, 360px); aspect-ratio: .93;
-  will-change: transform; animation: startup-zoom 245ms 805ms ease-in both;
+  will-change: transform;
 }
+.startup[data-exiting] .startup-mark { animation: startup-zoom 245ms ease-in both; }
+.startup[data-exiting] .startup-curtain { animation: startup-exit 205ms 40ms ease-in both; }
+.startup[data-exiting] .startup-stage { animation: startup-counter 205ms 40ms ease-in both; }
 .startup-tv { display: block; width: 100%; will-change: transform; animation: startup-pop 450ms both; }
 .startup-screen { animation: startup-hide 1ms 424ms forwards; }
 .startup-light { transform-origin: 510px 700px; animation: startup-light 130ms 130ms both; }

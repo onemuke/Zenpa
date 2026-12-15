@@ -97,6 +97,15 @@ export default function App() {
     return () => { active = false; stop?.() }
   }, [])
   const startupPlaying = mode === 'cold' && !finished && !reduced
+  const [ledgerPainted, setLedgerPainted] = useState(false)
+  const onLedgerMount = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    // 等首页提交后留出一帧绘制，再允许开屏退场。
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setLedgerPainted(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
   const [coldMountReady, setColdMountReady] = useState(false)
   useEffect(() => {
     if (!startupPlaying) { setColdMountReady(false); return }
@@ -108,13 +117,13 @@ export default function App() {
   </div></main>
   const shouldMountBook = !!workspace && !!mode && (!startupPlaying || coldMountReady)
   return <>
-    {shouldMountBook && <BookApp key={workspace.activeBookId} workspace={workspace} mode={mode} startupActive={startupPlaying} finish={finish} />}
+    {shouldMountBook && <BookApp key={workspace.activeBookId} workspace={workspace} mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying ? onLedgerMount : undefined} finish={finish} />}
     {!mode && <div className="startup" aria-hidden="true" />}
-    {startupPlaying && <Startup finish={finish} />}
+    {startupPlaying && <Startup ready={ledgerPainted} finish={finish} />}
   </>
 }
 
-function BookApp({ workspace, mode, startupActive, finish }: { workspace: Workspace; mode?: LaunchMode; startupActive: boolean; finish: () => void }) {
+function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { workspace: Workspace; mode?: LaunchMode; startupActive: boolean; ledgerRef?: React.Ref<HTMLDivElement>; finish: () => void }) {
   const book = workspace.books.find(row => row.id === workspace.activeBookId)!
   const repository = useMemo(() => repositoryForBook(book.id), [book.id])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -505,7 +514,7 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
             <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
           </div> : !data ? null : (
             <Suspense fallback={null}>
-              {(mountedTabs.has('ledger') || page === 'ledger') && <div className="page-content page-tab"
+              {(mountedTabs.has('ledger') || page === 'ledger') && <div ref={ledgerRef} className="page-content page-tab"
                 hidden={!(isMainView && page === 'ledger')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 {ledger}
