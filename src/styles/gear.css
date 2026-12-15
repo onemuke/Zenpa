@@ -65,7 +65,6 @@
 .gear-metrics { display: flex; justify-content: space-between; gap: 2px; flex-wrap: wrap; font-weight: 700; font-size: .76rem; border-top: 1px dashed var(--ink); padding-top: 3px; }
 .gear-metrics b { background: var(--yellow); padding-inline: 3px; }
 .gear-detail .gear-art { height: clamp(146px, 25dvh, 260px); }
-.gear-detail .binder-cover { object-fit: contain; background: #fff9df; }
 .gear-detail h4 { margin: 0; }
 .gear-detail .binder-section-heading { padding-inline: 4px; }
 .gear-action-title { display: grid; gap: 5px; }
@@ -104,7 +103,9 @@
 }
 .gear-photo-field[data-dragging="true"] { background: var(--yellow); }
 .gear-photo-field .upload-field { padding-inline: 7px; }
-.gear-photo-preview { display: block; width: 46px; height: 46px; border: var(--outline); border-radius: var(--radius); object-fit: cover; }
+.gear-photo-preview { position: relative; width: 46px; height: 46px; padding: 0; border: var(--outline); background: #fff9df; }
+.gear-photo-preview img { width: 100%; height: 100%; object-fit: contain; }
+.gear-photo-preview svg { position: absolute; right: 0; bottom: 0; background: var(--yellow); }
 .gear-image-progress { color: var(--muted); font-size: .875rem; }
 .gear-form-error { margin: 0 clamp(15px, 4vw, 24px) 6px; }
 

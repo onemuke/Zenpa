@@ -2,6 +2,8 @@ import { ICON_LIBRARY } from './icon-catalog'
 import type { HomePreferences } from './home-preferences'
 import type { IconAppearance } from './icon-catalog'
 
+export type CoverCrop = { x: number; y: number; zoom: number }
+
 export const APP_VERSION = '0.3.0'
 export const SCHEMA_VERSION = 8
 
@@ -76,6 +78,7 @@ export interface GearItem extends IconAppearance {
   endDate?: string
   note: string
   imageData?: string
+  coverCrop?: CoverCrop
   purchaseBillIds?: string[]
   soldBillId?: string
   createdAt: string
@@ -163,6 +166,7 @@ export interface Subscription extends IconAppearance {
   name: string
   icon: string
   imageData?: string
+  coverCrop?: CoverCrop
   amountMinor: number
   currency: Currency
   period: Period

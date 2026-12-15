@@ -540,7 +540,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         select={selectLink} close={closePanel} direct={unlink} />}
       {panel === 'gear' && gearChoice && <GearEditor key="purchase" data={data} today={today} kind={gearChoice} close={closePanel}
         notify={text => setToast({ text })} draft={{
-          gear: { ...(link?.type === 'purchase' ? link.gear : { name: note }), priceFen: amount ?? undefined, purchaseDate: date, imageData },
+          gear: {
+            ...(link?.type === 'purchase' ? link.gear : { name: note }), priceFen: amount ?? undefined, purchaseDate: date, imageData,
+            coverCrop: link?.type === 'purchase' && link.gear.imageData === imageData ? link.gear.coverCrop : undefined,
+          },
           select: gear => selectLink({ type: 'purchase', gear }),
         }} />}
     </DialogPresence>

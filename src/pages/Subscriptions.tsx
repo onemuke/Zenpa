@@ -1,3 +1,4 @@
+import { useCoverEditor, coverStyle } from '../ui/CoverEditor'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
 import { m, usePresence } from 'motion/react'
@@ -402,7 +403,7 @@ const BinderCard = memo(function BinderCard({ ticket, number, paid }: { ticket: 
       <span className="binder-rank">{rankLabel(ticket)}</span>
     </span>
     <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink } as CSSProperties}>
-      {subscription.imageData ? <img className="binder-cover" src={subscription.imageData} alt="" draggable={false} /> : <>
+      {subscription.imageData ? <img className="binder-cover" style={coverStyle(subscription.coverCrop)} src={subscription.imageData} alt="" draggable={false} /> : <>
         <span className="binder-watermark" aria-hidden="true"><RecordIcon name={id} size={144} /></span>
         <span className="binder-emblem"><RecordIcon name={id} size={96} /></span>
       </>}
@@ -472,7 +473,9 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
   const [pickingAppearance, setPickingAppearance] = useState(false)
-  const [imageData, setImageData] = useState(item?.imageData)
+  const { imageData, coverCrop, adjust, replaceImage, editor: coverEditor } = useCoverEditor({
+    imageData: item?.imageData, coverCrop: item?.coverCrop
+  }, 'subscription')
   const [coverDragging, setCoverDragging] = useState(false)
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? 'CNY')
   const [amount, setAmount] = useState(item ? inputAmount(item.amountMinor, currencyDigits(item.currency)).replace(/\.00$/, '') : '')
@@ -555,7 +558,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
 
   function attachCover(file?: File) {
     if (!file || imageTask.busy || task.busy) return
-    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+    void imageTask.run(async () => adjust(await compressBillImage(file)))
   }
 
   function pickCover(event: ChangeEvent<HTMLInputElement>) {
@@ -582,6 +585,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
             trialEndDate: item?.trialEndDate ?? '', categoryId, itemId, accountId,
             reminderDays: reminder, totalPeriods: periodsValue, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
+            coverCrop,
             ...(imageData !== item?.imageData ? { imageData } : {}),
           }, item)
           saved(updated)
@@ -707,11 +711,14 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           attachCover(files.find(file => file.type.startsWith('image/')) ?? files[0])
         }}>
           <div className="subscription-cover-target">
-            {imageData && <img src={imageData} alt="封面预览" draggable={false} />}
-            <span className="subscription-cover-hint" aria-hidden="true">{imageTask.busy ? '处理中…' : '粘贴或拖入图片'}</span>
-            <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
-              contentEditable={!imageTask.busy} onBeforeInput={event => event.preventDefault()}
-              onInput={event => event.currentTarget.replaceChildren()} />
+            {imageData ? <button type="button" className="cover-adjust" onClick={() => adjust(imageData)}>
+              <img src={imageData} alt="" draggable={false} /><span className="subscription-cover-hint">调整封面</span>
+            </button> : <>
+              <span className="subscription-cover-hint" aria-hidden="true">{imageTask.busy ? '处理中…' : '粘贴或拖入图片'}</span>
+              <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
+                contentEditable={!imageTask.busy} onBeforeInput={event => event.preventDefault()}
+                onInput={event => event.currentTarget.replaceChildren()} />
+            </>}
           </div>
           <div className="subscription-cover-actions">
             <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageData ? '换图' : '选图'}
@@ -721,7 +728,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
               <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
             </label>
             {imageData && <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
-              onClick={() => { setImageData(undefined); imageTask.clearError() }}>清除封面</button>}
+              onClick={() => { replaceImage(undefined); imageTask.clearError() }}>清除封面</button>}
           </div>
           {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
         </section>
@@ -733,6 +740,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
         <button type="button" className="primary-button" disabled={imageTask.busy} onClick={() => setPickingAppearance(false)}>完成</button>
       </footer>
     </Sheet>}</DialogPresence>
+    {coverEditor}
     </>
   )
 }

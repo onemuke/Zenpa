@@ -91,8 +91,17 @@ function isBill(row: unknown): row is Bill {
     && (row.excludeBudget === undefined || typeof row.excludeBudget === 'boolean')
 }
 
+function validCover(row: Record<string, unknown>) {
+  const crop = row.coverCrop
+  if (crop === undefined) return true
+  return !!row.imageData && object(crop)
+    && typeof crop.x === 'number' && crop.x >= 0 && crop.x <= 1
+    && typeof crop.y === 'number' && crop.y >= 0 && crop.y <= 1
+    && typeof crop.zoom === 'number' && crop.zoom >= 1 && crop.zoom <= 4
+}
+
 function isGearItem(row: unknown): row is GearItem {
-  return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
+  return object(row) && validCover(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
     && nonempty(row.kind)
     && (row.parentId === undefined || nonempty(row.parentId))
     && (row.platform === undefined || typeof row.platform === 'string')
@@ -109,7 +118,7 @@ function isGearItem(row: unknown): row is GearItem {
 }
 
 function isSubscription(row: unknown): row is Subscription {
-  return object(row) && nonempty(row.id) && nonempty(row.name) && icon(row.icon) && validAppearance(row) && amount(row.amountMinor)
+  return object(row) && validCover(row) && nonempty(row.id) && nonempty(row.name) && icon(row.icon) && validAppearance(row) && amount(row.amountMinor)
     && member(currencies, row.currency) && member(periods, row.period) && member(statuses, row.status)
     && (row.startedAt === undefined || validDate(row.startedAt))
     && validDate(row.nextRenewalDate) && integer(row.renewalDay, 1, 31)

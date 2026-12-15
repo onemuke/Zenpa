@@ -1,3 +1,4 @@
+import { useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, money, parseAmount } from '../data/format'
 import { gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
@@ -43,7 +44,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
   const [endDate, setEndDate] = useState(item?.endDate ?? today)
   const [note, setNote] = useState(seed?.note ?? '')
-  const [imageData, setImageData] = useState(seed?.imageData ?? bill?.imageData)
+  const { imageData, coverCrop, adjust, replaceImage, editor: coverEditor } = useCoverEditor({
+    imageData: seed?.imageData ?? bill?.imageData, coverCrop: seed?.imageData ? seed.coverCrop : undefined
+  }, 'gear')
   const [syncPurchase, setSyncPurchase] = useState(false)
   const [syncSale, setSyncSale] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -79,7 +82,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
 
   function attachImage(file: File) {
     if (busy) return
-    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+    void imageTask.run(async () => adjust(await compressBillImage(file)))
   }
 
   function pickImage(event: ChangeEvent<HTMLInputElement>) {
@@ -100,7 +103,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         throw new Error(syncSale ? '同步收入时，卖出价须大于 0' : '请输入有效的卖出价')
       }
       const gear: GearInput = {
-        name, kind, priceFen, purchaseDate, status, note, imageData, icon, color, parentId: kind === 'hardware' ? parent?.id ?? (group || undefined) : undefined,
+        name, kind, priceFen, purchaseDate, status, note, imageData, coverCrop, icon, color, parentId: kind === 'hardware' ? parent?.id ?? (group || undefined) : undefined,
         soldFen: status === 'sold' ? amount : undefined, endDate: status === 'using' ? undefined : endDate,
         platform: kind === 'game' ? platform : undefined,
       }
@@ -219,7 +222,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
           {!action && <>
             <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.currentTarget.value)} /></label>
             <div className="gear-photo-field" data-dragging={dragging} role="group" aria-label="装备照片">
-              {imageData ? <img className="gear-photo-preview" src={imageData} alt="装备照片" />
+              {imageData ? <button type="button" className="gear-photo-preview" aria-label="调整封面" onClick={() => adjust(imageData)}>
+                <img src={imageData} alt="装备照片" /><Icon name="edit" size={14} />
+              </button>
                 : <button type="button" aria-label="更换装备图标" className="gear-icon" onClick={() => setPickingIcon(true)}>
                   <IconBadge appearance={appearance} size={30} /><Icon name="edit" size={14} />
                 </button>}
@@ -230,7 +235,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
                 <input type="file" aria-label="拍照" accept="image/*" capture="environment" disabled={busy} onChange={pickImage} />
               </label>
               {imageData && <button type="button" className="icon-button danger-text" aria-label="删除照片" disabled={busy}
-                onClick={() => { setImageData(undefined); imageTask.clearError() }}><Icon name="delete" size={19} /></button>}
+                onClick={() => { replaceImage(undefined); imageTask.clearError() }}><Icon name="delete" size={19} /></button>}
             </div>
             {imageTask.busy && <p role="status" className="gear-image-progress">正在处理图片…</p>}
           </>}
@@ -243,6 +248,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         </footer>
       </form>
     </Sheet>
+    {coverEditor}
     <DialogPresence>{pickingBill && <Sheet key="pick-bill" title="从历史账单选取" close={() => setPickingBill(false)}>
       <div className="sheet-scroll gear-fields">
         <label className="search-field"><Icon name="search" size={18} />
@@ -256,7 +262,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             setName(row.note.trim() || cat?.name || '')
             setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
             setPurchaseDate(row.date)
-            if (row.imageData) setImageData(row.imageData)
+            if (row.imageData) replaceImage(row.imageData)
             const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
             const target = cat?.items?.find(item => item.id === row.itemId)?.name
             const kind = matchedKind === 'device' && target === '电脑配件' ? 'hardware' : matchedKind
