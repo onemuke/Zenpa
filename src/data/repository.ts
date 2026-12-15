@@ -55,7 +55,7 @@ class ZenpaDatabase extends Dexie {
   declare settings: Table<SettingsRow, 'app'>
 
   constructor() {
-    super('zenpa')
+    super('zenpa', { cache: 'immutable' })
     this.version(1).stores({
       bills: 'id, date, categoryId, accountId',
       categories: 'id, type',
@@ -168,34 +168,53 @@ export function repositoryForBook(bookId: string) {
   const deleteOwned = <T,>(table: Table<Stored<T>, string>, key: string) =>
     db.transaction('rw', table, async () => { if (await owned(table, key)) await table.delete(key) })
 
-  async function readSnapshot(): Promise<Snapshot> {
-    return db.transaction('r', tables, async () => {
-      const [bills, categories, accounts, subscriptions, renewals, book, transfers, budgets, tags, templates, gear] = await Promise.all([
-        inBook(db.bills).toArray(), inBook(db.categories).toArray(), inBook(db.accounts).toArray(),
-        inBook(db.subscriptions).toArray(), inBook(db.renewals).toArray(), db.books.get(bookId),
-        inBook(db.transfers).toArray(), inBook(db.budgets).toArray(), inBook(db.tags).toArray(), inBook(db.templates).toArray(),
-        inBook(db.gear).toArray(),
-      ])
-      if (!book) throw new Error('找不到当前账本')
-      categories.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'zh-CN'))
-      accounts.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-      tags.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-      templates.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-      return {
-        bills: bills.map(withoutBook), categories: categories.map(withoutBook), accounts: accounts.map(withoutBook),
-        subscriptions: subscriptions.map(withoutBook), renewals: renewals.map(withoutBook), transfers: transfers.map(withoutBook),
-        budgets: budgets.map(withoutBook), tags: tags.map(withoutBook), templates: templates.map(withoutBook), gear: gear.map(withoutBook),
-        settings: {
-          defaultAccountId: book.defaultAccountId,
-          suggestionsEnabled: book.suggestionsEnabled ?? true,
-          quickAmountsFen: book.quickAmountsFen ?? [],
-          reminder: book.reminder ?? defaultReminder,
-          gearCategories: book.gearCategories ?? defaultGearCategories,
-          home: book.home ?? defaultHome,
-        },
+  // 实时查询复用 Dexie 的只读结果，只有来源变化时才重新整理对应列表。
+  function rowsFor<T>(table: Table<Stored<T>, string>, compare?: (a: T, b: T) => number) {
+    let previous: Stored<T>[] | undefined
+    let rows: T[]
+    return async () => {
+      const source = await inBook(table).toArray()
+      if (source !== previous) {
+        rows = source.map(withoutBook)
+        if (compare) rows.sort(compare)
+        previous = source
       }
-    })
+      return rows
+    }
   }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'zh-CN')
+  const readBills = rowsFor(db.bills)
+  const readCategories = rowsFor(db.categories, (a, b) => a.order - b.order || byName(a, b))
+  const readAccounts = rowsFor(db.accounts, byName)
+  const readSubscriptions = rowsFor(db.subscriptions)
+  const readRenewals = rowsFor(db.renewals)
+  const readTransfers = rowsFor(db.transfers)
+  const readBudgets = rowsFor(db.budgets)
+  const readTags = rowsFor(db.tags, byName)
+  const readTemplates = rowsFor(db.templates, byName)
+  const readGear = rowsFor(db.gear)
+
+  async function querySnapshot(): Promise<Snapshot> {
+    const [bills, categories, accounts, subscriptions, renewals, book, transfers, budgets, tags, templates, gear] = await Promise.all([
+      readBills(), readCategories(), readAccounts(), readSubscriptions(), readRenewals(), db.books.get(bookId),
+      readTransfers(), readBudgets(), readTags(), readTemplates(), readGear(),
+    ])
+    if (!book) throw new Error('找不到当前账本')
+    return {
+      bills, categories, accounts, subscriptions, renewals, transfers, budgets, tags, templates, gear,
+      settings: {
+        defaultAccountId: book.defaultAccountId,
+        suggestionsEnabled: book.suggestionsEnabled ?? true,
+        quickAmountsFen: book.quickAmountsFen ?? [],
+        reminder: book.reminder ?? defaultReminder,
+        gearCategories: book.gearCategories ?? defaultGearCategories,
+        home: book.home ?? defaultHome,
+      },
+    }
+  }
+
+  // 导出和主动读取仍使用同一个只读事务。
+  const readSnapshot = () => db.transaction('r', tables, querySnapshot)
 
   async function checkReferences(categoryId: string, accountId: string, type: BillType, existingAccountId?: string, itemId?: string) {
     const [category, account] = await Promise.all([owned(db.categories, categoryId), owned(db.accounts, accountId)])
@@ -1095,7 +1114,7 @@ export function repositoryForBook(bookId: string) {
 
   return {
     observe: (next: (data: Snapshot) => void, error: (cause: unknown) => void) =>
-      liveQuery(readSnapshot).subscribe({ next, error }),
+      liveQuery(querySnapshot).subscribe({ next, error }),
     importBills, saveSuggestionsEnabled, saveReminder, dismissReminder, setQuickAmount,
     saveMonthlyReminder, setMonthlyReminderEnabled, deleteMonthlyReminder, markMonthlyReminderHandled,
     saveTag, deleteTag, saveTemplate, pinTemplate, moveTemplate, deleteTemplate: (templateId: string) => deleteOwned(db.templates, templateId),

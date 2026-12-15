@@ -30,10 +30,10 @@ import type { BillEditorPreset } from './pages/BillEditor'
 import { Ledger } from './pages/Ledger'
 import type { ProfileSection } from './pages/Profile'
 import { errorText, useAction, useEventCallback } from './ui/controls'
-import { QuickBillEdit } from './ui/QuickBillEdit'
-import { GlobalSearch } from './ui/GlobalSearch'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
+const GlobalSearch = lazy(() => import('./ui/GlobalSearch').then(module => ({ default: module.GlobalSearch })))
+const QuickBillEdit = lazy(() => import('./ui/QuickBillEdit').then(module => ({ default: module.QuickBillEdit })))
 const Calendar = lazy(() => import('./pages/Calendar').then(module => ({ default: module.Calendar })))
 const Budgets = lazy(() => import('./pages/Budgets').then(module => ({ default: module.Budgets })))
 const Gear = memo(lazy(() => import('./pages/Gear').then(module => ({ default: module.Gear }))))
@@ -106,16 +106,10 @@ export default function App() {
     })
     return () => cancelAnimationFrame(frame)
   }, [])
-  const [coldMountReady, setColdMountReady] = useState(false)
-  useEffect(() => {
-    if (!startupPlaying) { setColdMountReady(false); return }
-    const timer = window.setTimeout(() => setColdMountReady(true), 560)
-    return () => window.clearTimeout(timer)
-  }, [startupPlaying])
   if (error) return <main className="app-shell"><div className="card load-state" role="alert"><p>{error}</p>
     <button type="button" className="secondary-button" onClick={() => location.reload()}>重新加载</button>
   </div></main>
-  const shouldMountBook = !!workspace && !!mode && (!startupPlaying || coldMountReady)
+  const shouldMountBook = !!workspace && !!mode
   return <>
     {shouldMountBook && <BookApp key={workspace.activeBookId} workspace={workspace} mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying ? onLedgerMount : undefined} finish={finish} />}
     {!mode && <div className="startup" aria-hidden="true" />}
@@ -232,8 +226,9 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     }
   }, [plan, startupActive])
 
-  const reminder = useMemo(() => data && dailyReminder(data.settings.reminder, data.bills, now), [data, now])
   const reminderSettings = data?.settings.reminder
+  const bills = data?.bills
+  const reminder = useMemo(() => reminderSettings && bills && dailyReminder(reminderSettings, bills, now), [reminderSettings, bills, now])
   const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
   const dismissal = useAction()
   const notify = useCallback((text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed }), [])
@@ -249,8 +244,9 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
       throw cause
     }
   })
-  const notices = useMemo(() => data?.subscriptions.filter(row => attentionNeeded(row, data.renewals, today)).length ?? 0,
-    [data, today])
+  const renewals = data?.renewals
+  const notices = useMemo(() => subscriptions && renewals ? subscriptions.filter(row => attentionNeeded(row, renewals, today)).length : 0,
+    [subscriptions, renewals, today])
   const templates = useMemo(() => templateOpen && data ? entryTemplates(data) : [], [templateOpen, data])
 
   const navigate = useEventCallback((target: Page, section?: ProfileSection, reminders = false, launch?: Launch) => {
@@ -489,9 +485,10 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     void dismissal.run(() => repository.dismissReminder(reminder.today, reminder.dueToday, !!reminder.missedDate))
   })
 
+  const editBill = useCallback((bill: Bill) => openEditor({ bill }), [openEditor])
   const ledger = useMemo(() => data && (
     <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
-      search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={bill => openEditor({ bill })}
+      search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
       chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
       actions={ledgerActions}
       reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
@@ -503,7 +500,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
         const color = getComputedStyle(button).getPropertyValue('--key-light')
         navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, ledgerSession, month, today, browseMonth, openEditor, navigate, highlight, ledgerActions, monthlyReminders, reminder, dismissDaily])
+  ), [data, ledgerSession, month, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, reminder, dismissDaily])
 
   return (
     <RepositoryContext.Provider value={repository}>
@@ -597,15 +594,17 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
       <DialogPresence settlement={highlight?.settlement}>{data && templateOpen && <EntryTemplateSheet templates={templates} data={data}
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
-      <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
-        categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
-          const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes, itemId: changes.categoryId ? undefined : quickEdit.bill.itemId }, quickEdit.bill)
-          setQuickEdit(undefined)
-          finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
+      <Suspense fallback={null}>
+        <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
+          categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
+            const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes, itemId: changes.categoryId ? undefined : quickEdit.bill.itemId }, quickEdit.bill)
+            setQuickEdit(undefined)
+            finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
+          }} />}</DialogPresence>
+        <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
+          openEditor({ bill })
         }} />}</DialogPresence>
-      <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
-        openEditor({ bill })
-      }} />}</DialogPresence>
+      </Suspense>
       <DialogPresence settlement={highlight?.settlement}>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
       <AnimatePresence>{toast && <div className="toast-anchor" data-secondary={!isMainView || undefined}

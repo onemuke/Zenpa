@@ -3,39 +3,44 @@ import { searchKey } from './global-search'
 import { MAIN_BOOK_ID, defaultCategories } from './model'
 import type { Bill, BillInput, BillType, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
 
-export function suggestEntryNotes(templates: Template[], bills: Bill[], query: {
-  type: BillType; categoryId: string; itemId?: string; note: string
+export function entryNoteHistory(templates: Template[], bills: Bill[], query: {
+  type: BillType; categoryId: string; itemId?: string; excludeId?: string
 }) {
-  const note = searchKey(query.note)
-
   function matches(row: Template | Bill) {
     return row.type === query.type && row.categoryId === query.categoryId && (!query.itemId || row.itemId === query.itemId)
   }
 
   const saved = templates.filter(matches)
   const savedNotes = new Set(saved.flatMap(row => [row.note.trim(), row.name.trim()]))
-  const history = new Map<string, { text: string; count: number; latest: string; rank: number }>()
+  const history = new Map<string, { text: string; count: number; latest: string }>()
   for (const bill of bills) {
-    if (!matches(bill)) continue
+    if (!matches(bill) || (query.excludeId && bill.id === query.excludeId)) continue
     const text = bill.note.trim()
     const key = searchKey(text)
     if (!key || savedNotes.has(text)) continue
-    const rank = !note ? 0 : key === note ? 3 : key.startsWith(note) ? 2 : key.includes(note) ? 1 : -1
-    if (rank < 0) continue
     const previous = history.get(key)
     const latest = bill.source === 'import' ? bill.date : bill.createdAt
     history.set(key, {
       text: previous && previous.latest > latest ? previous.text : text,
       latest: previous && previous.latest > latest ? previous.latest : latest,
       count: (previous?.count ?? 0) + 1,
-      rank,
     })
   }
 
-  return [...history.values()]
-    .sort((a, b) => b.rank - a.rank || b.latest.localeCompare(a.latest) || b.count - a.count)
-    .slice(0, 6)
-    .map(row => row.text)
+  return [...history.entries()].sort(([, a], [, b]) => b.latest.localeCompare(a.latest) || b.count - a.count)
+}
+
+export function suggestEntryNotes(history: ReturnType<typeof entryNoteHistory>, input: string) {
+  const note = searchKey(input)
+  if (!note) return history.slice(0, 6).map(([, row]) => row.text)
+  const exact: string[] = [], prefixes: string[] = [], others: string[] = []
+  for (const [key, row] of history) {
+    if (key === note) exact.push(row.text)
+    else if (key.startsWith(note)) {
+      if (prefixes.length < 6) prefixes.push(row.text)
+    } else if (others.length < 6 && key.includes(note)) others.push(row.text)
+  }
+  return [...exact, ...prefixes, ...others].slice(0, 6)
 }
 
 export function evaluateAmountExpression(expr: string): number | null {

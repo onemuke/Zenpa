@@ -7,7 +7,7 @@ import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/form
 import { gearKindForCategory } from '../data/gear'
 import { compressBillImage } from '../data/image'
 import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
-import { appendAmountKey, commonAmounts, entryFrom, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
+import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
 import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
@@ -126,10 +126,11 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     return budgetUsage(budget, spending).remaining
   }, [month, type, selectedId, data.budgets, data.bills, bill])
   const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
-  const suggestions = useMemo(() => {
+  const noteHistory = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
-    return suggestEntryNotes(data.templates, bill ? data.bills.filter(row => row.id !== bill.id) : data.bills, { type, categoryId: selectedId, itemId, note })
-  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, itemId, type, note])
+    return entryNoteHistory(data.templates, data.bills, { type, categoryId: selectedId, itemId, excludeId: bill?.id })
+  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, itemId, type])
+  const suggestions = useMemo(() => suggestEntryNotes(noteHistory, note), [noteHistory, note])
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
   const hasActions = !!(category && !noteFocused && (showExcludeBudget || (!bill && (link || gearChoice || showContracts

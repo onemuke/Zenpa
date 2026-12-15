@@ -49,10 +49,9 @@ import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, isBrandIcon, resolveIcon } from '../data/icon-catalog'
+import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
-import { BrandIcon } from './brand-icons'
 
 const functions = {
   'arrow-down-left': ArrowDownLeftIcon,
@@ -138,7 +137,6 @@ export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof ty
 
 export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {
   const { id } = resolveIcon({ icon: name })
-  if (isBrandIcon(id)) return <BrandIcon name={id} size={size} />
   return <img className="record-icon-image" width={size} height={size} src={customIcon(id)}
     alt="" aria-hidden="true" draggable={false} data-icon={id} />
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import television from '../assets/zenpa-tv.webp?inline'
+import television from '../assets/zenpa-tv.webp'
 
 const screen = 'M232 911 Q228 807 297 609 Q311 565 363 547 Q545 478 702 434 Q786 414 788 511 Q783 669 724 876 Q721 902 697 908 Q512 964 306 972 Q233 976 232 911Z'
 const signalBars = ['#00d2ff', '#ffe000', '#ff3b9a', '#2ce074', '#2d6bff', '#ff3b30'] as const

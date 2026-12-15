@@ -157,7 +157,6 @@ const presetServices: readonly (readonly [
   ['Claude', 'brand-claude', 'USD', 1, 'ai', 2000, true],
   ['ChatGPT', 'brand-chatgpt', 'USD', 1, 'ai', 2000, true],
   ['Google AI Pro', 'brand-gemini', 'USD', 1, 'ai', 1999],
-  ['Cursor', 'brand-cursor', 'USD', 1, 'ai', 2000],
   ['Perplexity', 'brand-perplexity', 'USD', 1, 'ai', 2000],
   ['B站大会员', 'brand-bilibili', 'CNY', 1, 'media', 1500, true],
   ['QQ音乐', 'brand-qqmusic', 'CNY', 1, 'media', 1500],

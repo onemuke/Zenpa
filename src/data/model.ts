@@ -275,14 +275,14 @@ defaultCategories.push(...[
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))
 
 export const defaultAccounts: Account[] = [
-  { id: 'wechat', name: '微信', type: 'wechat', initialBalanceFen: 0, icon: 'phone', disabled: false },
-  { id: 'alipay', name: '支付宝', type: 'alipay', initialBalanceFen: 0, icon: 'phone', disabled: false },
+  { id: 'wechat', name: '微信', type: 'wechat', initialBalanceFen: 0, icon: 'brand-wechatpay', disabled: false },
+  { id: 'alipay', name: '支付宝', type: 'alipay', initialBalanceFen: 0, icon: 'brand-alipay', disabled: false },
   { id: 'bank', name: '银行卡', type: 'bank', initialBalanceFen: 0, icon: 'bank', disabled: false },
   { id: 'cash', name: '现金', type: 'cash', initialBalanceFen: 0, icon: 'cash', disabled: false },
 ]
 
 export const accountIcons: Record<AccountType, string> = {
-  cash: 'cash', bank: 'bank', wechat: 'phone', alipay: 'phone',
+  cash: 'cash', bank: 'bank', wechat: 'brand-wechatpay', alipay: 'brand-alipay',
   credit: 'credit', wallet: 'wallet', other: 'wallet',
 }
 
