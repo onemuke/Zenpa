@@ -5,7 +5,7 @@ import type { IconAppearance } from './icon-catalog'
 export type CoverCrop = { x: number; y: number; zoom: number }
 
 export const APP_VERSION = '0.3.0'
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 export const billTypes = ['expense', 'income'] as const
 export type BillType = typeof billTypes[number]
@@ -41,10 +41,10 @@ export interface Bill {
   subscriptionId?: string
   templateId?: string
   tagIds?: string[]
-  imageData?: string
+  imageId?: string
   excludeBudget?: boolean
 }
-export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'itemId' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageData' | 'excludeBudget'>
+export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'itemId' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageId' | 'excludeBudget'>
 
 export interface GearCategory extends IconAppearance {
   id: string
@@ -77,7 +77,7 @@ export interface GearItem extends IconAppearance {
   soldFen?: number
   endDate?: string
   note: string
-  imageData?: string
+  imageId?: string
   coverCrop?: CoverCrop
   purchaseBillIds?: string[]
   soldBillId?: string
@@ -165,7 +165,7 @@ export interface Subscription extends IconAppearance {
   id: string
   name: string
   icon: string
-  imageData?: string
+  imageId?: string
   coverCrop?: CoverCrop
   amountMinor: number
   currency: Currency

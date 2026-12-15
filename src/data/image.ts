@@ -1,8 +1,10 @@
+import type { WorkspaceBackup } from './model'
+
 const maxFileSize = 20 * 1024 * 1024
 const maxSide = 960
 const longImageMaxSide = 1920
 
-export async function compressBillImage(file: File): Promise<string> {
+export async function compressBillImage(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
   if (file.size > maxFileSize) throw new Error('图片不能超过 20 MB')
 
@@ -22,13 +24,10 @@ export async function compressBillImage(file: File): Promise<string> {
     const context = canvas.getContext('2d')
     if (!context) throw new Error()
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return await new Promise<string>((resolve, reject) => {
+    return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => {
-        if (!blob) return reject()
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as string)
-        reader.onerror = () => reject(reader.error)
-        reader.readAsDataURL(blob)
+        if (blob?.type === 'image/webp') resolve(blob)
+        else reject()
       }, 'image/webp', 0.72)
     })
   } catch {
@@ -36,4 +35,19 @@ export async function compressBillImage(file: File): Promise<string> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+export async function imageHash(blob: Blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  return Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export function referencedImages(data: WorkspaceBackup) {
+  const ids = new Set<string>()
+  for (const book of data.books) {
+    for (const rows of [book.data.bills, book.data.gear, book.data.subscriptions]) {
+      for (const row of rows) if (row.imageId) ids.add(row.imageId)
+    }
+  }
+  return ids
 }

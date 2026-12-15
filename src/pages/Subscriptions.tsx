@@ -7,7 +7,7 @@ import { MonthGrid } from '../ui/MonthGrid'
 import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputAmount, money, nextRenewal, observeCnyRates, parseAmount, shiftMonth, shortDate, toCnyFen, validDate } from '../data/format'
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
-import { compressBillImage } from '../data/image'
+import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { currencies, periodLabels, periods, statusLabels, statuses } from '../data/model'
 import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
 import {
@@ -403,7 +403,7 @@ const BinderCard = memo(function BinderCard({ ticket, number, paid }: { ticket: 
       <span className="binder-rank">{rankLabel(ticket)}</span>
     </span>
     <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink } as CSSProperties}>
-      {subscription.imageData ? <img className="binder-cover" style={coverStyle(subscription.coverCrop)} src={subscription.imageData} alt="" draggable={false} /> : <>
+      {subscription.imageId ? <StoredImage className="binder-cover" style={coverStyle(subscription.coverCrop)} imageId={subscription.imageId} alt="" draggable={false} /> : <>
         <span className="binder-watermark" aria-hidden="true"><RecordIcon name={id} size={144} /></span>
         <span className="binder-emblem"><RecordIcon name={id} size={96} /></span>
       </>}
@@ -419,9 +419,9 @@ const BinderCard = memo(function BinderCard({ ticket, number, paid }: { ticket: 
   </>
 })
 
-function SubscriptionBadge({ appearance, size }: { appearance: IconAppearance & { imageData?: string }; size?: number }) {
-  return appearance.imageData
-    ? <img className="subscription-cover-thumb" src={appearance.imageData} alt="" draggable={false} />
+function SubscriptionBadge({ appearance, size }: { appearance: IconAppearance & { imageId?: string }; size?: number }) {
+  return appearance.imageId
+    ? <StoredImage className="subscription-cover-thumb" imageId={appearance.imageId} alt="" draggable={false} />
     : <IconBadge appearance={appearance} fallback="repeat" size={size} />
 }
 
@@ -473,8 +473,8 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
   const [pickingAppearance, setPickingAppearance] = useState(false)
-  const { imageData, coverCrop, adjust, replaceImage, editor: coverEditor } = useCoverEditor({
-    imageData: item?.imageData, coverCrop: item?.coverCrop
+  const { imageId, coverCrop, adjust, replaceImage, editor: coverEditor } = useCoverEditor({
+    imageId: item?.imageId, coverCrop: item?.coverCrop
   }, 'subscription')
   const [coverDragging, setCoverDragging] = useState(false)
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? 'CNY')
@@ -556,9 +556,11 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
     }
   }
 
+  const pickBlob = useImagePicker()
+
   function attachCover(file?: File) {
     if (!file || imageTask.busy || task.busy) return
-    void imageTask.run(async () => adjust(await compressBillImage(file)))
+    void imageTask.run(async () => adjust(await pickBlob(file)))
   }
 
   function pickCover(event: ChangeEvent<HTMLInputElement>) {
@@ -586,7 +588,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
             reminderDays: reminder, totalPeriods: periodsValue, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
             coverCrop,
-            ...(imageData !== item?.imageData ? { imageData } : {}),
+            ...(imageId !== item?.imageId ? { imageId } : {}),
           }, item)
           saved(updated)
         })
@@ -615,7 +617,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           <div className="subscription-name-row">
             <button className="subscription-icon-trigger" type="button" aria-label="更换图标或封面" title="更换图标或封面"
               disabled={task.busy} onClick={() => setPickingAppearance(true)}>
-              <SubscriptionBadge appearance={{ ...appearance, imageData }} size={28} />
+              <SubscriptionBadge appearance={{ ...appearance, imageId }} size={28} />
             </button>
             <input required maxLength={40} aria-label="契约名称" placeholder="名称（如：明日方舟、房贷）" value={name}
               onChange={event => setName(event.currentTarget.value)} />
@@ -711,8 +713,8 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
           attachCover(files.find(file => file.type.startsWith('image/')) ?? files[0])
         }}>
           <div className="subscription-cover-target">
-            {imageData ? <button type="button" className="cover-adjust" onClick={() => adjust(imageData)}>
-              <img src={imageData} alt="" draggable={false} /><span className="subscription-cover-hint">调整封面</span>
+            {imageId ? <button type="button" className="cover-adjust" onClick={() => adjust(imageId)}>
+              <StoredImage imageId={imageId} alt="" draggable={false} /><span className="subscription-cover-hint">调整封面</span>
             </button> : <>
               <span className="subscription-cover-hint" aria-hidden="true">{imageTask.busy ? '处理中…' : '粘贴或拖入图片'}</span>
               <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
@@ -721,13 +723,13 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
             </>}
           </div>
           <div className="subscription-cover-actions">
-            <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageData ? '换图' : '选图'}
-              <input type="file" accept="image/*" aria-label={imageData ? '换图' : '选图'} disabled={imageTask.busy} onChange={pickCover} />
+            <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageId ? '换图' : '选图'}
+              <input type="file" accept="image/*" aria-label={imageId ? '换图' : '选图'} disabled={imageTask.busy} onChange={pickCover} />
             </label>
             <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
               <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
             </label>
-            {imageData && <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
+            {imageId && <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
               onClick={() => { replaceImage(undefined); imageTask.clearError() }}>清除封面</button>}
           </div>
           {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}

@@ -1,3 +1,4 @@
+import { StoredImage } from '../ui/StoredImage'
 import { useEffect, useState } from 'react'
 import { money } from '../data/format'
 import { gearGroups, gearMetrics } from '../data/gear'
@@ -85,7 +86,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
         const { current, count } = gearMetrics(gear, today, groups.get(gear.id))
         const parent = owned.get(gear.parentId ?? '')
         return <button type="button" className="record-row" key={gear.id} onClick={() => select({ type: 'sale', gear })}>
-          {gear.imageData ? <img src={gear.imageData} className="subscription-cover-thumb" alt="" />
+          {gear.imageId ? <StoredImage imageId={gear.imageId} className="subscription-cover-thumb" alt="" />
             : <IconBadge appearance={gear.icon ? gear : data.settings.gearCategories.find(row => row.id === gear.kind)} />}
           <span className="row-copy"><strong>{gear.name}</strong>
             <small>{parent && parent.name + ' · '}{gear.platform && gear.platform + ' · '}{gear.purchaseDate}

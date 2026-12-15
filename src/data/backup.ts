@@ -1,7 +1,7 @@
 import { defaultHome, isHomePreferences } from './home-preferences'
 import {
-  itemOf, APP_VERSION, MAIN_BOOK_ID, MAIN_BOOK_NAME, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
-  currencies, defaultGearCategories, gearStatuses, periods, statuses, tagsFromBills, upgradeAccount,
+  itemOf, APP_VERSION, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
+  currencies, defaultGearCategories, gearStatuses, periods, statuses,
 } from './model'
 import type { Account, Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
@@ -42,15 +42,10 @@ function isCategory(row: unknown): row is Category {
     && (row.quickOrder === undefined || integer(row.quickOrder, 0, Number.MAX_SAFE_INTEGER))
 }
 
-type LegacyAccount = Omit<Account, 'disabled' | 'icon'>
-
-function isLegacyAccount(row: unknown): row is LegacyAccount {
+function isAccount(row: unknown): row is Account {
   return object(row) && nonempty(row.id) && nonempty(row.name) && member(accountTypes, row.type)
     && integer(row.initialBalanceFen, -MAX_AMOUNT, MAX_AMOUNT)
-}
-
-function isAccount(row: unknown): row is Account {
-  return object(row) && icon(row.icon) && validAppearance(row) && typeof row.disabled === 'boolean' && isLegacyAccount(row)
+    && icon(row.icon) && validAppearance(row) && typeof row.disabled === 'boolean'
     && (row.creditLimitFen === undefined || (row.type === 'credit' && integer(row.creditLimitFen, 0, MAX_AMOUNT)))
 }
 
@@ -80,11 +75,15 @@ function isTemplate(row: unknown): row is Template {
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
 }
 
+function validImage(row: Record<string, unknown>) {
+  return !('imageData' in row) && (row.imageId === undefined || (typeof row.imageId === 'string' && /^[a-f0-9]{32}$/.test(row.imageId)))
+}
+
 function isBill(row: unknown): row is Bill {
   return object(row) && nonempty(row.id) && amount(row.amountFen) && member(billTypes, row.type)
     && member(billSources, row.source) && nonempty(row.accountId) && nonempty(row.categoryId)
     && validDate(row.date) && timestamp(row.createdAt) && typeof row.note === 'string'
-    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
+    && validImage(row)
     && (row.templateId === undefined || (row.source === 'manual' && nonempty(row.templateId)))
     && (row.source === 'subscription' ? nonempty(row.subscriptionId) && row.type === 'expense' : row.subscriptionId === undefined)
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
@@ -94,7 +93,7 @@ function isBill(row: unknown): row is Bill {
 function validCover(row: Record<string, unknown>) {
   const crop = row.coverCrop
   if (crop === undefined) return true
-  return !!row.imageData && object(crop)
+  return !!row.imageId && object(crop)
     && typeof crop.x === 'number' && crop.x >= 0 && crop.x <= 1
     && typeof crop.y === 'number' && crop.y >= 0 && crop.y <= 1
     && typeof crop.zoom === 'number' && crop.zoom >= 1 && crop.zoom <= 4
@@ -111,7 +110,7 @@ function isGearItem(row: unknown): row is GearItem {
     && (row.status === 'using' ? row.endDate === undefined : validDate(row.endDate) && row.endDate >= row.purchaseDate)
     && (row.status === 'sold' ? integer(row.soldFen, 0, MAX_AMOUNT) : row.soldFen === undefined)
     && typeof row.note === 'string' && timestamp(row.createdAt)
-    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
+    && validImage(row)
     && (row.purchaseBillIds === undefined || Array.isArray(row.purchaseBillIds) && row.purchaseBillIds.every(nonempty)
       && (row.kind === 'vehicle' || row.purchaseBillIds.length <= 1))
     && (row.soldBillId === undefined || nonempty(row.soldBillId))
@@ -126,7 +125,7 @@ function isSubscription(row: unknown): row is Subscription {
     && nonempty(row.categoryId) && nonempty(row.accountId)
     && integer(row.reminderDays, 0, 365) && typeof row.note === 'string'
     && (row.totalPeriods === undefined || integer(row.totalPeriods, 1, 600))
-    && (row.imageData === undefined || (typeof row.imageData === 'string' && row.imageData.startsWith('data:image/')))
+    && validImage(row)
 }
 
 function isRenewal(row: unknown): row is Renewal {
@@ -159,16 +158,11 @@ export function createBackup(data: WorkspaceBackup) {
 
 export function readBackup(json: string): WorkspaceBackup {
   let file: unknown
-  try { file = JSON.parse(json.replace(/^\uFEFF/, '')) } catch { throw new Error('请选择有效的钱波 JSON 备份文件') }
-  if (!object(file) || file.format !== 'zenpa-backup') throw new Error('请选择钱波导出的 JSON 备份文件')
+  try { file = JSON.parse(json.replace(/^\uFEFF/, '')) } catch { throw new Error('请选择有效的钱波备份文件') }
+  if (!object(file) || file.format !== 'zenpa-backup') throw new Error('请选择钱波导出的备份文件')
   if (!nonempty(file.version) || !timestamp(file.exportedAt)) throw new Error('备份文件缺少版本或导出时间')
-  if (typeof file.schemaVersion !== 'number' || !Number.isInteger(file.schemaVersion) || file.schemaVersion < 1 || file.schemaVersion > SCHEMA_VERSION) throw new Error('此备份的数据结构版本与当前版本不兼容')
+  if (file.schemaVersion !== SCHEMA_VERSION) throw new Error('此备份的数据结构版本与当前版本不兼容')
   if (!object(file.data)) throw new Error('备份文件缺少数据')
-
-  const version = file.schemaVersion
-  if (version < 5) {
-    return { activeBookId: MAIN_BOOK_ID, books: [{ id: MAIN_BOOK_ID, name: MAIN_BOOK_NAME, data: readSnapshotData(file.data, version) }] }
-  }
 
   if (!Array.isArray(file.data.books) || !nonempty(file.data.activeBookId)) throw new Error('备份中的账本列表无效')
   const activeBookId = file.data.activeBookId
@@ -176,7 +170,7 @@ export function readBackup(json: string): WorkspaceBackup {
     if (!object(book) || !nonempty(book.id) || !nonempty(book.name) || !object(book.data)) throw new Error('备份中的账本格式无效')
     const { id, name } = book
     if (!validAppearance(book)) throw new Error('备份中的账本外观有误')
-    return { id, name, icon: book.icon, iconLibrary: book.iconLibrary, color: book.color, data: readSnapshotData(book.data, version) }
+    return { id, name, icon: book.icon, iconLibrary: book.iconLibrary, color: book.color, data: readSnapshotData(book.data) }
   })
   if (!books.some(book => book.id === activeBookId) || new Set(books.map(book => book.id)).size !== books.length) {
     throw new Error('备份中的账本标识有冲突')
@@ -191,19 +185,17 @@ export function readBackup(json: string): WorkspaceBackup {
   return { activeBookId, defaultBookId: typeof defaultBookId === 'string' ? defaultBookId : undefined, books }
 }
 
-function readSnapshotData(data: Record<string, unknown>, version: number): Snapshot {
+function readSnapshotData(data: Record<string, unknown>): Snapshot {
   const bills = readRows(data.bills, isBill, '账单')
-  const gear = version < 7 && data.gear === undefined ? [] : readRows(data.gear, isGearItem, '装备')
+  const gear = readRows(data.gear, isGearItem, '装备')
   const categories = readRows(data.categories, isCategory, '分类')
-  const accounts = version === 1
-    ? readRows(data.accounts, isLegacyAccount, '账户').map(upgradeAccount)
-    : readRows(data.accounts, isAccount, '账户')
-  const transfers = version === 1 ? [] : readRows(data.transfers, isTransfer, '转账')
+  const accounts = readRows(data.accounts, isAccount, '账户')
+  const transfers = readRows(data.transfers, isTransfer, '转账')
   const subscriptions = readRows(data.subscriptions, isSubscription, '契约')
   const renewals = readRows(data.renewals, isRenewal, '续费记录')
-  const budgets = version < 3 ? [] : readRows(data.budgets, isBudget, '预算')
-  const tags = version < 4 ? tagsFromBills(bills) : readRows(data.tags, isTag, '标签')
-  const templates = version < 4 ? [] : readRows(data.templates, isTemplate, '模板')
+  const budgets = readRows(data.budgets, isBudget, '预算')
+  const tags = readRows(data.tags, isTag, '标签')
+  const templates = readRows(data.templates, isTemplate, '模板')
   const settings = data.settings
   const accountIds = new Set(accounts.map(row => row.id))
   const activeAccountIds = new Set(accounts.filter(row => !row.disabled).map(row => row.id))

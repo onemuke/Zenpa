@@ -208,7 +208,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     if (!data || startupActive || !Capacitor.isNativePlatform()) return
     const timer = window.setTimeout(() => { void writeAutoBackup() }, 3000)
     return () => window.clearTimeout(timer)
-  }, [data, today, workspace, startupActive])
+  }, [data, workspace, startupActive])
 
   const subscriptions = data?.subscriptions
   const settings = data?.settings

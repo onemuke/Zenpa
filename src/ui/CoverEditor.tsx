@@ -1,3 +1,4 @@
+import { StoredImage } from './StoredImage'
 import { useRef, useState, type CSSProperties } from 'react'
 import type { CoverCrop } from '../data/model'
 import { DialogPresence } from './animation'
@@ -11,7 +12,7 @@ export function coverStyle(crop = center) {
   return { '--cover-position': position, '--cover-zoom': crop.zoom } as CSSProperties
 }
 
-type Cover = { imageData?: string; coverCrop?: CoverCrop }
+type Cover = { imageId?: string; coverCrop?: CoverCrop }
 
 export function useCoverEditor(initial: Cover, kind: 'gear' | 'subscription') {
   const [cover, setCover] = useState(initial)
@@ -19,11 +20,11 @@ export function useCoverEditor(initial: Cover, kind: 'gear' | 'subscription') {
   const close = () => setPending(undefined)
   return {
     ...cover,
-    replaceImage: (imageData?: string) => setCover({ imageData }),
-    adjust: (imageData: string) => setPending(imageData === cover.imageData ? cover : { imageData }),
-    editor: <DialogPresence>{pending?.imageData && <CropSheet key="crop" src={pending.imageData}
+    replaceImage: (imageId?: string) => setCover({ imageId }),
+    adjust: (imageId: string) => setPending(imageId === cover.imageId ? cover : { imageId }),
+    editor: <DialogPresence>{pending?.imageId && <CropSheet key="crop" src={pending.imageId}
       initial={pending.coverCrop} kind={kind} close={close} save={coverCrop => {
-        setCover({ imageData: pending.imageData, coverCrop })
+        setCover({ imageId: pending.imageId, coverCrop })
         close()
       }} />}</DialogPresence>,
   }
@@ -59,7 +60,7 @@ function CropSheet({ src, initial, kind, close, save }: {
             zoom: origin.start.zoom,
           })
         }}>
-        <img className="binder-cover" src={src} style={coverStyle(crop)} alt="封面预览" draggable={false} />
+        <StoredImage className="binder-cover" imageId={src} style={coverStyle(crop)} alt="封面预览" draggable={false} />
       </div>
       <label>缩放<input type="range" min="1" max="4" step="0.01" value={crop.zoom}
         onChange={event => setCrop({ ...crop, zoom: event.currentTarget.valueAsNumber })} /></label>

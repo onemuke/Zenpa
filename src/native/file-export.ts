@@ -1,47 +1,62 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { Directory, Filesystem } from '@capacitor/filesystem'
 
 const nativeExport = registerPlugin<{
-  shareFile(options: { filename: string; content: string; mime: string; title: string }): Promise<{ filename: string }>
+  shareFile(options: { filename: string; cached: boolean; mime: string; title: string }): Promise<{ filename: string }>
 }>('NativeExport')
 
-function browserDownload(filename: string, content: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }))
-  const link = document.createElement('a')
-  link.download = filename
-  link.href = url
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+// Capacitor 的二进制写入使用 Base64 分块，避免整个 ZIP 同时跨桥。
+export async function writeBinary(path: string, blob: Blob, directory = Directory.Documents) {
+  const chunk = 768 * 1024
+  const temporary = path + '.tmp'
+  try {
+    for (let offset = 0; offset < blob.size; offset += chunk) {
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve((reader.result as string).split(',')[1])
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob.slice(offset, offset + chunk))
+      })
+      const options = { path: temporary, directory, data }
+      if (offset === 0) await Filesystem.writeFile({ ...options, recursive: true })
+      else await Filesystem.appendFile(options)
+    }
+    await Filesystem.rename({ from: temporary, to: path, directory })
+  } catch (error) {
+    await Filesystem.deleteFile({ path: temporary, directory }).catch(() => {})
+    throw error
+  }
 }
 
-export async function exportTextFile(filename: string, content: string, mime: string, title: string): Promise<string> {
+export function exportTextFile(filename: string, content: string, mime: string, title: string) {
+  return exportBinaryFile(filename, new Blob([content], { type: mime }), title)
+}
+
+export async function exportBinaryFile(filename: string, blob: Blob, title: string): Promise<string> {
   if (!Capacitor.isNativePlatform()) {
-    browserDownload(filename, content, mime)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.download = filename
+    link.href = url
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     return '已开始下载 ' + filename
   }
 
-  // 同时尝试在 Documents/Zenpa/ 留存一份，再拉起 Android 系统分享/保存面板。
-  let savedLocal = false
+  let cached = false
   try {
-    await Filesystem.writeFile({
-      path: 'Zenpa/' + filename,
-      data: content,
-      directory: Directory.Documents,
-      encoding: Encoding.UTF8,
-      recursive: true,
-    })
-    savedLocal = true
+    await writeBinary('Zenpa/' + filename, blob)
   } catch {
-    // 公共目录不可写时继续拉起系统分享，不阻塞导出。
+    await writeBinary('exports/' + filename, blob, Directory.Cache)
+    cached = true
   }
-
   try {
-    await nativeExport.shareFile({ filename, content, mime: mime.split(';')[0], title })
-    return savedLocal ? '已拉起分享，并同步存至 Documents/Zenpa/' : '已拉起系统分享'
+    await nativeExport.shareFile({ filename, cached, mime: blob.type.split(';')[0], title })
+    return cached ? '已拉起系统分享' : '已拉起分享，并同步存至 Documents/Zenpa/'
   } catch (error) {
-    if (savedLocal) return '已保存至 Documents/Zenpa/' + filename
+    if (!cached) return '已保存至 Documents/Zenpa/' + filename
     throw error
   }
 }

@@ -1,3 +1,4 @@
+import { referencedImages } from './image'
 import Dexie, { liveQuery } from 'dexie'
 import type { Table } from 'dexie'
 import { ICON_LIBRARY, categoryIconFallback, iconCatalog, iconKeys, isBrandIcon, isIconColor, isRecordIcon } from './icon-catalog'
@@ -40,6 +41,7 @@ const legacyLedgerTables = ['bills', 'categories', 'accounts', 'subscriptions', 
 const ledgerTables = [...legacyLedgerTables, 'gear'] as const
 
 class ZenpaDatabase extends Dexie {
+  declare images: Table<Blob, string>
   declare tags: Table<Stored<Tag>, string>
   declare templates: Table<Stored<Template>, string>
   declare budgets: Table<Stored<Budget>, string>
@@ -97,6 +99,12 @@ class ZenpaDatabase extends Dexie {
     })
     this.version(6).stores({ billUndo: 'bookId' })
     this.version(7).stores({ gear: 'id, bookId, kind, status' })
+    this.version(8).stores({
+      images: '',
+      bills: 'id, bookId, categoryId, accountId, *tagIds, imageId',
+      gear: 'id, bookId, kind, status, imageId',
+      subscriptions: 'id, bookId, categoryId, accountId, imageId',
+    })
     this.on('populate', transaction => {
       void transaction.table('categories').bulkAdd(defaultCategories.map(row => ({ ...row, bookId: MAIN_BOOK_ID })))
       void transaction.table('accounts').bulkAdd(defaultAccounts.map(row => ({ ...row, bookId: MAIN_BOOK_ID })))
@@ -107,6 +115,55 @@ class ZenpaDatabase extends Dexie {
 }
 
 const db = new ZenpaDatabase()
+const drafts = new Set<Map<string, Blob>>()
+
+function draftImage(id: string) {
+  for (const editor of drafts) if (editor.has(id)) return editor.get(id)
+}
+
+export const imageRepository = {
+  registerDrafts(editor: Map<string, Blob>) {
+    drafts.add(editor)
+    return () => { drafts.delete(editor) }
+  },
+  async get(id: string) { return draftImage(id) ?? db.images.get(id) },
+  async stats() {
+    let bytes = 0
+    let count = 0
+    await db.images.each(blob => { bytes += blob.size; count++ })
+    return { bytes, count }
+  },
+}
+
+async function storeImage(id?: string) {
+  if (!id || await db.images.where(':id').equals(id).count()) return
+  const blob = draftImage(id)
+  if (!blob) throw new Error('图片已失效，请重新选择')
+  await db.images.add(blob, id)
+}
+
+function undoImages(change?: BillUndoRecord) {
+  if (!change) return []
+  const linked = change.link && 'item' in change.link ? [change.link.item] : []
+  return [...change.before, ...change.after, ...linked].flatMap(row => row.imageId ? [row.imageId] : [])
+}
+
+// 在写事务结束前核对所有账本和撤销快照。仅清空账本时扫描全部图片键。
+async function removeUnused(candidates: string[]) {
+  if (!candidates.length) return
+  const ids = new Set(candidates)
+  for (const change of await db.billUndo.toArray()) {
+    for (const id of undoImages(change)) ids.delete(id)
+  }
+  for (const table of [db.bills, db.gear, db.subscriptions]) {
+    if (!ids.size) return
+    const used = await table.where('imageId').anyOf([...ids]).uniqueKeys()
+    for (const id of used) ids.delete(String(id))
+  }
+  if (ids.size) await db.images.bulkDelete([...ids])
+}
+
+const imageStores = [db.images, db.bills, db.gear, db.subscriptions, db.billUndo]
 const id = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
@@ -231,12 +288,14 @@ export function repositoryForBook(bookId: string) {
 
   async function rememberBillChange(kind: BillUndoInfo['kind'], before: Bill[], after: Bill[], link?: BillUndoRecord['link']) {
     const change = { id: id(), kind, count: Math.max(before.length, after.length) }
+    const previous = await db.billUndo.get(bookId)
     await db.billUndo.put({ ...change, bookId, before, after, link })
+    await removeUnused(undoImages(previous))
     return change
   }
 
   async function deleteBills(ids: string[], strict = true) {
-    return db.transaction('rw', db.bills, db.billUndo, async () => {
+    return db.transaction('rw', imageStores, async () => {
       const unique = [...new Set(ids)]
       const records = await db.bills.bulkGet(unique)
       const rows = records.filter((row): row is Stored<Bill> => row?.bookId === bookId)
@@ -248,7 +307,7 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function changeBillCategory(ids: string[], categoryId: string) {
-    return db.transaction('rw', db.bills, db.categories, db.billUndo, async () => {
+    return db.transaction('rw', [...imageStores, db.categories], async () => {
       const unique = [...new Set(ids)]
       if (!unique.length) return
       const category = await owned(db.categories, categoryId)
@@ -266,7 +325,7 @@ export function repositoryForBook(bookId: string) {
 
   async function updateBillNotes(ids: string[], note: string) {
     const trimmed = note.trim().slice(0, 200)
-    return db.transaction('rw', db.bills, db.billUndo, async () => {
+    return db.transaction('rw', imageStores, async () => {
       const unique = [...new Set(ids)]
       if (!unique.length) return
       const records = await db.bills.bulkGet(unique)
@@ -279,7 +338,7 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function undoBillChange(token: string) {
-    return db.transaction('rw', [db.bills, db.billUndo, db.accounts, db.categories, db.renewals, db.tags, db.gear, db.books, db.subscriptions], async () => {
+    return db.transaction('rw', [...imageStores, db.accounts, db.categories, db.renewals, db.tags, db.books], async () => {
       const change = await db.billUndo.get(bookId)
       if (!change || change.id !== token) throw new Error('这项操作已无法撤销')
       const after = new Map(change.after.map(row => [row.id, row]))
@@ -332,6 +391,7 @@ export function repositoryForBook(bookId: string) {
         }
       }
       await db.billUndo.delete(bookId)
+      await removeUnused(undoImages(change))
       return change.kind
     })
   }
@@ -341,11 +401,12 @@ export function repositoryForBook(bookId: string) {
     checkAmount(amountFen)
     if (!validDate(date)) throw new Error('请选择有效的账单日期')
 
-    const stores = [db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo, db.gear,
+    const stores = [...imageStores, db.categories, db.accounts, db.renewals, db.tags, db.templates,
       ...(monthlyReminder ? [db.books] : [])]
     return db.transaction('rw', stores, async () => {
+      await storeImage(input.imageId)
       const fields: BillInput = { itemId: input.itemId, amountFen, type, categoryId, accountId, date, note }
-      if (input.imageData) fields.imageData = input.imageData
+      if (input.imageId) fields.imageId = input.imageId
       if (input.excludeBudget) fields.excludeBudget = true
       if (input.tagIds !== undefined) {
         const tagIds = [...new Set(input.tagIds)]
@@ -381,7 +442,7 @@ export function repositoryForBook(bookId: string) {
         if (await owned(db.renewals, current.id)) await db.renewals.update(current.id, { amountFen, paidDate: date })
       }
       const updated = { ...withoutBook(current), ...fields }
-      if (Object.hasOwn(input, 'imageData') && !input.imageData) delete updated.imageData
+      if (Object.hasOwn(input, 'imageId') && !input.imageId) delete updated.imageId
       if (Object.hasOwn(input, 'excludeBudget') && !input.excludeBudget) delete updated.excludeBudget
       await db.bills.put(scoped(updated))
       // 若账单关联了装备买入/出售，同步更新对应金额与日期。
@@ -408,8 +469,7 @@ export function repositoryForBook(bookId: string) {
     const { date, amountFen, categoryId, accountId } = input
     if (date > localDate()) throw new Error('请选择今天或之前的日期')
     if (input.type !== (link.type === 'sale' ? 'income' : 'expense')) throw new Error('请选择对应的收支分类')
-    const stores = [db.bills, db.billUndo, db.categories, db.accounts, db.renewals, db.books, ...(link.type === 'renew' || link.type === 'subscribe'
-      ? [db.subscriptions] : [db.gear, db.tags, db.templates])]
+    const stores = [...imageStores, db.categories, db.accounts, db.renewals, db.books, db.tags, db.templates]
     return db.transaction('rw', stores, async () => {
       if (link.type === 'renew' || link.type === 'subscribe') {
         if (link.type === 'subscribe' && await inBook(db.subscriptions).filter(row =>
@@ -462,10 +522,12 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function deleteGear(gearId: string) {
-    await db.transaction('rw', db.gear, async () => {
-      if (!await owned(db.gear, gearId)) return
+    await db.transaction('rw', imageStores, async () => {
+      const current = await owned(db.gear, gearId)
+      if (!current) return
       await inBook(db.gear).filter(row => row.parentId === gearId).modify({ parentId: undefined })
       await db.gear.delete(gearId)
+      if (current.imageId) await removeUnused([current.imageId])
     })
   }
 
@@ -482,7 +544,7 @@ export function repositoryForBook(bookId: string) {
     if (status === 'sold') {
       if (soldFen !== 0) checkAmount(soldFen ?? 0)
     }
-    return db.transaction('rw', [db.gear, db.books, db.bills, db.categories, db.accounts, db.renewals, db.tags, db.templates, db.billUndo], async () => {
+    return db.transaction('rw', [...imageStores, db.books, db.categories, db.accounts, db.renewals, db.tags, db.templates], async () => {
       const book = await db.books.get(bookId)
       if (!book) throw new Error('找不到当前账本')
       if (!(book.gearCategories ?? defaultGearCategories).some(row => row.id === kind)) throw new Error('请选择装备分类')
@@ -554,7 +616,9 @@ export function repositoryForBook(bookId: string) {
       if (options.syncSale && status === 'sold' && endDate && (!item.soldBillId || !await owned(db.bills, item.soldBillId))) {
         item.soldBillId = await recordGearBill('income', soldFen ?? 0, endDate)
       }
+      await storeImage(item.imageId)
       await db.gear.put(scoped(item))
+      if (current?.imageId && current.imageId !== item.imageId) await removeUnused([current.imageId])
       return item
     })
   }
@@ -836,7 +900,7 @@ export function repositoryForBook(bookId: string) {
       throw new Error('总期数须为 1 到 600 的整数')
     }
 
-    return db.transaction('rw', db.subscriptions, db.categories, db.accounts, db.renewals, async () => {
+    return db.transaction('rw', [...imageStores, db.categories, db.accounts, db.renewals], async () => {
       const current = existing && await owned(db.subscriptions, existing.id)
       if (existing && !current) throw new Error('这项契约已删除')
       await checkReferences(input.categoryId, input.accountId, 'expense', input.status === 'active' ? undefined : current?.accountId, input.itemId)
@@ -852,24 +916,28 @@ export function repositoryForBook(bookId: string) {
       const renewalDay = current?.nextRenewalDate === input.nextRenewalDate && (current.period !== '30d' || input.period === '30d')
         ? current.renewalDay : Number(input.nextRenewalDate.slice(8))
       const item = { ...input, ...savedIcon(input), icon: input.icon, name, id: current?.id ?? id(), renewalDay }
-      const imageData = Object.hasOwn(input, 'imageData') ? input.imageData : current?.imageData
-      if (imageData !== undefined) item.imageData = imageData
-      else delete item.imageData
+      const imageId = Object.hasOwn(input, 'imageId') ? input.imageId : current?.imageId
+      if (imageId !== undefined) item.imageId = imageId
+      else delete item.imageId
       if (item.status === 'active') nextRenewal(item.nextRenewalDate, item.period, renewalDay)
+      await storeImage(item.imageId)
       await db.subscriptions.put(scoped(item))
+      if (current?.imageId && current.imageId !== item.imageId) await removeUnused([current.imageId])
       return item
     })
   }
 
   async function deleteSubscription(item: Subscription) {
-    await db.transaction('rw', db.subscriptions, db.renewals, async () => {
-      if (!await owned(db.subscriptions, item.id)) return
+    await db.transaction('rw', [...imageStores, db.renewals], async () => {
+      const current = await owned(db.subscriptions, item.id)
+      if (!current) return
       await db.renewals.where('subscriptionId').equals(item.id).delete()
       await db.subscriptions.delete(item.id)
+      if (current.imageId) await removeUnused([current.imageId])
     })
   }
 
-  async function updateSubscription(id: string, changes: Partial<Pick<Subscription, 'status' | 'lastUsedDate' | 'imageData'>>) {
+  async function updateSubscription(id: string, changes: Partial<Pick<Subscription, 'status' | 'lastUsedDate'>>) {
     await db.transaction('rw', db.subscriptions, db.accounts, db.books, async () => {
       const current = await owned(db.subscriptions, id)
       if (!current) throw new Error('这项契约已删除')
@@ -896,7 +964,8 @@ export function repositoryForBook(bookId: string) {
     const today = localDate()
     if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
     if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
-    return db.transaction('rw', [db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, db.books], async () => {
+    return db.transaction('rw', [db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, db.books, db.images], async () => {
+      await storeImage(entry?.imageId)
       const current = await owned(db.subscriptions, selected.id)
       if (!current || current.status !== 'active') throw new Error('请先将契约设为使用中')
       const dueDate = selected.nextRenewalDate
@@ -915,7 +984,7 @@ export function repositoryForBook(bookId: string) {
       const nextDate = nextRenewal(dueDate, current.period, current.renewalDay)
       const bill: Bill = {
         id: id(), subscriptionId: current.id, source: 'subscription', type: 'expense', amountFen,
-        categoryId: current.categoryId, accountId, date: paidDate, itemId: entry?.itemId ?? current.itemId, imageData: entry?.imageData,
+        categoryId: current.categoryId, accountId, date: paidDate, itemId: entry?.itemId ?? current.itemId, imageId: entry?.imageId,
         note: entry?.note || current.name + (current.note ? ' · ' + current.note : ''), createdAt: new Date().toISOString(),
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
@@ -984,9 +1053,10 @@ export function repositoryForBook(bookId: string) {
 
   async function clearBookData() {
     const clearTables = [db.bills, db.gear, db.transfers, db.budgets, db.subscriptions, db.renewals, db.tags, db.templates]
-    await db.transaction('rw', [...clearTables, db.billUndo], async () => {
+    await db.transaction('rw', [...clearTables, db.billUndo, db.images], async () => {
       await Promise.all(clearTables.map(table => table.where('bookId').equals(bookId).delete()))
       await db.billUndo.delete(bookId)
+      await removeUnused(await db.images.toCollection().primaryKeys())
     })
   }
 
@@ -1173,9 +1243,29 @@ async function createWorkspaceBackup(): Promise<WorkspaceBackup> {
   })
 }
 
-async function restoreWorkspace(data: WorkspaceBackup) {
-  await db.transaction('rw', [...tables, db.billUndo], async () => {
-    await Promise.all([...tables, db.billUndo].map(table => table.clear()))
+async function backupFiles(existing = new Set<string>()) {
+  return db.transaction('r', [...tables, db.images], async () => {
+    const data = await createWorkspaceBackup()
+    const ids = [...referencedImages(data)].filter(id => !existing.has(id))
+    const blobs = await db.images.bulkGet(ids)
+    const images = new Map<string, Blob>()
+    ids.forEach((id, i) => {
+      const blob = blobs[i]
+      if (!blob) throw new Error('本地图片缺失，无法完成备份')
+      images.set(id, blob)
+    })
+    return { data, images }
+  })
+}
+
+async function restoreWorkspace(data: WorkspaceBackup, images = new Map<string, Blob>()) {
+  await db.transaction('rw', [...tables, db.billUndo, db.images], async () => {
+    await Promise.all([...tables, db.billUndo, db.images].map(table => table.clear()))
+    for (const id of referencedImages(data)) {
+      const blob = images.get(id)
+      if (!blob) throw new Error('备份缺少图片')
+      await db.images.add(blob, id)
+    }
     for (const { id: bookId, data: snapshot, ...book } of data.books) {
       for (const key of ledgerTables) {
         const store = db.table(key)
@@ -1236,7 +1326,7 @@ async function activateDefaultBook() {
 }
 
 export const workspaceRepository = {
-  readWorkspace, createWorkspaceBackup, restoreWorkspace, saveBook, switchBook, rememberSearch, setDefaultBook, activateDefaultBook,
+  readWorkspace, createWorkspaceBackup, backupFiles, restoreWorkspace, saveBook, switchBook, rememberSearch, setDefaultBook, activateDefaultBook,
   observeSearch: (next: (rows: SearchBill[]) => void, error: (cause: unknown) => void) =>
     liveQuery(readSearch).subscribe({ next, error }),
   observe: (next: (data: Workspace) => void, error: (cause: unknown) => void) =>

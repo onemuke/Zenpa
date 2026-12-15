@@ -5,7 +5,7 @@ import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
-import { compressBillImage } from '../data/image'
+import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
@@ -48,7 +48,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [excludeBudget, setExcludeBudget] = useState(!!bill?.excludeBudget)
   const [noteFocused, setNoteFocused] = useState(false)
-  const [imageData, setImageData] = useState(bill?.imageData)
+  const [imageId, setImageId] = useState(bill?.imageId)
   const [templateId, setTemplateId] = useState(preset?.templateId)
   const [panel, setPanel] = useState<'date' | 'image-source' | 'image-preview' | 'delete' | 'gear' | 'templates' | 'sale' | 'contract'>()
   const [link, setLink] = useState<EntryLink | undefined>(() => {
@@ -99,7 +99,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const today = localDate()
   const changed = bill && (itemId !== bill.itemId || type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
-    || imageData !== bill.imageData || excludeBudget !== !!bill.excludeBudget)
+    || imageId !== bill.imageId || excludeBudget !== !!bill.excludeBudget)
   const project = itemOf(category, itemId)
   const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
   const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
@@ -259,7 +259,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     } else {
       setNote(next.gear.name)
       setDate(next.gear.purchaseDate)
-      setImageData(next.gear.imageData)
+      setImageId(next.gear.imageId)
       prefill(next.gear.priceFen)
     }
     focusAmount()
@@ -279,7 +279,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (!chosenAccount) throw new Error('请选择账户')
       if (!validDate(date)) throw new Error('请选择日期')
       const input = {
-        type, categoryId: category.id, itemId, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageData,
+        type, categoryId: category.id, itemId, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageId,
         excludeBudget: type === 'expense' ? excludeBudget : false,
         tagIds: templateId ? data.templates.find(row => row.id === templateId)?.tagIds : undefined,
       }
@@ -390,10 +390,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     })
   }
 
+  const pickBlob = useImagePicker()
+
   function attachImage(file: File) {
     if (task.busy || imageTask.busy) return
     setPanel(undefined)
-    void imageTask.run(async () => setImageData(await compressBillImage(file)))
+    void imageTask.run(async () => setImageId(await pickBlob(file)))
   }
 
   return <>
@@ -509,9 +511,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               }}
               onChange={event => setNote(event.currentTarget.value)} />
             <button type="button" className="editor-image-button" disabled={imageTask.busy}
-              aria-label={imageData ? '查看图片备注' : '添加图片备注'}
-              onClick={() => setPanel(imageData ? 'image-preview' : 'image-source')}>
-              {imageData ? <img src={imageData} alt="" /> : <RecordIcon name="camera" size={22} />}
+              aria-label={imageId ? '查看图片备注' : '添加图片备注'}
+              onClick={() => setPanel(imageId ? 'image-preview' : 'image-source')}>
+              {imageId ? <StoredImage imageId={imageId} alt="" /> : <RecordIcon name="camera" size={22} />}
             </button>
           </div>
           {hasSuggestions && <m.div className="editor-suggestions note-suggestions" role="group" aria-label="备注推荐"
@@ -540,9 +542,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         select={selectLink} close={closePanel} direct={unlink} />}
       {panel === 'gear' && gearChoice && <GearEditor key="purchase" data={data} today={today} kind={gearChoice} close={closePanel}
         notify={text => setToast({ text })} draft={{
+          pickBlob,
           gear: {
-            ...(link?.type === 'purchase' ? link.gear : { name: note }), priceFen: amount ?? undefined, purchaseDate: date, imageData,
-            coverCrop: link?.type === 'purchase' && link.gear.imageData === imageData ? link.gear.coverCrop : undefined,
+            ...(link?.type === 'purchase' ? link.gear : { name: note }), priceFen: amount ?? undefined, purchaseDate: date, imageId,
+            coverCrop: link?.type === 'purchase' && link.gear.imageId === imageId ? link.gear.coverCrop : undefined,
           },
           select: gear => selectLink({ type: 'purchase', gear }),
         }} />}
@@ -570,10 +573,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         </label>
       </div>
     </Sheet>}</DialogPresence>
-    <DialogPresence>{panel === 'image-preview' && imageData && <Sheet key="image-preview" title="图片备注" close={() => setPanel(undefined)}>
-      <div className="sheet-scroll bill-image-preview"><img src={imageData} alt="账单备注图片" /></div>
+    <DialogPresence>{panel === 'image-preview' && imageId && <Sheet key="image-preview" title="图片备注" close={() => setPanel(undefined)}>
+      <div className="sheet-scroll bill-image-preview"><StoredImage imageId={imageId} alt="账单备注图片" /></div>
       <footer className="sheet-footer">
-        <button className="secondary-button danger-text" type="button" onClick={() => { setImageData(undefined); setPanel(undefined) }}>
+        <button className="secondary-button danger-text" type="button" onClick={() => { setImageId(undefined); setPanel(undefined) }}>
           <Icon name="delete" size={18} />删除图片
         </button>
       </footer>

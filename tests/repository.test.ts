@@ -1,4 +1,6 @@
 import Dexie from 'dexie'
+import { createZip, readZip } from '../src/data/archive'
+import { imageHash } from '../src/data/image'
 import { assetPositions, assetTrend } from '../src/data/assets'
 import { accountBalances, creditPosition } from '../src/data/balances'
 import { initialMapping, parseCsv, reviewCsvBatch } from '../src/data/csv'
@@ -8,7 +10,7 @@ import { emptyFilters, queryBills } from '../src/data/bill-query'
 import { createBackup, createCsv, readBackup } from '../src/data/backup'
 import { summarize } from '../src/data/format'
 import { MAIN_BOOK_ID } from '../src/data/model'
-import { repositoryForBook, workspaceRepository } from '../src/data/repository'
+import { imageRepository, repositoryForBook, workspaceRepository } from '../src/data/repository'
 
 const repository = repositoryForBook(MAIN_BOOK_ID)
 
@@ -65,15 +67,13 @@ export async function runTests(groups: string[]) {
     catch (error) { results.push({ name, error: (error as Error).stack ?? String(error) }) }
   }
 
-  await test('A', '原地升级 v1 IndexedDB 和读取 v1 JSON', async () => {
+  await test('A', '原地升级 v1 IndexedDB 并拒绝旧版 JSON', async () => {
     const live = await repository.readSnapshot()
     equal(live.bills[0].id, 'old-bill')
     equal(live.accounts.find(row => row.id === 'wechat')?.type, 'wechat')
     equal(live.accounts.find(row => row.id === 'wechat')?.initialBalanceFen, 8000)
     equal(live.transfers.length, 0)
-    const restored = readBackup(legacyBackup).books[0].data
-    equal(restored.bills[0].note, '旧数据')
-    equal(restored.accounts[0].disabled, false)
+    await rejects(async () => readBackup(legacyBackup), '不兼容')
   })
   await test('A', '转账、账单与信用卡余额准确回算', async () => {
     const credit = await repository.saveAccount({ name: '信用卡', type: 'credit', icon: 'credit', disabled: false, initialBalanceFen: -200, creditLimitFen: 10000 })
@@ -193,23 +193,29 @@ export async function runTests(groups: string[]) {
     await rejects(() => other.saveBill({ ...expense, accountId: first.settings.defaultAccountId }), '请选择有效的账户')
     await rejects(() => other.saveBill({ ...expense, categoryId: 'old-food' }), '请选择对应')
     await rejects(() => other.saveBill(expense, first.bills[0]), '这笔账单已删除')
-    const newBill = await other.saveBill(expense)
+    const photo = await new Promise<Blob>(resolve => document.createElement('canvas').toBlob(blob => resolve(blob!), 'image/webp'))
+    const imageId = await imageHash(photo)
+    const release = imageRepository.registerDrafts(new Map([[imageId, photo]]))
+    const newBill = await other.saveBill({ ...expense, imageId })
+    release()
     await repository.deleteBill(newBill.id)
     equal((await other.readSnapshot()).bills[0].id, newBill.id)
     await other.saveBudget({ month: '2025-03', categoryId: '', amountFen: 1500 })
     await repository.saveBudget({ month: '2025-03', categoryId: '', amountFen: 500 })
     equal((await other.readSnapshot()).budgets[0].amountFen, 1500)
     equal((await repository.readSnapshot()).budgets.find(row => row.categoryId === '')?.amountFen, 500)
-    const backup = readBackup(createBackup(await workspaceRepository.createWorkspaceBackup()))
+    const { data: backup, images } = await readZip(await createZip(await workspaceRepository.backupFiles()))
+    equal(images.size, 1)
     equal(backup.books.length, 2)
     await workspaceRepository.switchBook(MAIN_BOOK_ID)
-    await workspaceRepository.restoreWorkspace(backup)
+    await workspaceRepository.restoreWorkspace(backup, images)
+    equal(await imageHash((await imageRepository.get(imageId))!), imageId)
     equal((await workspaceRepository.readWorkspace()).activeBookId, trip.id)
     equal((await repositoryForBook(trip.id).readSnapshot()).bills[0].amountFen, 1250)
     equal((await repository.readSnapshot()).bills[0].amountFen, 100)
     const invalid = structuredClone(backup)
     invalid.books[0].data.bills.push(invalid.books[0].data.bills[0])
-    await rejects(() => workspaceRepository.restoreWorkspace(invalid), 'ConstraintError')
+    await rejects(() => workspaceRepository.restoreWorkspace(invalid, images), 'ConstraintError')
     equal((await repository.readSnapshot()).bills[0].amountFen, 100)
     equal((await repositoryForBook(trip.id).readSnapshot()).bills[0].amountFen, 1250)
   })

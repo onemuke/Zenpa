@@ -1,3 +1,4 @@
+import { StoredImage } from '../ui/StoredImage'
 import { coverStyle } from '../ui/CoverEditor'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { money } from '../data/format'
@@ -30,7 +31,7 @@ function GearArt({ item, category }: { item: GearItem; category: GearCategory })
   return <span className="binder-art gear-art" style={{
     '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink,
   } as CSSProperties}>
-    {item.imageData ? <img className="binder-cover" style={coverStyle(item.coverCrop)} src={item.imageData} loading="lazy" alt="" /> : <>
+    {item.imageId ? <StoredImage className="binder-cover" style={coverStyle(item.coverCrop)} imageId={item.imageId} alt="" /> : <>
       <span className="binder-watermark"><RecordIcon name={id} size={120} /></span>
       <span className="binder-emblem"><RecordIcon name={id} size={72} /></span>
     </>}

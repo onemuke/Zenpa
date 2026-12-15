@@ -4,15 +4,16 @@ import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from
 import type { ChangeEvent, CSSProperties } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
-import { createBackup, createCsv, readBackup } from '../data/backup'
+import { createZip, readZip, type BackupFiles } from '../data/archive'
+import { createCsv } from '../data/backup'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
 import { defaultCnyRates, getCnyRates, inputAmount, localDate, money, parseAmount, resetCnyRates, saveCnyRates } from '../data/format'
-import { workspaceRepository } from '../data/repository'
+import { imageRepository, workspaceRepository } from '../data/repository'
 import { APP_VERSION, billTypeLabels } from '../data/model'
-import type { BillType, Category, CategoryItem, Currency, MonthlyReminder, Snapshot, WorkspaceBackup } from '../data/model'
+import type { BillType, Category, CategoryItem, Currency, MonthlyReminder, Snapshot } from '../data/model'
 import { getAutoBackupState, listAutoBackups, observeAutoBackup, readAutoBackupFile, writeAutoBackup, type AutoBackupFile } from '../native/auto-backup'
-import { exportTextFile } from '../native/file-export'
+import { exportBinaryFile, exportTextFile } from '../native/file-export'
 import { checkNotificationDiagnostics, notificationPermissionEvent, requestZenpaNotifications, sendTestNotification, type NotificationDiagnostics } from '../native/notifications'
 import { setPrivacyMode, setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/preferences'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
@@ -175,7 +176,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
   const repository = useRepository()
   const backup = useSyncExternalStore(observeAutoBackup, getAutoBackupState)
   const autoTask = useAction()
-  const [restore, setRestore] = useState<WorkspaceBackup | null>(null)
+  const [restore, setRestore] = useState<BackupFiles | null>(null)
   const [clearConfirm, setClearConfirm] = useState(false)
   const [autoFiles, setAutoFiles] = useState<AutoBackupFile[]>([])
   const [operation, setOperation] = useState('')
@@ -188,15 +189,14 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
     void listAutoBackups().then(setAutoFiles)
   }, [isNative, backup.at])
 
-  const storageStats = useMemo(() => {
-    let images = 0
-    let imageBytes = 0
-    for (const row of data.bills) if (row.imageData) { images++; imageBytes += row.imageData.length }
-    for (const row of data.gear) if (row.imageData) { images++; imageBytes += row.imageData.length }
-    for (const row of data.subscriptions) if (row.imageData) { images++; imageBytes += row.imageData.length }
-    const estimatedMb = (imageBytes + data.bills.length * 220 + data.gear.length * 260) / (1024 * 1024)
-    return { bills: data.bills.length, images, mb: estimatedMb < 0.1 ? '< 0.1 MB' : estimatedMb.toFixed(1) + ' MB' }
-  }, [data.bills, data.gear, data.subscriptions])
+  const [storage, setStorage] = useState({ bytes: 0, count: 0 })
+  useEffect(() => {
+    let active = true
+    void imageRepository.stats().then(stats => { if (active) setStorage(stats) })
+    return () => { active = false }
+  }, [data])
+  const dataBytes = useMemo(() => new Blob([JSON.stringify(data)]).size, [data])
+  const storageMb = (storage.bytes + dataBytes) / (1024 * 1024)
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -204,7 +204,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
     if (!file) return
     void task.run(async () => {
       setOperation('正在检查备份文件…')
-      setRestore(readBackup(await file.text()))
+      setRestore(await readZip(file))
     })
   }
   return (
@@ -215,10 +215,9 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在准备备份…')
-            const message = await exportTextFile(
-              `钱波-备份-${localDate()}.json`,
-              createBackup(await workspaceRepository.createWorkspaceBackup()),
-              'application/json;charset=utf-8',
+            const message = await exportBinaryFile(
+              `钱波-备份-${localDate()}.zip`,
+              await createZip(await workspaceRepository.backupFiles()),
               '分享或保存钱波备份',
             )
             notify(message)
@@ -228,9 +227,9 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={() => fileInput.current?.click()}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>恢复备份</strong><small>选择钱波 JSON 备份文件</small></span>
+          <span className="row-copy"><strong>恢复备份</strong><small>选择钱波 ZIP 备份文件</small></span>
         </button>
-        <input ref={fileInput} type="file" hidden accept={isNative ? undefined : '.json,application/json,text/plain'} onChange={pick} />
+        <input ref={fileInput} type="file" hidden accept={isNative ? undefined : '.zip,application/zip'} onChange={pick} />
       </section>
       <section className="card profile-menu">
         <h2 className="manage-label">账单表格</h2>
@@ -277,7 +276,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
             <button type="button" className="secondary-button" disabled={task.busy}
               onClick={() => void task.run(async () => {
                 setOperation('正在读取自动备份…')
-                setRestore(readBackup(await readAutoBackupFile(file.name)))
+                setRestore(await readAutoBackupFile(file.name))
               })}>恢复</button>
           </div>)}
         </div>}
@@ -285,7 +284,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
       <section className="card settings-card settings-group backup-storage">
         <div className="version-row">
           <span>本地数据占用</span>
-          <span>{storageStats.bills} 笔 · {storageStats.images} 图 · {storageStats.mb}</span>
+          <span>{data.bills.length} 笔 · {storage.count} 图 · {storageMb < 0.1 ? '< 0.1' : storageMb.toFixed(1)} MB</span>
         </div>
         <button type="button" className="secondary-button danger-text backup-clear-button" disabled={task.busy}
           onClick={() => setClearConfirm(true)}>
@@ -296,9 +295,9 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
       {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
         description={'此设备上的本地数据将被备份替换。备份包含 '
-          + restore.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
+          + restore.data.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
-        action={async () => { await workspaceRepository.restoreWorkspace(restore); notify('账本已恢复') }} />}</DialogPresence>
+        action={async () => { await workspaceRepository.restoreWorkspace(restore.data, restore.images); notify('账本已恢复') }} />}</DialogPresence>
       <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空当前账本全部数据？"
         description={`将清空 ${data.bills.length} 笔账单以及契约、装备、预算和模板（保留分类与设置），建议先保存一份备份。`}
         actionLabel="确认清空" close={() => setClearConfirm(false)}

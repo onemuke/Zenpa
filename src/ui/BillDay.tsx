@@ -1,3 +1,4 @@
+import { StoredImage } from './StoredImage'
 import { m } from 'motion/react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -181,7 +182,7 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
           </span>
           {description && <small>{description}</small>}
         </span>
-        {bill.imageData && <img className="bill-thumbnail" src={bill.imageData} alt="" loading="lazy" />}
+        {bill.imageId && <StoredImage className="bill-thumbnail" imageId={bill.imageId} alt="" />}
       </button>
       <button className={'row-money ' + bill.type} data-long={amount.length >= 12 || undefined} type="button" aria-label={'修改金额 ' + title + ' ' + prefix + amount}
         onClick={() => activate(() => actions.edit(bill, 'amount'))}>
