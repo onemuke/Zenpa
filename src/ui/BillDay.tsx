@@ -1,3 +1,4 @@
+import { BillImagePreview } from './BillImagePreview'
 import { StoredImage } from './StoredImage'
 import { m } from 'motion/react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -7,7 +8,7 @@ import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
 import { isRecordIcon } from '../data/icon-catalog'
 import { CategoryBadge, Icon, IconBadge } from './icons'
-import { motionTime, useAnimationPreference } from './animation'
+import { DialogPresence, motionTime, useAnimationPreference } from './animation'
 import { usePrivacyMode } from '../native/preferences'
 import { triggerFeedback } from '../native/feedback'
 import gearIcon from '../assets/nav/gear.svg'
@@ -21,18 +22,20 @@ const billMarks = {
 type BillMark = keyof typeof billMarks
 
 export type LedgerActions = {
-  add: (date: string) => void; edit: (bill: Bill, field: 'category' | 'amount') => void
+  add: (date: string) => void; editAmount: (bill: Bill) => void
   repeat: (bill: Bill) => void; remove: (bill: Bill) => void; busy: boolean
   highlight?: string
 }
 
 type SwipeActions = LedgerActions & {
+  preview: (imageId: string) => void
   setOpen: (id?: string) => void
 }
 
 export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, today, editBill, actions }: {
   emptyDate?: string; bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; actions: LedgerActions
 }) {
+  const [previewId, preview] = useState<string>()
   const [openId, setOpen] = useState<string>()
   useEffect(() => {
     if (!openId) return
@@ -64,12 +67,13 @@ export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, tod
     }
     return [...groups]
   }, [bills, emptyDate])
-  const swipeActions = useMemo(() => ({ ...actions, setOpen }), [actions])
+  const swipeActions = useMemo(() => ({ ...actions, setOpen, preview }), [actions])
   const openDate = openId && bills.find(row => row.id === openId)?.date
   return <div className="ledger-days" aria-label="流水明细">
     {days.map(([date, records]) =>
       <BillDay key={date} date={date} bills={records} categories={categories} today={today} editBill={editBill}
         entrances={entrances} gearMarks={gearMarks} actions={swipeActions} openId={date === openDate ? openId : undefined} />)}
+    <DialogPresence>{previewId && <BillImagePreview imageId={previewId} close={() => preview(undefined)} />}</DialogPresence>
   </div>
 })
 
@@ -82,10 +86,13 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
   const { reduced } = useAnimationPreference()
   const privacy = usePrivacyMode()
   const day = summarize(bills)
+  const [monthDay, weekday] = date === today
+    ? [shortDate(date), '今天']
+    : dayLabel(date, true).replace('星期', '周').split(' ')
   return <section className="card bill-day" data-today={date === today || undefined} data-empty={!bills.length || undefined}>
     <header>
       <h3>
-        <span className="bill-day-date">{date === today ? shortDate(date) + ' 今天' : dayLabel(date, true).replace('星期', '周')}</span>
+        <span className="bill-day-date">{monthDay} <small>{weekday}</small></span>
       </h3>
       <div className="bill-day-totals">
         {!bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
@@ -147,6 +154,7 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
     setDrag(undefined)
     if (start?.locked) actions.setOpen(event.type === 'pointerup' && start.shift <= -actionWidth / 3 ? bill.id : undefined)
   }
+  const imageId = bill.imageId
   function activate(action: () => void) {
     if (open) actions.setOpen(undefined)
     else action()
@@ -169,10 +177,9 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
         pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: shift, shift, locked: false }
       }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
-      <button className="ledger-row-category" type="button" aria-label={'修改分类 ' + title}
-        onClick={() => activate(() => actions.edit(bill, 'category'))}>
+      <span className="ledger-row-category" aria-hidden="true">
         {isRecordIcon(itemIcon) ? <IconBadge appearance={{ icon: itemIcon }} /> : <CategoryBadge category={category} type={bill.type} />}
-      </button>
+      </span>
       <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title + (mark ? '，' + billMarks[mark].label : '')}
         onClick={() => activate(() => editBill(bill))}>
         <span className="row-copy">
@@ -182,11 +189,14 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
           </span>
           {description && <small>{description}</small>}
         </span>
-        {bill.imageId && <StoredImage className="bill-thumbnail" imageId={bill.imageId} alt="" />}
       </button>
+      {imageId && <button type="button" className="ledger-row-photo" aria-label={'查看图片 ' + title}
+        onClick={() => activate(() => actions.preview(imageId))}>
+        <StoredImage className="bill-thumbnail" imageId={imageId} alt="" draggable={false} />
+      </button>}
       <button className={'row-money ' + bill.type} data-long={amount.length >= 12 || undefined} type="button" aria-label={'修改金额 ' + title + ' ' + prefix + amount}
-        onClick={() => activate(() => actions.edit(bill, 'amount'))}>
-        {prefix && <span>{prefix}</span>}{amount}
+        onClick={() => activate(() => actions.editAmount(bill))}>
+        <bdi>{prefix && <span>{prefix}</span>}{amount}</bdi>
       </button>
     </div>
   </m.div>

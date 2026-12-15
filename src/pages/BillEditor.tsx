@@ -5,13 +5,14 @@ import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
+import { BillImagePreview } from '../ui/BillImagePreview'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
 import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
-import { DialogPresence, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
+import { DialogPresence, entryMotion, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Sheet, useAction, useEventCallback } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
@@ -406,7 +407,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   return <>
-    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight>
+    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight
+      variants={bill ? undefined : entryMotion}>
       <form className="editor-form"
         onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
         onPaste={event => {
@@ -449,16 +451,16 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           animate={{ y: '0%' }} exit={{ y: '100%' }}
           transition={{ duration: reduced ? 0 : panelDuration }}>
           {hasTabs && <div key={'tabs-' + category.id} className="editor-tabs" role="group" aria-label="记账附加项">
-            {!bill && (link ? <>
-              {link.type === 'schedule' ? <span className="editor-tab editor-tab-linked"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
-                : <button type="button" className="editor-tab editor-tab-linked"
+            {!bill && (link ? <div className="editor-tab editor-tab-group" data-kind={link.type}>
+              {link.type === 'schedule' ? <span className="editor-tab-main"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
+                : <button type="button" className="editor-tab-main"
                   onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
                   <Icon name="check-circle" size={14} active /><span>{linkLabel}</span>
                 </button>}
-              <button type="button" className="editor-tab editor-tab-unlink" aria-label="取消关联" onClick={unlink}>
-                <Icon name="close" size={14} />
+              <button type="button" className="editor-tab-close" aria-label="取消关联" onClick={unlink}>
+                <Icon name="close" size={13} />
               </button>
-            </> : <>
+            </div> : <>
               {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
                 onClick={() => selectLink({ type: 'schedule', schedule })}>
                 <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + money(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
@@ -588,14 +590,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       if (link?.type === 'schedule' && !value.startsWith(month)) setLink(undefined)
       setDate(value)
     }} close={() => setPanel(undefined)} />}</DialogPresence>
-    <DialogPresence>{panel === 'image-preview' && imageId && <Sheet key="image-preview" title="图片备注" close={() => setPanel(undefined)}>
-      <div className="sheet-scroll bill-image-preview"><StoredImage imageId={imageId} alt="账单备注图片" /></div>
-      <footer className="sheet-footer">
-        <button className="secondary-button danger-text" type="button" onClick={() => { setImageId(undefined); setPanel(undefined) }}>
-          <Icon name="delete" size={18} />删除图片
-        </button>
-      </footer>
-    </Sheet>}</DialogPresence>
+    <DialogPresence>{panel === 'image-preview' && imageId && <BillImagePreview imageId={imageId}
+      close={() => setPanel(undefined)} remove={() => { setImageId(undefined); setPanel(undefined) }} />}</DialogPresence>
     <DialogPresence>{bill && panel === 'delete' && <Confirm key="bill-delete" title="删除这笔账单？"
       description={<>
         <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, money(bill.amountFen)].filter(Boolean).join(' · ')}</strong>

@@ -23,6 +23,7 @@ import { triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
 import { skipStartupEnabled } from './native/preferences'
+import { QuickBillEdit } from './ui/QuickBillEdit'
 import { Startup } from './ui/Startup'
 import { EntryTemplateSheet } from './pages/EntryChoices'
 import { BillEditor } from './pages/BillEditor'
@@ -33,7 +34,6 @@ import { errorText, useAction, useEventCallback } from './ui/controls'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
 const GlobalSearch = lazy(() => import('./ui/GlobalSearch').then(module => ({ default: module.GlobalSearch })))
-const QuickBillEdit = lazy(() => import('./ui/QuickBillEdit').then(module => ({ default: module.QuickBillEdit })))
 const Calendar = lazy(() => import('./pages/Calendar').then(module => ({ default: module.Calendar })))
 const Budgets = lazy(() => import('./pages/Budgets').then(module => ({ default: module.Budgets })))
 const Gear = memo(lazy(() => import('./pages/Gear').then(module => ({ default: module.Gear }))))
@@ -137,7 +137,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const [month, setMonth] = useState(() => localDate().slice(0, 7))
   const [profileBudgetMonth, setProfileBudgetMonth] = useState<string>()
   const [editor, setEditor] = useState<(EditorSelection & { session: number }) | null>(null)
-  const [quickEdit, setQuickEdit] = useState<{ bill: Bill; field: 'category' | 'amount' }>()
+  const [quickEdit, setQuickEdit] = useState<Bill>()
   const [templateOpen, setTemplateOpen] = useState(false)
   const [chart, setChart] = useState<{ month: string; type: Bill['type'] }>()
   const [highlight, setHighlight] = useState<{ id: string; sequence: number; settlement: 'burst' | 'quick'; totals: Bill['type'][] }>()
@@ -189,7 +189,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   useLayoutEffect(() => {
     if (!highlight) return
     const interrupt = () => setHighlight(undefined)
-    const timer = window.setTimeout(interrupt, reduced ? 900 : 430)
+    const timer = window.setTimeout(interrupt, reduced ? 900 : 500)
     window.addEventListener('pointerdown', interrupt, true)
     window.addEventListener('keydown', interrupt, true)
     window.addEventListener('wheel', interrupt, true)
@@ -478,7 +478,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }))
   const ledgerActions = useMemo(() => ({
     add: (date: string) => openEditor({ date }),
-    edit: (bill: Bill, field: 'category' | 'amount') => setQuickEdit({ bill, field }),
+    editAmount: setQuickEdit,
     busy: quickAction.busy, highlight: highlight?.id, repeat, remove,
   }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
 
@@ -569,7 +569,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
       {isMainView && <nav className="bottom-nav" aria-label="主导航">
         {tab(0)}{tab(1)}
         <m.button type="button" className="nav-entry" disabled={!data || !!readError}
-          whileTap={reduced || !data || !!readError ? undefined : { scale: .94 }} transition={pressSpring}
+          whileTap={reduced || !data || !!readError ? undefined : { scale: .84, y: 5, rotate: -5 }} transition={pressSpring}
           onPointerDown={event => {
             if (!event.isPrimary || event.button !== 0) return
             cancelEntryPress()
@@ -597,11 +597,11 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
       <Suspense fallback={null}>
-        <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit.bill} field={quickEdit.field}
-          categories={data.categories} close={() => setQuickEdit(undefined)} save={async changes => {
-            const result = await repository.saveBillWithUndo({ ...quickEdit.bill, ...changes, itemId: changes.categoryId ? undefined : quickEdit.bill.itemId }, quickEdit.bill)
+        <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit}
+          close={() => setQuickEdit(undefined)} save={async changes => {
+            const result = await repository.saveBillWithUndo({ ...quickEdit, ...changes }, quickEdit)
             setQuickEdit(undefined)
-            finishBill(result.bill, result.undo, '账单已保存', quickEdit.bill)
+            finishBill(result.bill, result.undo, '账单已保存', quickEdit)
           }} />}</DialogPresence>
         <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
           openEditor({ bill })

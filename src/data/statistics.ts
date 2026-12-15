@@ -50,11 +50,10 @@ export function periodOptions(granularity: StatsGranularity, bills: readonly Bil
     let label: string
     if (granularity === 'week') {
       const range = `${numericDate(start)}–${numericDate(end)}`
-      label = key === current ? '本周' : key === recent[1] ? '上周'
-        : start.slice(0, 4) === today.slice(0, 4) ? range : `${Number(start.slice(0, 4))}/${range}`
-    } else if (granularity === 'month') label = key === current ? '本月' : key === recent[1] ? '上月'
-      : key.slice(0, 4) === today.slice(0, 4) ? `${Number(key.slice(5))}月` : monthLabel(key)
-    else label = key === current ? '今年' : key === recent[1] ? '去年' : `${Number(key)}年`
+      label = start.slice(0, 4) === today.slice(0, 4) ? range : `${Number(start.slice(0, 4))}/${range}`
+    } else if (granularity === 'month') {
+      label = key.slice(0, 4) === today.slice(0, 4) ? `${Number(key.slice(5))}月` : monthLabel(key)
+    } else label = `${Number(key)}年`
     return { key, label, start, end }
   })
 }
@@ -192,18 +191,17 @@ export function radarStatus(stats: ReturnType<typeof periodStatistics>, granular
 }
 
 export function itemBreakdown(category: CategoryBreakdown) {
-  if (!category.category?.items?.length) return []
-  const groups = new Map<string, { count: number; amountFen: bigint }>()
+  const byItem = new Map<string, Bill[]>()
   for (const bill of category.bills) {
-    const key = bill.itemId ?? ''
-    const group = groups.get(key) ?? { count: 0, amountFen: 0n }
-    group.count++
-    group.amountFen += BigInt(bill.amountFen)
-    groups.set(key, group)
+    if (!bill.itemId) continue
+    const entries = byItem.get(bill.itemId)
+    if (entries) entries.push(bill)
+    else byItem.set(bill.itemId, [bill])
   }
-  if (groups.size === 1 && groups.has('')) return []
-  return [...groups].map(([id, group]) => {
-    const item = category.category?.items?.find(row => row.id === id)
-    return { ...group, id, name: item?.name ?? '未选项目', icon: item?.icon }
+  return (category.category?.items ?? []).flatMap(item => {
+    const bills = byItem.get(item.id)
+    if (!bills) return []
+    const amountFen = bills.reduce((sum, bill) => sum + BigInt(bill.amountFen), 0n)
+    return [{ ...item, bills, amountFen }]
   }).sort((a, b) => Number(b.amountFen - a.amountFen))
 }

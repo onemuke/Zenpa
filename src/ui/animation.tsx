@@ -13,13 +13,23 @@ export const pageMotion = {
 export const editorMotion = {
   enter: { x: '-3%', y: '9%', opacity: .35 },
   open: { x: '0%', y: '0%', opacity: 1, transition: { duration: .19, ease: motionEase } },
-  posted: { x: '14%', y: '38%', rotate: 5, opacity: 0, transition: { delay: .08, duration: .14, ease: [.4, 0, .7, 1] as const } },
+  posted: { x: '32%', y: '54%', rotate: 7, opacity: 0, transition: { delay: .12, duration: .16, ease: [.4, 0, .7, 1] as const } },
   closing: { y: '32%', scale: .86, rotate: 5, opacity: 0, transition: { duration: .16, ease: [.55, 0, .85, .45] as const } },
+}
+export const entryMotion = {
+  ...editorMotion,
+  enter: { y: '14%', opacity: .2 },
+  open: { y: '0%', opacity: 1, transition: { duration: .23, ease: [.22, .58, .28, 1] as const } },
 }
 export const sheetMotion = {
   enter: { y: '100%' },
   open: { y: 0 },
   closing: { y: '100%', transition: { duration: motionTime.close, ease: motionEase } },
+}
+export const quickEditMotion = {
+  enter: { y: 44, opacity: 0 },
+  open: { y: 0, opacity: 1, transition: { duration: .16, ease: motionEase } },
+  closing: { y: 44, opacity: 0, transition: { duration: .12, ease: 'easeIn' as const } },
 }
 export const feedbackMotion = {
   initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 },

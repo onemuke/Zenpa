@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { inputAmount } from '../data/format'
-import type { Bill, Category } from '../data/model'
+import type { Bill } from '../data/model'
 import { appendAmountKey, evaluateAmountExpression } from '../data/quick-entry'
 import { AmountDigits, AmountKeys, type AmountAction } from './AmountKeys'
 import { BillDateSheet, billDateLabel } from './BillDateSheet'
-import { DialogPresence } from './animation'
+import { DialogPresence, quickEditMotion } from './animation'
 import { Sheet, useAction, useEventCallback } from './controls'
-import { CategoryBadge, Icon } from './icons'
+import { Icon } from './icons'
 
-export function QuickBillEdit({ bill, field, categories, close, save }: {
-  bill: Bill; field: 'category' | 'amount'; categories: Category[]; close: () => void
-  save: (changes: Partial<Pick<Bill, 'categoryId' | 'amountFen' | 'date'>>) => Promise<void>
+export function QuickBillEdit({ bill, close, save }: {
+  bill: Bill; close: () => void
+  save: (changes: Pick<Bill, 'amountFen' | 'date'>) => Promise<void>
 }) {
   const task = useAction()
   const [expression, setExpression] = useState(() => inputAmount(bill.amountFen))
@@ -40,23 +40,14 @@ export function QuickBillEdit({ bill, field, categories, close, save }: {
   })
 
   return <>
-    <Sheet title={field === 'category' ? '快速换分类' : '快速改金额'} close={close} busy={task.busy} compact>
+    <Sheet title="快速改金额" close={close} busy={task.busy} compact variants={quickEditMotion}>
       <div className="sheet-scroll quick-bill-edit">
-        {field === 'category' ? <div className="editor-category-grid">
-          {categories.filter(row => row.type === bill.type).map(row => <button type="button" key={row.id}
-            aria-pressed={row.id === bill.categoryId} disabled={task.busy}
-            onClick={() => row.id === bill.categoryId ? close() : void task.run(() => save({ categoryId: row.id }))}>
-            <CategoryBadge category={row} size={27} active={row.id === bill.categoryId} />
-            <span className="editor-category-label">{row.name}</span>
-          </button>)}
-        </div> : <>
-          <div className="quick-bill-heading">
-            <button type="button" className="secondary-button quick-bill-date" aria-label={'账单日期，' + dateLabel}
-              disabled={task.busy} onClick={() => setDateOpen(true)}><Icon name="calendar" size={16} />{dateLabel}</button>
-            <output className="quick-bill-amount" aria-label="金额">{bill.type === 'income' ? '+¥ ' : '¥ '}<AmountDigits value={expression || '0.00'} feedback={feedback} /></output>
-          </div>
-          <AmountKeys press={press} busy={task.busy} calculate={needsCalculation} canComplete={amount !== null} />
-        </>}
+        <div className="quick-bill-heading">
+          <button type="button" className="secondary-button quick-bill-date" aria-label={'账单日期，' + dateLabel}
+            disabled={task.busy} onClick={() => setDateOpen(true)}><Icon name="calendar" size={16} />{dateLabel}</button>
+          <output className="quick-bill-amount" aria-label="金额">{bill.type === 'income' ? '+¥ ' : '¥ '}<AmountDigits value={expression || '0.00'} feedback={feedback} /></output>
+        </div>
+        <AmountKeys press={press} busy={task.busy} calculate={needsCalculation} canComplete={amount !== null} />
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
       </div>
     </Sheet>

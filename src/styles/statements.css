@@ -16,19 +16,19 @@
   position: relative; isolation: isolate; margin-right: 3px;
   padding: 13px clamp(10px, 4vw, 28px) clamp(13px, 4vw, 24px);
   border: 2.5px solid var(--ink); box-shadow: var(--hard-shadow);
-  background: var(--p4-stripes) right top / 62% 7px no-repeat,
-    var(--p4-bars) right bottom / 26% 5px no-repeat,
-    linear-gradient(108deg, #ffed78 36%, #ffe032 69%, transparent 93%),
-    var(--p4-dots) 0 0 / 6px 6px, var(--yellow-hover);
+  background: var(--p4-bars) right bottom / 26% 5px no-repeat,
+    linear-gradient(112deg, #fff4ab, #ffe65a 53%, var(--yellow) 86%);
 }
-.statement-summary::before {
-  content: ""; position: absolute; z-index: -2; inset: 7px 0 5px; pointer-events: none;
-  background: var(--p4-check) 0 0 / 13px 13px, var(--ink);
-  clip-path: polygon(100% 0, 100% 100%, 70% 100%, 89% 75%, 87% 65%);
+.statement-summary::after {
+  content: ""; position: absolute; z-index: -2; inset: 0 0 5px; pointer-events: none;
+  background: radial-gradient(#1112 1px, transparent 1.2px) 0 0 / 5px 5px,
+    repeating-conic-gradient(from -8deg at 90% 10%, #fff3 0deg 5deg, transparent 5deg 18deg);
+  mask-image: linear-gradient(110deg, transparent 46%, black 90%);
 }
 .statement-watermark {
-  position: absolute; z-index: -1; top: 12px; right: clamp(11px, 5vw, 34px); rotate: 12deg;
-  color: var(--yellow-soft); font-size: clamp(3.35rem, 20vw, 8.75rem); font-weight: 900; line-height: 1;
+  position: absolute; z-index: -1; top: -.25em; right: .18em; rotate: 12deg;
+  color: var(--yellow-soft); font-size: clamp(3rem, 16cqi, 5.5rem); font-weight: 900; line-height: 1;
+  filter: drop-shadow(0 0 1px white) drop-shadow(1px 2px 0 white);
   -webkit-text-stroke: .075em var(--ink); paint-order: stroke fill; text-shadow: .045em .06em var(--ink); pointer-events: none;
 }
 .statement-spark { position: absolute; width: .35em; left: -.24em; top: .15em; color: var(--surface); }
@@ -83,10 +83,11 @@
 .statement-table tbody tr:is([data-current="true"], :hover) th {
   background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
 }
-.statement-table :is(th, td) { padding: 6px 3px; text-align: right; }
-.statement-table th:first-child { width: 60px; padding-left: 6px; padding-right: 2px; text-align: left; }
+.statement-table :is(th, td) { padding: 6px 3px; text-align: left; }
+.statement-table th:first-child { width: 60px; padding-left: 6px; padding-right: 2px; }
+.statement-table thead th:first-child { border-left: var(--outline); }
 .statement-table :is(th, td):nth-child(4) { width: 28.5%; }
-.statement-table :is(th, td):last-child { width: 18px; padding: 0 2px 0 0; }
+.statement-table :is(th, td):last-child { width: 18px; padding: 0 2px 0 0; text-align: right; }
 .statement-table thead th { height: 34px; color: var(--surface); font-size: .78rem; font-weight: 800; }
 .statement-table tbody :is(th, td) { height: 44px; border-block: var(--outline); }
 .statement-table tbody th { padding-block: 0; border-left: var(--outline); font-size: clamp(.77rem, 3.3cqi, 1.05rem); }

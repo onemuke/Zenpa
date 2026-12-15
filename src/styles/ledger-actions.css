@@ -52,7 +52,7 @@
   padding: 0; border: 0; background: transparent;
 }
 .ledger-swipe-face > button:focus-visible { outline-offset: -2px; }
-.ledger-swipe-face > .ledger-row-category { flex: 0 0 44px; }
+.ledger-swipe-face > .ledger-row-category, .ledger-swipe-face > .ledger-row-photo { display: grid; place-items: center; flex: 0 0 44px; }
 .ledger-row-category .record-icon {
   width: 39px; height: 39px; translate: 0 -2px; rotate: -6deg;
   filter: drop-shadow(1px 1px white) drop-shadow(-1px -1px white) drop-shadow(2px 2px var(--ink));
@@ -77,7 +77,7 @@
 .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after {
   content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-4deg);
   background: linear-gradient(115deg, #fff19a, var(--yellow) 65%, #fff9b3);
-  animation: highlight-bill 270ms 110ms ease-out both;
+  animation: highlight-bill 275ms 200ms ease-out both;
 }
 @keyframes highlight-bill {
   from { transform: translateX(-100%) skewX(-4deg); }
@@ -91,18 +91,30 @@
 }
 .toast-anchor[data-posted] .toast::before { box-shadow: 3px 3px #ff3b9a, 5px 5px var(--ink); }
 .toast-anchor[data-posted] .toast > svg { width: 22px; height: 22px; color: var(--yellow); }
-.toast-anchor[data-stamping] .toast { animation: stamp-in 220ms 110ms ease-out backwards; }
-.toast-anchor[data-stamping] .toast > svg { animation: star-hit 135ms 195ms ease-out backwards; }
+.toast-anchor[data-stamping] .toast { animation: stamp-in 280ms 190ms ease-out backwards; }
+.toast-anchor[data-stamping] .toast > svg { animation: star-hit 185ms 280ms ease-out backwards; }
 @keyframes stamp-in {
-  from { opacity: 0; transform: scale(1.45) rotate(-10deg); }
-  46% { opacity: 1; transform: scale(.92) rotate(3deg); }
-  72% { transform: scale(1.04) rotate(-2deg); }
+  from { opacity: 0; transform: translateY(-28px) scale(1.6) rotate(-12deg); }
+  38% { opacity: 1; transform: translateY(3px) scale(1.06, .84) rotate(3deg); }
+  65% { transform: translateY(-4px) scale(1.06) rotate(-3deg); }
+  85% { transform: scale(.98) rotate(1deg); }
 }
 .ledger-swipe[data-bill-highlight] {
   scroll-margin-block: calc(var(--safe-top) + 8px) calc(var(--bottom-nav-clearance) + 42px);
-  animation: row-hit 240ms 110ms var(--motion-ease) backwards;
 }
-@keyframes row-hit { from { translate: -22px 0; } 64% { translate: 4px 0; } }
+.ledger-swipe[data-bill-highlight] :is(.ledger-row-category, .ledger-row-main) > * {
+  pointer-events: none;
+  animation: row-hit 245ms 190ms var(--motion-ease) backwards;
+}
+@keyframes row-hit { from { transform: translateX(-24px); opacity: 0; } 64% { transform: translateX(4px); opacity: 1; } }
+.ledger-swipe[data-bill-highlight] .row-money > bdi {
+  pointer-events: none;
+  transform-origin: right center; animation: amount-pop 215ms 265ms ease-out;
+}
+@keyframes amount-pop {
+  35% { translate: 0 -4px; scale: 1.09; }
+  70% { translate: 0 1px; scale: 1.03 .95; }
+}
 .ledger-total-income .ledger-total-amount[data-refreshed] { animation: income-rise 270ms 150ms var(--motion-ease); }
 .ledger-total-expense .ledger-total-amount[data-refreshed] { animation: expense-hit 270ms 150ms var(--motion-ease); }
 @keyframes income-rise {

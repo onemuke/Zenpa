@@ -320,8 +320,8 @@
   margin-inline: var(--page-gutter); border: 0; background: none;
 }
 .ledger-days .bill-day h3 {
-  font-size: .875rem; position: relative; z-index: 1; display: flex; align-items: center; flex: 0 0 44%; justify-content: center; white-space: nowrap;
-  margin-right: 8px; padding: 4px 5px;
+  font-size: .875rem; position: relative; z-index: 1; display: flex; align-items: center; flex: none; white-space: nowrap;
+  margin-right: 8px; padding: 4px 16px 4px 12px;
 }
 .ledger-days .bill-day h3::before {
   content: ""; position: absolute; z-index: -1; inset: -3px 0 1px; pointer-events: none;
@@ -335,6 +335,13 @@
 .ledger-days .bill-day-date {
   color: var(--ink); font-size: clamp(.9rem, 4.1vw, 1.14rem); font-weight: 900; line-height: 1.15;
   font-variant-numeric: tabular-nums; transform: rotate(-2.5deg) skewX(-8deg);
+}
+.ledger-days .bill-day-date small {
+  display: inline-block; font-size: .82em; font-weight: 800;
+}
+.ledger-days .bill-day-date small::before {
+  content: ""; display: inline-block; height: .9em; margin: 0 .42em 0 .15em;
+  border-left: 2px solid currentColor; transform: skewX(-15deg);
 }
 .ledger-days .bill-day .bill-day-totals {
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
@@ -353,7 +360,7 @@
 }
 .ledger-days .bill-day-totals > span > b { color: #ddd; font-weight: 600; }
 @media (max-width: 389px) {
-  .ledger-days .bill-day h3 { flex-basis: 41%; margin-right: 4px; }
+  .ledger-days .bill-day h3 { padding-inline: 10px 13px; margin-right: 4px; }
   .ledger-days .bill-day .bill-day-totals { padding-left: 5px; font-size: 3.05vw; }
 }
 .bill-day-rows {
@@ -395,7 +402,7 @@
   max-width: 55%; color: var(--bill-color); font: italic 900 clamp(.94rem, 4.4vw, 1.17rem)/1.2 var(--font-display);
   letter-spacing: .025em; -webkit-text-stroke: .12em var(--ink); paint-order: stroke fill;
 }
-.ledger-days .row-money > span {
+.ledger-days .row-money > bdi > span {
   font-size: .78em; margin-right: .1em; letter-spacing: 0;
 }
 .ledger-days .row-money[data-long] { font-size: min(3.6vw, 1rem); letter-spacing: 0; }
@@ -409,9 +416,11 @@
   .monthly-prompt-label { padding-inline: 5px; }
   .ledger-days .bill-day-date { font-size: 4.2vw; }
 }
+.ledger-row-photo { margin-right: 5px; }
 .bill-thumbnail {
-  width: 28px; height: 28px; flex: none; border-radius: 6px; object-fit: cover;
-  border: 1px solid var(--border); background: var(--soft);
+  width: 36px; height: 39px; padding: 2px 2px 5px; object-fit: cover;
+  background: white; border: 1.5px solid var(--ink); border-radius: 1px;
+  box-shadow: 2px 2px var(--ink); rotate: -4deg;
 }
 .ledger-search { display: grid; gap: 8px; }
 .search-result { padding-inline: 1px; }

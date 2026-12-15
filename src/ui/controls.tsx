@@ -1,5 +1,5 @@
 import { Icon } from './icons'
-import { m, usePresence, usePresenceData } from 'motion/react'
+import { m, type Variants, usePresence, usePresenceData } from 'motion/react'
 import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { monthLabel, shiftMonth } from '../data/format'
@@ -110,9 +110,9 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
 
-export function Sheet({ title, close, onBack, children, headingAction, busy, compact = false, fullHeight = false }: {
+export function Sheet({ title, close, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false }: {
   title: string; close: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode
-  busy?: boolean; compact?: boolean; fullHeight?: boolean
+  busy?: boolean; compact?: boolean; fullHeight?: boolean; variants?: Variants
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
@@ -182,7 +182,7 @@ export function Sheet({ title, close, onBack, children, headingAction, busy, com
     <m.dialog ref={dialog} className={fullHeight ? 'sheet full-sheet' : compact ? 'sheet compact-sheet' : 'sheet'}
       aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
       inert={!present} data-settlement={posting || undefined}
-      data-sheet-state={present ? 'open' : 'closing'} variants={fullHeight && !reduced ? editorMotion : sheetMotion} initial={reduced ? false : 'enter'}
+      data-sheet-state={present ? 'open' : 'closing'} variants={reduced ? sheetMotion : variants ?? (fullHeight ? editorMotion : sheetMotion)} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : posting === 'burst' && fullHeight ? 'posted' : 'closing'}
       transition={reduced ? { duration: 0 } : motionSpring}
       onAnimationComplete={state => { if (!present && (state === 'closing' || state === 'posted')) finishExit() }}
