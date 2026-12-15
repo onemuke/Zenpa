@@ -2,10 +2,10 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { FeatureIcon, Icon } from './ui/icons'
-import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
-import { Impact, RecordIcon, Spark } from './ui/p4'
+import { RecordIcon, Spark } from './ui/p4'
 import ledgerSticker from './assets/nav/ledger.svg'
 import subscriptionSticker from './assets/nav/subscriptions.svg'
 import gearSticker from './assets/nav/gear.svg'
@@ -51,7 +51,7 @@ const destinations = [
 type Shortcut = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type MainTab = typeof destinations[number]['id']
 type Page = MainTab | Shortcut
-type Launch = { icon: Shortcut; x: number; y: number }
+type Launch = { icon: Shortcut; label: string; color: string; x: number; y: number }
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
 const mainTabIds = new Set<string>(destinations.map(tab => tab.id))
@@ -489,9 +489,10 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
         preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
       })}
       dailyPrompt={reminder} dismissDaily={dismissDaily}
-      shortcut={(icon, button) => {
+      shortcut={(target, label, button) => {
         const { left, top, width, height } = button.getBoundingClientRect()
-        navigate(icon, undefined, false, { icon, x: left + width / 2, y: top + height / 2 })
+        const color = getComputedStyle(button).getPropertyValue('--key-light')
+        navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
   ), [data, ledgerSession, month, today, browseMonth, openEditor, navigate, highlight, ledgerActions, monthlyReminders, reminder, dismissDaily])
 
@@ -544,12 +545,18 @@ function BookApp({ workspace, mode, startupActive, finish }: { workspace: Worksp
       </div>
       {!reduced && sweep && <div className="page-sweep" key={sweep.id} aria-hidden="true"
         data-back={pageDirection < 0 || undefined} data-tabs={sweep.tabs || undefined}>
-        <div className="sweep-cut" onAnimationEnd={event => {
+        {sweep.launch ? <div className="channel-reveal" style={{
+          '--signal': sweep.launch.color, '--from-x': sweep.launch.x + 'px', '--from-y': sweep.launch.y + 'px',
+        } as CSSProperties} onAnimationEnd={event => {
+          if (event.animationName === 'channel-title') setSweep(current => current === sweep ? undefined : current)
+        }}>
+          <div className="channel-title">
+            <FeatureIcon name={sweep.launch.icon} glyph size={54} />
+            <strong>{sweep.launch.label}</strong>
+          </div>
+        </div> : <div className="sweep-cut" onAnimationEnd={event => {
           if (event.animationName === 'channel-cut') setSweep(current => current === sweep ? undefined : current)
-        }} />
-        {sweep.launch && <div className="sweep-sticker" style={{ left: sweep.launch.x, top: sweep.launch.y }}>
-          <Impact className="sweep-impact" /><FeatureIcon name={sweep.launch.icon} size={64} />
-        </div>}
+        }} />}
       </div>}
       {isMainView && <nav className="bottom-nav" aria-label="主导航">
         {tab(0)}{tab(1)}

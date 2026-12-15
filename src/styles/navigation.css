@@ -85,8 +85,6 @@
   60% { opacity: 1; transform: scale(1.06) rotate(2deg); }
   to { opacity: 1; transform: none; }
 }
-.impact-face, .impact-rays { fill: var(--yellow); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
-.impact-shadow { fill: var(--ink); }
 .nav-entry { touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .bottom-nav .nav-entry {
   --nav-entry-accent: #f82782;
@@ -135,15 +133,51 @@
   from { transform: translate3d(45%, 0, 0); }
   to { transform: translate3d(-62%, 0, 0); }
 }
-.sweep-sticker {
-  position: absolute; translate: -50% -50%; display: grid; place-items: center;
-  animation: sticker-launch 230ms ease-out both;
+.channel-reveal {
+  --channel-time: 380ms;
+  position: absolute; inset: 0; isolation: isolate;
 }
-.sweep-impact { position: absolute; width: 125px; z-index: -1; }
-@keyframes sticker-launch {
-  from { scale: .74; rotate: -8deg; }
-  40% { scale: 1.22; rotate: 7deg; opacity: 1; }
-  to { scale: 1.6; rotate: -8deg; opacity: 0; }
+.channel-reveal::before, .channel-reveal::after {
+  content: ""; position: absolute; left: -5%; width: 110%; height: 100%;
+  background: radial-gradient(ellipse 62% 26% at 50% var(--seam, 100%), color-mix(in srgb, var(--signal) 30%, transparent), transparent),
+    repeating-linear-gradient(#ffffff09 0 1px, transparent 1px 4px),
+    var(--p4-check) 0 0 / 24px 24px, #101016;
+  border-block: 6px solid var(--signal);
+  box-shadow: 0 0 0 4px var(--ink), 0 0 0 7px white, 0 0 0 12px var(--ink);
+  transform-origin: 50% 100%; bottom: 58%;
+  animation: channel-shutter var(--channel-time) both;
+}
+.channel-reveal::after { top: 42%; transform-origin: 50% 0; --travel: 1; --seam: 0%; }
+@keyframes channel-shutter {
+  0%, 49% { opacity: 1; transform: skewY(-9deg); }
+  100% { opacity: 0; transform: skewY(-9deg) translateY(calc(var(--travel, -1) * 78%)); }
+}
+.channel-title {
+  position: absolute; z-index: 1; top: 42%; left: 50%; translate: -50% -50%;
+  display: flex; align-items: center; gap: 12px;
+  font-size: clamp(2.5rem, 12vw, 4rem); line-height: 1;
+  color: var(--signal); filter: drop-shadow(3px 4px 0 #09090b);
+  animation: channel-title var(--channel-time) both;
+}
+.channel-title::before {
+  content: ""; position: absolute; z-index: -1; inset: -20% -24%;
+  background: var(--p4-dots) 0 0 / 5px 5px, var(--signal);
+  clip-path: polygon(0 25%, 22% 19%, 12% 8%, 96% 0, 87% 38%, 100% 32%, 78% 72%, 92% 80%, 6% 100%, 14% 66%, 1% 72%, 16% 35%);
+}
+.channel-title svg {
+  padding: 6px; color: var(--signal); background: var(--ink);
+  box-shadow: 3px 3px white; transform: rotate(-5deg);
+}
+.channel-title strong {
+  white-space: nowrap; color: white; font-weight: 1000; transform: skewX(-9deg);
+  -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: .07em .08em var(--ink);
+}
+@keyframes channel-title {
+  from { transform: translate(calc(var(--from-x) - 50vw), calc(var(--from-y) - 42dvh)) rotate(-16deg) scale(.32); }
+  28% { transform: rotate(-9deg) scale(1.12); }
+  42% { transform: rotate(-9deg) scale(1); }
+  66% { opacity: 1; transform: rotate(-9deg) scale(1.03); }
+  to { opacity: 0; transform: rotate(-9deg) translateX(60vw) scale(1.12); }
 }
 @keyframes sticker-pop {
   0% { transform: scale(.72) rotate(-15deg); }

@@ -129,8 +129,8 @@ function customIcon(id: string) {
   return customIcons[`${path}.png`] ?? customIcons[`${path}.webp`] ?? customIcons[`${path}.svg`]
 }
 
-export function FeatureIcon({ name, size = 20 }: { name: keyof typeof features; size?: number }) {
-  const asset = customIcon('feature-' + name)
+export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof typeof features; size?: number; glyph?: boolean }) {
+  const asset = !glyph && customIcon('feature-' + name)
   if (asset) return <img className="feature-icon-image" width={size} height={size} src={asset}
     alt="" aria-hidden="true" draggable={false} data-icon={'feature-' + name} />
   return <Icon name={features[name]} size={size} />

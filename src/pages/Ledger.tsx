@@ -2,7 +2,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
-import { amountText, compactMoney, shortDate, monthLabel, summarize } from '../data/format'
+import { amountText, compactMoney, shiftMonth, shortDate, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
 import television from '../assets/zenpa-tv.webp?inline'
 import { monthlyReminderDate } from '../data/reminders'
@@ -25,8 +25,8 @@ const shortcuts = [
 ] as const
 
 const summaryCards = [
-  { type: 'income', label: '收入', code: 'IN' },
-  { type: 'expense', label: '支出', code: 'OUT' },
+  { type: 'income', label: '收入' },
+  { type: 'expense', label: '支出' },
 ] as const
 
 function DeckAntennas() {
@@ -108,7 +108,7 @@ function ReminderStrip({ rows, month, record }: {
 
 export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, dismissDaily, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
-  editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], button: HTMLButtonElement) => void
+  editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
@@ -134,7 +134,18 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const { pull, scan, offset } = useMonthPull(page, month, latest, tuneMonth)
   const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
   const totals = useMemo(() => summarize(monthBills), [monthBills])
-  const balance = compactMoney(totals.balance)
+  const [balance, balanceCents] = compactMoney(totals.balance).split('.')
+  const scores = summaryCards.map(card => {
+    const [whole, fraction] = amountText(totals[card.type], 2, true).split('.')
+    const cents = fraction === '00' ? '' : '.' + fraction
+    // 左右共用字号，按 Rubik 数字、逗号和小数的宽度分别预留空间。
+    const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
+    return { ...card, whole, cents, width }
+  })
+  const fit = Math.max(...scores.map(score => score.width + (score.cents ? 1 : 0)))
+  const integerWidth = Math.max(...scores.map(score => score.cents ? score.width : 0), 1)
+  const screenDrag = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
+  const swiped = useRef(false)
   const overBudget = useMemo(() => {
     const budgets = data.budgets.filter(row => row.month === month)
     if (!budgets.length) return false
@@ -142,34 +153,8 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     return budgets.some(row => budgetUsage(row, spending).over)
   }, [monthBills, month, data.budgets])
   const volume = totals.income + totals.expense
-  const gaugeState = privacy || volume === 0n ? 'empty' : totals.income === 0n ? 'expense-only' : totals.expense === 0n ? 'income-only' : 'split'
-  const incomeShare = gaugeState === 'split'
-    ? Math.min(94, Math.max(6, Number((totals.income * 1000n) / volume) / 10))
-    : gaugeState === 'income-only' ? 100 : 0
-  const gauge = useRef<HTMLDivElement>(null)
-  const previousShare = useRef<number | undefined>(undefined)
-  useLayoutEffect(() => {
-    const bar = gauge.current
-    const from = previousShare.current
-    previousShare.current = gaugeState === 'empty' ? undefined : incomeShare
-    if (!bar || reduced || from === undefined || from === incomeShare || gaugeState === 'empty') return
-    // 用最终宽度绘制纹理，只在过渡期间缩放两个色块。
-    const timing = { duration: 260, easing: 'cubic-bezier(' + motionEase.join(',') + ')' }
-    const animations: Animation[] = []
-    if (incomeShare) animations.push(bar.firstElementChild!.animate(
-      { scale: [from / incomeShare + ' 1', '1 1'] }, timing))
-    if (incomeShare < 100) animations.push(bar.lastElementChild!.animate(
-      { scale: [(100 - from) / (100 - incomeShare) + ' 1', '1 1'] }, timing))
-    const divider = bar.querySelector('.ledger-gauge-clash')
-    if (divider && from > 0 && from < 100) animations.push(divider.animate(
-      { translate: [(from - incomeShare) * bar.clientWidth / 100 + 'px', '0px'] }, timing))
-    bar.toggleAttribute('data-shifting', true)
-    animations[0].onfinish = () => bar.removeAttribute('data-shifting')
-    return () => {
-      bar.removeAttribute('data-shifting')
-      animations.forEach(animation => animation.cancel())
-    }
-  }, [incomeShare, gaugeState, reduced])
+  const emptyGauge = privacy || volume === 0n
+  const incomeShare = emptyGauge ? 0 : Number(totals.income) / Number(volume) * 100
   const balanceSign = privacy ? 'zero' : totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
 
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
@@ -203,28 +188,47 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                 <span>今</span>
               </button>}
             </div>
-            <div className="ledger-deck-brand" aria-hidden="true">
-              <span className="ledger-deck-stamp">ZENPA</span>
+            <div className="ledger-deck-controls" aria-hidden="true">
               <span className="ledger-deck-vents"><i /><i /><i /></span>
-              <span className="ledger-deck-knobs"><i /><i /></span>
+              <span className="ledger-deck-knobs" key={month}><i /><i /></span>
             </div>
           </div>
-          <div className="ledger-screen">
+          <div className="ledger-screen"
+            onPointerDown={event => {
+              swiped.current = false
+              screenDrag.current = event.isPrimary && event.button === 0
+                ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
+            }}
+            onPointerMove={event => {
+              const start = screenDrag.current
+              if (start?.id !== event.pointerId || swiped.current) return
+              const dx = Math.abs(event.clientX - start.x)
+              const dy = Math.abs(event.clientY - start.y)
+              if (dy > 10 && dy > dx) screenDrag.current = undefined
+              else if (dx > 10 && dx > dy * 1.4) {
+                swiped.current = true
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }
+            }}
+            onPointerCancel={() => { screenDrag.current = undefined }}
+            onPointerUp={event => {
+              const start = screenDrag.current
+              screenDrag.current = undefined
+              if (start?.id !== event.pointerId || !swiped.current) return
+              const dx = event.clientX - start.x
+              if (Math.abs(dx) < 46 || Math.abs(dx) < Math.abs(event.clientY - start.y) * 1.4) return
+              if (dx > 0 ? month > '0001-01' : month < latest) tuneMonth(shiftMonth(month, dx > 0 ? -1 : 1))
+            }}
+            onClickCapture={event => { if (event.detail && swiped.current) event.stopPropagation() }}>
             <div className="ledger-screen-split">
-              {summaryCards.map(({ type, label, code }) => {
-                const [whole, fraction] = amountText(totals[type], 2, true).split('.')
-                const cents = fraction === '00' ? '' : '.' + fraction
-                // Rubik Black Italic 的 1 和千分位逗号比其他数字窄。
-                const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
+              {scores.map(({ type, label, whole, cents }) => {
                 const refreshed = highlight?.totals.includes(type)
                 return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
                   aria-label={privacy ? label + '，查看图表' : `${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
-                  <span className="ledger-total-label">
-                    <span>{type === 'income' ? `${code} · ${label}` : `${label} · ${code}`}</span>
-                  </span>
+                  <span className="ledger-total-label">{label}</span>
                   <span className="ledger-reel" aria-hidden="true">
                     {privacy ? <span className="ledger-reel-value ledger-mask">••••</span> : <AnimatePresence initial={false}>
-                      <m.span className="ledger-reel-value" key={month} style={{ '--whole-width': width } as CSSProperties}
+                      <m.span className="ledger-reel-value" key={month} style={{ '--score-width': fit, '--integer-width': integerWidth } as CSSProperties}
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }}
                         transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
                         <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
@@ -237,35 +241,30 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               })}
               <span className="ledger-screen-slash" aria-hidden="true" />
             </div>
-            <div ref={gauge} className="ledger-gauge" data-state={gaugeState} style={{ '--income-share': incomeShare + '%' } as CSSProperties} aria-hidden="true">
-              <span className="ledger-gauge-in" />
-              {gaugeState === 'split' && <span className="ledger-gauge-clash" />}
-              <span className="ledger-gauge-out" />
-            </div>
             <span className="ledger-screen-glare" aria-hidden="true" />
             <span className="ledger-screen-scanlines" aria-hidden="true" />
             <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
           </div>
-          <div className="ledger-balance" data-sign={balanceSign}>
-            <span className="ledger-balance-label">
-              <i className="ledger-balance-bars" aria-hidden="true" />
-              <span>{month === current ? '本月结余' : '当月结余'}</span>
-            </span>
-            <strong>{privacy ? '••••' : balance}</strong>
+          <div className="ledger-gauge" data-empty={emptyGauge || undefined}
+            data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
+            {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
+              transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
           </div>
+          <div className="ledger-balance" data-sign={balanceSign}>
+            <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
+            <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
+          </div>
+          <nav className="ledger-shortcuts" aria-label="快捷入口">
+            {shortcuts.map(({ id, label }) =>
+              <button type="button" key={id} onClick={event => shortcut(id, label, event.currentTarget)}
+                data-over={id === 'budgets' && overBudget || undefined}
+                aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
+                <FeatureIcon name={id} size={28} glyph />
+                {label}
+              </button>)}
+          </nav>
         </div>
       </section>
-      <nav className="ledger-shortcuts" aria-label="快捷入口">
-        {shortcuts.map(({ id, label }) =>
-          <button type="button" key={id} onClick={event => shortcut(id, event.currentTarget)}
-            aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
-            <span className="ledger-shortcut-icon">
-              <FeatureIcon name={id} size={29} />
-              {id === 'budgets' && overBudget && <i className="ledger-budget-dot" aria-hidden="true" />}
-            </span>
-            <span className="sticker-label">{label}</span>
-          </button>)}
-      </nav>
     </header>
     {month === current && reminders.length > 0 && <ReminderStrip rows={reminders} month={current} record={recordReminder} />}
     {month === current && dailyPrompt && <section className="reminder-banner card" aria-label="记账提醒">

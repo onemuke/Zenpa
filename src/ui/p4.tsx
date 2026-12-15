@@ -68,15 +68,6 @@ export function Spark({ className }: { className?: string }) {
   </svg>
 }
 
-export function Impact({ className }: { className: string }) {
-  return <svg className={className} viewBox="0 0 90 77" aria-hidden="true" focusable="false">
-    <path className="impact-shadow" d="m8 21 23-2L45 3l15 14 19-2-4 22 11 13-22 5-9 16-18-8-23 4 2-21L3 34Z"
-      transform="translate(3 4)" />
-    <path className="impact-face" d="m8 21 23-2L45 3l15 14 19-2-4 22 11 13-22 5-9 16-18-8-23 4 2-21L3 34Z" />
-    <path className="impact-rays" d="m69 12 3-10 4 1-4 9m7 0 8-7 3 4-10 5" />
-  </svg>
-}
-
 export function RecordIcon() {
   const plus = 'M60 28h11v11h12v11H71v12H60V50H48V39h12Z'
   const binding = 'M43 30h-7a4 4 0 0 0 0 8h3m4 5h-7a4 4 0 0 0 0 8h3m4 5h-7a4 4 0 0 0 0 8h3'
