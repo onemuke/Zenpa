@@ -1018,7 +1018,11 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function saveBudget(input: Omit<Budget, 'id'>) {
+  function recurringAmount(row?: Budget) {
+    return row?.recurringFen === undefined ? row?.amountFen ?? null : row.recurringFen
+  }
+
+  async function saveBudget(input: Pick<Budget, 'month' | 'categoryId' | 'amountFen'>, onlyMonth = false) {
     checkAmount(input.amountFen)
     if (!validDate(input.month + '-01')) throw new Error('请选择预算月份')
     return db.transaction('rw', db.budgets, db.categories, db.books, async () => {
@@ -1027,27 +1031,39 @@ export function repositoryForBook(bookId: string) {
         throw new Error('请选择支出分类')
       }
       const current = await db.budgets.where('[bookId+month+categoryId]').equals([bookId, input.month, input.categoryId]).first()
-      const row = { ...input, id: current?.id ?? id() }
+      const row: Budget = { ...input, id: current?.id ?? id() }
+      if (onlyMonth) {
+        row.recurringFen = recurringAmount(current)
+      }
       await db.budgets.put(scoped(row))
       return row
     })
   }
 
-  async function copyBudgetsFromMonth(fromMonth: string, toMonth: string) {
-    if (!validDate(fromMonth + '-01') || !validDate(toMonth + '-01')) throw new Error('请选择有效月份')
-    return db.transaction('rw', db.budgets, db.categories, async () => {
-      const [source, existing, categories] = await Promise.all([
-        inBook(db.budgets).filter(row => row.month === fromMonth).toArray(),
-        inBook(db.budgets).filter(row => row.month === toMonth).toArray(),
-        inBook(db.categories).filter(row => row.type === 'expense').toArray(),
-      ])
-      const validCategories = new Set(categories.map(row => row.id))
-      const existingKeys = new Set(existing.map(row => row.categoryId))
-      const additions = source
-        .filter(row => !existingKeys.has(row.categoryId) && (!row.categoryId || validCategories.has(row.categoryId)))
-        .map(row => scoped<Budget>({ id: id(), month: toMonth, categoryId: row.categoryId, amountFen: row.amountFen }))
-      if (additions.length) await db.budgets.bulkAdd(additions)
-      return additions.length
+  async function deleteBudget(budgetId: string, fromMonth?: string, onlyMonth = false) {
+    return db.transaction('rw', db.budgets, async () => {
+      const budget = await owned(db.budgets, budgetId)
+      if (!budget) throw new Error('找不到预算')
+      const month = fromMonth ?? budget.month
+      if (!validDate(month + '-01')) throw new Error('请选择预算月份')
+      const categoryId = budget.categoryId
+      const rows = await inBook(db.budgets).filter(row => row.categoryId === categoryId).toArray()
+      const previous = rows.filter(row => row.month < month && row.recurringFen !== null)
+        .sort((a, b) => b.month.localeCompare(a.month))[0]
+      if (onlyMonth) {
+        const current = rows.find(row => row.month === month)
+        if (current && !recurringAmount(current) && !recurringAmount(previous)) {
+          await db.budgets.delete(current.id)
+          return
+        }
+        await db.budgets.put(scoped<Budget>({ id: current?.id ?? id(), categoryId, month, amountFen: 0,
+          recurringFen: recurringAmount(current) }))
+        return
+      }
+      await db.budgets.bulkDelete(rows.filter(row => row.month >= month).map(row => row.id))
+      if (recurringAmount(previous)) {
+        await db.budgets.add(scoped<Budget>({ id: id(), categoryId, month, amountFen: 0 }))
+      }
     })
   }
 
@@ -1188,7 +1204,7 @@ export function repositoryForBook(bookId: string) {
     importBills, saveSuggestionsEnabled, saveReminder, dismissReminder, setQuickAmount,
     saveMonthlyReminder, setMonthlyReminderEnabled, deleteMonthlyReminder, markMonthlyReminderHandled,
     saveTag, deleteTag, saveTemplate, pinTemplate, moveTemplate, deleteTemplate: (templateId: string) => deleteOwned(db.templates, templateId),
-    saveBudget, copyBudgetsFromMonth, deleteBudget: (budgetId: string) => deleteOwned(db.budgets, budgetId),
+    saveBudget, deleteBudget,
     saveTransfer, deleteTransfer: (transferId: string) => deleteOwned(db.transfers, transferId),
     observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
       liveQuery(readBillUndo).subscribe({ next, error }),

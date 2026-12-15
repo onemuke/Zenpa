@@ -57,7 +57,8 @@ function isTransfer(row: unknown): row is Transfer {
 
 function isBudget(row: unknown): row is Budget {
   return object(row) && nonempty(row.id) && typeof row.month === 'string' && validDate(row.month + '-01')
-    && typeof row.categoryId === 'string' && amount(row.amountFen)
+    && typeof row.categoryId === 'string' && (amount(row.amountFen) || row.amountFen === 0)
+    && (row.recurringFen === undefined || row.recurringFen === null || row.recurringFen === 0 || amount(row.recurringFen))
 }
 
 function isTag(row: unknown): row is Tag {

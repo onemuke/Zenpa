@@ -159,6 +159,8 @@ export interface Budget {
   month: string
   categoryId: string
   amountFen: number
+  // 单月调整保留原月额度，null 表示下月继续按更早的设置计算。
+  recurringFen?: number | null
 }
 
 export interface Subscription extends IconAppearance {

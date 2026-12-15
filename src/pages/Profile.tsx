@@ -6,9 +6,9 @@ import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
 import type { IconColor } from '../data/icon-catalog'
 import { createZip, readZip, type BackupFiles } from '../data/archive'
 import { createCsv } from '../data/backup'
-import { budgetUsage, monthlySpending } from '../data/budgets'
+import { budgetPace, budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { validReminderTime } from '../data/reminders'
-import { defaultCnyRates, getCnyRates, inputAmount, localDate, money, parseAmount, resetCnyRates, saveCnyRates } from '../data/format'
+import { compactMoney, defaultCnyRates, getCnyRates, inputAmount, localDate, money, parseAmount, resetCnyRates, saveCnyRates } from '../data/format'
 import { imageRepository, workspaceRepository } from '../data/repository'
 import { APP_VERSION, billTypeLabels } from '../data/model'
 import type { BillType, Category, CategoryItem, Currency, MonthlyReminder, Snapshot } from '../data/model'
@@ -69,7 +69,7 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
           })}
         </dl>
       </header>
-      <MonthlyBudget data={data} month={today.slice(0, 7)} open={() => navigate('budgets')} />
+      <MonthlyBudget data={data} today={today} open={() => navigate('budgets')} />
       <section className="card profile-links" aria-label="账本管理">
         {sections.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
           type="button" onClick={() => navigate(id)}>
@@ -82,20 +82,21 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
   )
 }
 
-function MonthlyBudget({ data, month, open }: { data: Snapshot; month: string; open: () => void }) {
-  const budget = data.budgets.find(row => row.month === month && row.categoryId === '')
+function MonthlyBudget({ data, today, open }: { data: Snapshot; today: string; open: () => void }) {
+  const month = today.slice(0, 7)
+  const budget = budgetsForMonth(data.budgets, month).find(row => !row.categoryId)
   if (!budget) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
     <span className="record-icon"><Icon name="gauge" /></span>
     <span className="row-copy"><strong>设置本月预算</strong></span>
     <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
-  const usage = budgetUsage(budget, monthlySpending(data.bills, month))
+  const usage = budgetUsage(budget, monthlySpending(data.bills, month), budgetPace(today).percent)
   const { remaining, over } = usage
   return <button type="button" className="card profile-budget-card" data-over={over} onClick={open}>
     <span className="profile-budget-heading">
       <strong>{over ? '本月超支' : '本月剩余'}</strong>
-      <strong className="profile-budget-amount">{money(over ? -remaining : remaining)}</strong>
+      <strong className="profile-budget-amount">{compactMoney(over ? -remaining : remaining)}</strong>
       <Icon name="caret-right" size={18} />
     </span>
     <BudgetUsage usage={usage} />

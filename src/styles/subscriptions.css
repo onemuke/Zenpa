@@ -345,7 +345,10 @@
   display: grid; place-items: center; min-width: 44px; min-height: 54px;
   border: 0; padding: 0; background: transparent;
 }
-.subscription-month-picker button:is(:hover, :active, [data-pressing]):not(:disabled) { background: #1111; }
+.subscription-month-picker button:is(:active, [data-pressing]):not(:disabled) { background: #1111; }
+@media (hover: hover) and (pointer: fine) {
+  .subscription-month-picker button:hover:not(:disabled) { background: #1111; }
+}
 .subscription-month-picker button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 .subscription-month-picker .subscription-month-label {
   display: flex; align-items: center; justify-content: center;

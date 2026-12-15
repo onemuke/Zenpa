@@ -2,7 +2,7 @@ import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
-import { budgetUsage, monthlySpending } from '../data/budgets'
+import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
@@ -114,18 +114,18 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     : isService(category) || ['数字游戏', '学习', 'AI'].includes(category.name)
       || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId))
   const month = date.slice(0, 7)
-  const hasMonthBudget = useMemo(() => data.budgets.some(row => row.month === month), [data.budgets, month])
-  const showExcludeBudget = type === 'expense' && (excludeBudget || hasMonthBudget && ((amount ?? 0) >= 20_000 || !!bill))
+  const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
+  const showExcludeBudget = type === 'expense' && (excludeBudget || monthBudgets.length > 0 && ((amount ?? 0) >= 20_000 || !!bill))
   const schedules = (data.settings.reminder.schedules ?? []).filter(row => row.enabled && row.categoryId === selectedId
     && row.handledMonth !== month && month === today.slice(0, 7))
   const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today, itemId) : [], [data.bills, selectedId, today, bill, itemId])
   const remaining = useMemo(() => {
     if (type !== 'expense' || !selectedId || bill) return
-    const budget = data.budgets.find(row => row.month === month && row.categoryId === selectedId)
+    const budget = monthBudgets.find(row => row.categoryId === selectedId)
     if (!budget) return
     const spending = monthlySpending(data.bills, month)
     return budgetUsage(budget, spending).remaining
-  }, [month, type, selectedId, data.budgets, data.bills, bill])
+  }, [month, type, selectedId, monthBudgets, data.bills, bill])
   const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
   const noteHistory = useMemo(() => {
     if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []

@@ -5,11 +5,12 @@ import { LayoutGroup, m } from 'motion/react'
 import { amountText, money, monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
-import { categoryMonthlyTrend, itemBreakdown, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import { periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
-import { Empty, MonthControl, Sheet } from '../ui/controls'
-import { CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
+import { Empty, MonthControl } from '../ui/controls'
+import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
+import { CategoryBills } from '../ui/CategoryBills'
 import { LedgerBackButton, SwitchTabs } from '../ui/p4'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
@@ -396,156 +397,4 @@ function Trend({ stats, yearly, type, categories, editBill }: {
       <span className="stats-popup-tip" aria-hidden="true" />
     </div>}
   </div>
-}
-
-function CategoryItems({ groups, itemId, select }: {
-  groups: ReturnType<typeof itemBreakdown>; itemId?: string; select: (id?: string) => void
-}) {
-  const rail = useRef<HTMLDivElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const [overflow, setOverflow] = useState(false)
-  useLayoutEffect(() => {
-    const strip = rail.current
-    if (!strip || expanded) return
-    const measure = () => {
-      setOverflow(strip.scrollWidth > strip.clientWidth)
-      const active = strip.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-      strip.scrollLeft = active ? active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2 : 0
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(strip)
-    measure()
-    return () => observer.disconnect()
-  }, [expanded, itemId, groups])
-  function choose(id?: string) {
-    select(id === itemId ? undefined : id)
-    setExpanded(false)
-  }
-  return <div className="stats-items" role="group" aria-label="项目筛选">
-    <button type="button" className="stats-items-all" aria-pressed={!itemId} onClick={() => choose()}>全部</button>
-    <div className="item-chips" data-expanded={expanded || undefined} ref={rail}>
-      {groups.map(row => <button type="button" key={row.id} aria-pressed={itemId === row.id}
-        onClick={() => choose(row.id)}>
-        {row.icon && <RecordIcon name={row.icon} size={23} />}
-        <span>{row.name}<small>{money(row.amountFen)}</small></span>
-      </button>)}
-    </div>
-    {overflow && <button type="button" className="stats-items-toggle" aria-expanded={expanded}
-      aria-label={expanded ? '收起项目' : '展开全部项目'} onClick={() => setExpanded(!expanded)}>
-      <Icon name="caret-down" size={20} />
-    </button>}
-  </div>
-}
-
-function CategoryTrend({ trend }: { trend: ReturnType<typeof categoryMonthlyTrend> }) {
-  const [index, setIndex] = useState(trend.rows.length - 1)
-  const active = trend.rows[index]
-  const peak = trend.rows.findIndex(row => row.amountFen === trend.maxFen)
-  return <section className="stats-cat-trend">
-    <header><span>近 12 个月趋势</span>
-      <span>{monthLabel(active.month)} <strong>{money(active.amountFen)}</strong></span>
-    </header>
-    <div className="stats-cat-bars">
-      {trend.rows.map((bar, i) => {
-        const pct = Number(bar.amountFen * 100n / trend.maxFen)
-        return <div key={bar.month} className="stats-cat-bar" data-active={i === index || undefined} aria-hidden="true">
-          <span className="stats-cat-track">
-            <i style={{ height: bar.amountFen ? Math.max(5, pct) + '%' : 0 }} />
-            {i === peak && <b>峰</b>}
-          </span>
-          <small>{bar.label.replace('月', '')}</small>
-        </div>
-      })}
-      <input type="range" min={0} max={trend.rows.length - 1} value={index} aria-label="查看月份金额"
-        aria-valuetext={monthLabel(active.month) + ' ' + money(active.amountFen)}
-        onChange={event => setIndex(event.currentTarget.valueAsNumber)} />
-    </div>
-  </section>
-}
-
-function CategoryBills({ category, categories, allBills, endMonth, period, granularity, type, close, editBill }: {
-  category: CategoryBreakdown; categories: Map<string, Category>; allBills: readonly Bill[]; endMonth: string
-  period: ReturnType<typeof periodOptions>[number]; granularity: StatsGranularity
-  type: BillType; close: () => void; editBill: (bill: Bill) => void
-}) {
-  const [sort, setSort] = useState<'amount' | 'date'>('date')
-  const [descending, setDescending] = useState(true)
-  const [grouped, setGrouped] = useState(false)
-  const panel = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const list = panel.current
-    // 以全部流水的初始高度为准，筛选和折叠时保持弹窗位置。
-    if (list) list.style.height = list.scrollHeight + 'px'
-  }, [])
-  const [itemId, setItemId] = useState<string>()
-  const groups = useMemo(() => itemBreakdown(category), [category])
-  const selected = groups.find(row => row.id === itemId)
-  const rows = selected?.bills ?? category.bills
-  const canGroup = !selected && groups.length > 0
-  const showGroups = canGroup && grouped
-  function renderRows(bills: Bill[], inGroup = false) {
-    return [...bills].sort((a, b) => {
-      const byDate = b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
-      const difference = sort === 'amount' ? b.amountFen - a.amountFen : byDate
-      return (descending ? difference : -difference) || byDate
-    }).map(bill => {
-      const parent = categories.get(bill.categoryId)
-      const item = itemOf(parent, bill.itemId)
-      const date = <time dateTime={bill.date}>{dateLabel(bill.date)}</time>
-      const title = inGroup ? bill.note : [item?.name, bill.note].filter(Boolean).join(' · ') || parent?.name || category.name
-      return <button type="button" className="record-row" key={bill.id} onClick={() => editBill(bill)}>
-        {!inGroup && (item?.icon ? <IconBadge appearance={item} /> : <CategoryBadge category={parent} type={type} />)}
-        <span className="row-copy"><strong>{title || date}</strong>{title && <small>{date}</small>}</span>
-        <strong className="row-money">{money(bill.amountFen)}</strong>
-      </button>
-    })
-  }
-  const trend = useMemo(() => {
-    const ids = new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId))
-    return categoryMonthlyTrend(selected ? allBills.filter(bill => bill.itemId === selected.id) : allBills, type, ids, endMonth)
-  }, [allBills, type, category, endMonth, selected])
-  const crossYear = period.start.slice(0, 4) !== period.end.slice(0, 4)
-  const dateLabel = (date: string) => (crossYear ? Number(date.slice(0, 4)) + '年' : '') + shortDate(date)
-  const scope = granularity === 'year' ? period.label : granularity === 'month' ? monthLabel(period.key)
-    : dateLabel(period.start) + ' – ' + dateLabel(period.end)
-  return <Sheet title={category.name + '明细'} close={close} compact>
-    <div ref={panel} className="sheet-scroll stats-detail-list">
-      <div className="stats-detail-summary">
-        <span>{scope} · {rows.length} 笔</span>
-        <strong>{money(selected?.amountFen ?? category.amountFen)}</strong>
-      </div>
-      {!!groups.length && <CategoryItems groups={groups} itemId={selected?.id} select={setItemId} />}
-      {trend.maxFen > 0n && <CategoryTrend key={selected?.id} trend={trend} />}
-      <div className="stats-detail-toolbar">
-        <strong>明细</strong>
-        <div role="group" aria-label="分组和排序">
-          {canGroup && <button type="button" aria-pressed={grouped}
-            onClick={() => setGrouped(value => !value)}>分组</button>}
-          {(['date', 'amount'] as const).map(field => <button type="button" key={field}
-            aria-pressed={sort === field} onClick={() => {
-              setDescending(field !== sort || !descending)
-              setSort(field)
-            }}>
-            {field === 'date' ? '日期' : '金额'}
-            {sort === field && <span aria-label={descending ? '降序' : '升序'}>
-              <Icon name={descending ? 'arrow-down' : 'arrow-up'} size={15} />
-            </span>}
-          </button>)}
-        </div>
-      </div>
-      <div className="stats-detail-rows" key={'rows-' + (selected?.id ?? 'all')}>
-        {showGroups ? <>
-          {groups.map(group => <details className="stats-bill-group" key={group.id} open>
-            <summary>
-              {group.icon && <RecordIcon name={group.icon} size={23} />}
-              <strong>{group.name}</strong><small>{group.bills.length} 笔</small>
-              <b>{money(group.amountFen)}</b><Icon name="caret-down" size={16} />
-            </summary>
-            {renderRows(group.bills, true)}
-          </details>)}
-          {renderRows(rows.filter(bill => !itemOf(category.category, bill.itemId)))}
-        </> : renderRows(rows)}
-      </div>
-    </div>
-  </Sheet>
 }

@@ -542,7 +542,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                 {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
                   onMonth={browseMonth} back={() => navigate('ledger')} actions={ledgerActions} editBill={bill => openEditor({ bill })} />}
                 {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
-                  onMonth={browseMonth} back={returnFromBudget} notify={notify} />}
+                  onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
                   back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
                 {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={() => navigate('ledger')} />}

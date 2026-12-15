@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from 'motion/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { budgetUsage, monthlySpending } from '../data/budgets'
+import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, compactMoney, shiftMonth, shortDate, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
@@ -147,7 +147,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const screenDrag = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
   const swiped = useRef(false)
   const overBudget = useMemo(() => {
-    const budgets = data.budgets.filter(row => row.month === month)
+    const budgets = budgetsForMonth(data.budgets, month)
     if (!budgets.length) return false
     const spending = monthlySpending(monthBills, month)
     return budgets.some(row => budgetUsage(row, spending).over)
