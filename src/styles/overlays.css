@@ -64,11 +64,10 @@
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 9px; align-items: start; }
 .full-field { grid-column: 1 / -1; }
 .field { display: grid; gap: 4px; min-width: 0; font-size: .875rem; font-weight: 620; }
-.field > input, .field > .select-field select {
+.field > :is(input, .date-field), .field > .select-field select {
   width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: #fafaf7; color: var(--ink);
   padding: 8px; font-size: 1rem; font-weight: 450;
 }
-.field > input[type="date"] { appearance: none; text-align: left; display: block; }
 .field > .select-field select { padding-right: 28px; }
 .field > input::placeholder, .search-field input::placeholder { color: #727368; }
 .form-error { color: #912b24; background: #fff0ed; border-radius: 10px; padding: 9px 10px; font-size: .875rem; overflow-wrap: anywhere; }
@@ -96,3 +95,55 @@
 .field-hint { font-size: .8125rem; font-weight: 480; color: var(--muted); }
 .check-field { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .9rem; }
 .check-field input { width: 18px; height: 18px; accent-color: #bd8b06; }
+
+.date-field { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-variant-numeric: tabular-nums; }
+.date-heading {
+  display: grid; grid-template-columns: 1fr auto 1fr; text-align: center;
+  background-color: var(--yellow-soft);
+  background-image: linear-gradient(100deg, var(--yellow-soft) 45%, transparent), var(--p4-dots);
+  background-size: auto, 6px 6px;
+}
+.date-heading button:first-child, .date-clear {
+  border: 0; background: transparent; min-height: 44px; padding: 0; min-width: 44px; font-size: .94rem; font-weight: 600;
+}
+.date-heading button:first-child { justify-self: start; color: var(--muted); }
+.date-heading .primary-button { justify-self: end; padding-inline: 17px; transform: skewX(-5deg); }
+.date-picker { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.date-shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; padding: 2px 2px 3px; }
+.date-shortcuts button {
+  min-height: 44px; background: white; border: var(--outline); box-shadow: 2px 2px var(--ink);
+  font-size: .94rem; font-weight: 750; transform: skewX(-4deg);
+}
+.date-shortcuts button[aria-pressed="true"] { background: var(--ink); color: var(--yellow); }
+.date-shortcuts button:active:not(:disabled) { translate: 2px 2px; box-shadow: none; }
+.date-wheels {
+  --pad: calc(2 * var(--row));
+  position: relative; display: grid; grid-auto-columns: 1fr; grid-auto-flow: column;
+}
+.date-wheels[data-mode="date"] { grid-template-columns: 1fr .78fr 1.12fr; }
+.date-wheels::before {
+  content: ""; position: absolute; inset: var(--pad) 3px; transform: skewX(-5deg);
+  background: linear-gradient(100deg, var(--yellow) 84%, transparent), var(--p4-dots) 0 0 / 5px 5px, var(--yellow);
+  border: var(--outline); box-shadow: var(--hard-shadow);
+}
+.date-wheel {
+  position: relative; min-width: 0; height: calc(2 * var(--pad) + var(--row)); padding-block: var(--pad);
+  overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scroll-snap-type: y mandatory; scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #0009 12%, #000c 30%, black 40% 60%, #000c 70%, #0009 88%, transparent);
+}
+.date-wheel::-webkit-scrollbar { display: none; }
+.date-wheel:focus-visible { outline-offset: -3px; }
+.wheel-row {
+  height: var(--row); display: flex; justify-content: center; align-items: baseline; gap: 3px;
+  scroll-snap-align: center; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px;
+}
+.wheel-row b { line-height: var(--row); font-size: 20px; min-width: 2ch; text-align: center; font-weight: 550; }
+.wheel-row[data-selected] { color: var(--ink); font-weight: 800; }
+.wheel-row[data-selected] b { font: italic 900 24px/var(--row) var(--font-display); }
+.wheel-row small { font-size: 11px; margin-left: 1px; }
+.wheel-row small[data-weekend] { color: #cf0059; }
+.date-clear { justify-self: center; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-height: 440px) {
+  .date-wheels { --pad: var(--row); }
+}
+.date-wheels[data-single] { --pad: 12px; }

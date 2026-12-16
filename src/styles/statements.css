@@ -4,14 +4,14 @@
 }
 .statements-header { margin-bottom: 24px; grid-template-columns: 44px minmax(0, 1fr) auto; }
 .statements-header .switch-tabs { width: 100%; }
-.statements-header:not(:has(select)) { grid-template-columns: 44px minmax(0, 1fr); }
-.statements-header > .select-field { justify-self: end; color: var(--yellow); }
-.statements-header select {
-  border: var(--outline); border-radius: 0; padding: 6px 19px 6px 6px;
+.statements-header:not(:has(.date-field)) { grid-template-columns: 44px minmax(0, 1fr); }
+.statements-header .date-field {
+  justify-self: end; min-height: 44px;
+  border: var(--outline); border-radius: 0; padding: 6px;
   background: var(--ink); box-shadow: 2px 2px var(--ink), inset 0 0 0 1px var(--yellow-soft);
   color: var(--surface); font-size: clamp(.76rem, 3.5vw, .95rem); font-weight: 800; font-variant-numeric: inherit;
 }
-.statements-header .select-field svg { right: 5px; width: 12px; }
+.statements-header .date-field svg { color: var(--yellow); width: 12px; }
 .statement-summary {
   position: relative; isolation: isolate; margin-right: 3px;
   padding: 13px clamp(10px, 4vw, 28px) clamp(13px, 4vw, 24px);

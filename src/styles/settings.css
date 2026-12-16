@@ -57,7 +57,7 @@
 .monthly-settings-edit small { white-space: normal; }
 .monthly-settings-switch { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
 .monthly-settings > .form-error { margin: 8px; }
-.monthly-reminder-form :is(.field > input, .select-field select) {
+.monthly-reminder-form :is(.field > :is(input, .date-field), .select-field select) {
   background: var(--yellow-soft); border: var(--outline); border-radius: 0; font-variant-numeric: tabular-nums;
 }
 

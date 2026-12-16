@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { LayoutGroup, m } from 'motion/react'
 import { motionSpring, useAnimationPreference } from './animation'
 import { monthLabel, shiftMonth } from '../data/format'
-import { MonthControl } from './controls'
+import { MonthControl } from './DatePicker'
 import { Icon } from './icons'
 
 export function LedgerBackButton({ back }: { back: () => void }) {

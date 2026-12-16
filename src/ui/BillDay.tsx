@@ -118,7 +118,7 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
   </section>
 })
 
-const actionWidth = 148
+const actionWidth = 110
 
 const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, category, itemIcon, title, mark, description, privacy, index, editBill }: {
   bill: Bill; open: boolean; actions: SwipeActions; category: Snapshot['categories'][number] | undefined
@@ -165,7 +165,14 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
     initial={index === undefined || actions.highlight === bill.id ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: motionTime.row, delay: (index ?? 0) * .017 }}>
     <div className="ledger-swipe-actions" inert={!open}>
-      <button type="button" disabled={actions.busy} onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}><Icon name="repeat" size={17} />再记一笔</button>
+      <button type="button" disabled={actions.busy} aria-label={'再记一笔 ' + title}
+        onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 17V2h13M7 6h14v16l-3.5-2-3.5 2-3.5-2L7 22Z" />
+          <path d="M10.5 13h7M14 9.5v7" />
+        </svg>
+      </button>
       <button type="button" disabled={actions.busy} aria-label={'删除账单 ' + title}
         onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}><Icon name="delete" size={21} /></button>
     </div>

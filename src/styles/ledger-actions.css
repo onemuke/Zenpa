@@ -62,7 +62,7 @@
 .ledger-swipe-face > .ledger-row-main { flex: 1; min-width: 0; gap: 4px; justify-content: flex-start; text-align: left; }
 .ledger-swipe-face > .row-money { min-width: 44px; justify-content: flex-end; white-space: nowrap; }
 .ledger-swipe-actions {
-  position: absolute; inset: 0 7px 0 auto; display: grid; align-items: center; grid-template-columns: 82px 44px; gap: 8px;
+  position: absolute; inset: 0 7px 0 auto; display: grid; align-items: center; grid-template-columns: repeat(2, 44px); gap: 8px;
 }
 .ledger-swipe-actions button {
   display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 0;

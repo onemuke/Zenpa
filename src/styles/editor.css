@@ -506,10 +506,7 @@
   position: absolute; z-index: 2; bottom: calc(234px + var(--safe-bottom)); left: 50%; translate: -50% 0;
   width: max-content; max-width: calc(100% - 24px); pointer-events: none;
 }
-.editor-date { display: grid; gap: 10px; }
 .editor-renewal-note { display: block; }
-.editor-date-shortcuts { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.editor-date-shortcuts button { padding-inline: 4px; }
 .bill-image-preview { background: var(--soft); overscroll-behavior: contain; }
 .bill-image-preview button {
   display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in;

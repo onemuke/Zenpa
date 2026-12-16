@@ -83,7 +83,7 @@
 }
 .gear-form, .gear-fields { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .gear-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; background: #fffdf5; }
-.gear-fields .field > input, .gear-fields .field select { border: var(--outline); border-radius: var(--radius); background: var(--surface); }
+.gear-fields .field > :is(input, .date-field), .gear-fields .field select { border: var(--outline); border-radius: var(--radius); background: var(--surface); }
 .gear-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .gear-sync, .gear-linked {
   display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 650;

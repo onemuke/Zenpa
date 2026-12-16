@@ -1,8 +1,8 @@
+import { DateField } from '../ui/DatePicker'
 import { Fragment, useMemo, useState, type CSSProperties } from 'react'
 import { amountText, money } from '../data/format'
 import type { Bill } from '../data/model'
 import { statementTotals } from '../data/statements'
-import { Select } from '../ui/controls'
 import { Icon } from '../ui/icons'
 import { LedgerBackButton, Spark, SwitchTabs } from '../ui/p4'
 
@@ -29,7 +29,7 @@ export function Statements({ bills, today, month, back, openMonth }: {
   const [annual, setAnnual] = useState(false)
   const { total, months, years } = useMemo(() => statementTotals(bills), [bills])
   const year = years.has(selectedYear) ? selectedYear : currentYear
-  const yearOptions = [...new Set([...years.keys(), currentYear])].sort().reverse()
+  const yearOptions = [...new Set([...years.keys(), currentYear])].sort()
   const monthsInYear = [...months.keys()].filter(key => key.startsWith(year))
   const monthKeys = year === currentYear
     ? [...new Set([
@@ -68,9 +68,7 @@ export function Statements({ bills, today, month, back, openMonth }: {
       <LedgerBackButton back={back} />
       <SwitchTabs label="账单周期" options={{ month: '月账单', year: '年账单' }}
         value={annual ? 'year' : 'month'} onChange={value => setAnnual(value === 'year')} />
-      {!annual && <Select aria-label="选择年份" value={year} onChange={event => setSelectedYear(event.currentTarget.value)}>
-        {yearOptions.map(value => <option key={value} value={value}>{Number(value)}年</option>)}
-      </Select>}
+      {!annual && <DateField mode="year" title="选择年份" value={year} years={yearOptions} onChange={setSelectedYear} />}
     </header>
     <section className="statement-summary" aria-label={scope + '账单汇总'}>
       <span className="statement-watermark" aria-hidden="true">¥<Spark className="statement-spark" /></span>

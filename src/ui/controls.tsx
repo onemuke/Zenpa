@@ -2,10 +2,9 @@ import { Icon } from './icons'
 import { m, type Variants, usePresence, usePresenceData } from 'motion/react'
 import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { monthLabel, shiftMonth } from '../data/format'
 import { useBackHandler } from '../native/back-stack'
 
-import { DialogPresence, editorMotion, motionSpring, sheetMotion, useAnimationPreference } from './animation'
+import { editorMotion, motionSpring, sheetMotion, useAnimationPreference } from './animation'
 
 // 保持传给缓存子树的事件引用稳定，触发时读取最近一次提交的状态。
 export function useEventCallback<Args extends unknown[]>(handler: (...args: Args) => void) {
@@ -57,46 +56,6 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
   </header>
 }
 
-export function MonthControl({ month, onChange, trigger }: {
-  month: string; onChange: (value: string) => void; trigger?: (open: () => void) => ReactNode
-}) {
-  const [year, setYear] = useState<string>()
-  const validYear = !!year && /^\d{1,4}$/.test(year) && Number(year) >= 1
-  const open = () => setYear(String(Number(month.slice(0, 4))))
-  return (
-    <>
-      {trigger ? trigger(open) : <div className="month-control">
-        <button type="button" aria-label="上个月" disabled={month === '0001-01'} onClick={() => onChange(shiftMonth(month, -1))}><Icon name="caret-left" size={18} /></button>
-        <button type="button" className="month-picker" aria-label={'选择月份，当前 ' + monthLabel(month)}
-          onClick={open}>
-          <Icon name="calendar" size={17} />{monthLabel(month)}
-        </button>
-        <button type="button" aria-label="下个月" disabled={month === '9999-12'} onClick={() => onChange(shiftMonth(month, 1))}><Icon name="caret-right" size={18} /></button>
-      </div>}
-      <DialogPresence>{year !== undefined && <Sheet key="month" title="选择月份" compact close={() => setYear(undefined)}>
-        <div className="sheet-scroll">
-          <div className="year-control">
-            <button type="button" className="icon-button" aria-label="上一年" disabled={!validYear || Number(year) <= 1}
-              onClick={() => setYear(String(Number(year) - 1))}><Icon name="caret-left" size={20} /></button>
-            <label className="field"><input aria-label="年份" value={year} inputMode="numeric" maxLength={4}
-              onChange={event => setYear(event.currentTarget.value.replace(/\D/g, ''))} /></label>
-            <button type="button" className="icon-button" aria-label="下一年" disabled={!validYear || Number(year) >= 9999}
-              onClick={() => setYear(String(Number(year) + 1))}><Icon name="caret-right" size={20} /></button>
-          </div>
-          <div className="month-grid">
-            {Array.from({ length: 12 }, (_, index) => {
-              const value = year.padStart(4, '0') + '-' + String(index + 1).padStart(2, '0')
-              return <button type="button" className={value === month ? 'primary-button' : 'secondary-button'}
-                key={index} aria-pressed={value === month} disabled={!validYear}
-                onClick={() => { onChange(value); setYear(undefined) }}>{index + 1}月</button>
-            })}
-          </div>
-        </div>
-      </Sheet>}</DialogPresence>
-    </>
-  )
-}
-
 export function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="select-field">
@@ -110,8 +69,8 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
 
-export function Sheet({ title, close, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false }: {
-  title: string; close: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode
+export function Sheet({ title, close, confirm, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false }: {
+  title: string; close: () => void; confirm?: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode
   busy?: boolean; compact?: boolean; fullHeight?: boolean; variants?: Variants
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -189,12 +148,13 @@ export function Sheet({ title, close, onBack, children, headingAction, busy, var
       onCancel={event => { event.preventDefault(); if (present) back() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>
-        {!fullHeight && <header className="sheet-heading">
+        {!fullHeight && <header className={confirm ? 'sheet-heading date-heading' : 'sheet-heading'}>
+          {confirm && <button type="button" onClick={close}>取消</button>}
           <h2 id={headingId}>{title}</h2>
           {headingAction}
-          <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>
+          {confirm ? <button type="button" className="primary-button" onClick={confirm}>确定</button> : <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>
             <Icon name="close" size={21} />
-          </button>
+          </button>}
         </header>}
         {children}
       </div>

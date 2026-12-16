@@ -610,8 +610,8 @@
 .subscription-field-heading small { color: var(--muted); font-size: .74rem; font-weight: 750; }
 .subscription-amount-field { display: grid; align-items: end; gap: 6px; grid-template-columns: minmax(0, 1fr) 86px; }
 .subscription-amount-field select { width: 100%; min-height: 44px; }
-[data-profile-section] .sheet :is(.field > input, .select-field select),
-.subscription-form .field > input, .subscription-form .select-field select,
+[data-profile-section] .sheet :is(.field > :is(input, .date-field), .select-field select),
+.subscription-form .field > :is(input, .date-field), .subscription-form .select-field select,
 .subscription-appearance :is(.icon-preview, .search-field, .select-field select) {
   border: var(--outline); border-radius: 0; background: white;
 }

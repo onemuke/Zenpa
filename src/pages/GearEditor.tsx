@@ -1,3 +1,4 @@
+import { DateField } from '../ui/DatePicker'
 import { useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, money, parseAmount } from '../data/format'
@@ -177,8 +178,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               <label className="field">{parts.length ? '基础价' : kind === 'vehicle' ? '成交总价' : '购入价'}
                 <input value={partsOnly ? '0' : price} required disabled={partsOnly} inputMode="decimal" placeholder="¥ 0.00" maxLength={11}
                   onChange={event => setPrice(event.currentTarget.value)} /></label>
-              <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<input type="date" value={purchaseDate} required min="0001-01-01" max={today}
-                onChange={event => setPurchaseDate(event.currentTarget.value)} /></label>
+              <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<DateField title={replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'} value={purchaseDate} max={today} onChange={setPurchaseDate} /></label>
             </div>
             {!!groups.length && kind === 'hardware' && !parent && <label className="field">所属装备
               <Select aria-label="所属装备" value={group} onChange={event => setGroup(event.target.value)}>
@@ -212,8 +212,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             {sold && <label className="field">{replace ? '原配件卖出价' : '卖出价'}<input value={salePrice} required
               inputMode="decimal" placeholder="¥ 0.00" maxLength={11} onChange={event => setSalePrice(event.target.value)} /></label>}
             {!replace && <label className="field">{sold ? '卖出日期' : '淘汰日期'}
-              <input type="date" value={endDate} required min={purchaseDate} max={today}
-                onChange={event => setEndDate(event.target.value)} /></label>}
+              <DateField title={sold ? '卖出日期' : '淘汰日期'} value={endDate} min={purchaseDate} max={today} onChange={setEndDate} /></label>}
             {saleNet !== undefined && <strong>{saleNet < 0 ? '赚了 ' : '净花费 '}{money(Math.abs(saleNet))}</strong>}
             {sold && (saleAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联回血账单</span>
               : <label className="gear-sync">

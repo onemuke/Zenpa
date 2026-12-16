@@ -29,17 +29,6 @@
 .danger-text { color: var(--red); }
 .header-action { white-space: nowrap; }
 
-.month-control {
-  display: inline-flex; align-items: center; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 12px; white-space: nowrap; flex: 0 0 auto;
-}
-.month-control button { background: transparent; border: 0; border-radius: 10px; display: grid; place-items: center; width: 36px; height: 42px; color: var(--muted); }
-.month-control button:hover:not(:disabled) { background: var(--soft); }
-.month-control .month-picker { width: auto; display: flex; gap: 6px; padding: 0 4px; font-size: .875rem; font-weight: 650; color: var(--ink); }
-.year-control { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px; }
-.year-control input { width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
-.month-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
-
 .search-field {
   display: flex; gap: 8px; align-items: center; padding: 0 12px; min-height: 44px; color: var(--muted);
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface);

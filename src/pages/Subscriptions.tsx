@@ -1,3 +1,4 @@
+import { DateField } from '../ui/DatePicker'
 import { useCoverEditor, coverStyle } from '../ui/CoverEditor'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
@@ -695,17 +696,15 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
               <span>每月{action}日</span>
               {validDate(nextRenewalDate) && <small>下次 {shortDate(nextRenewalDate)}</small>}
             </span>
-            <Select value={String(monthlyDay)} onChange={event => selectMonthlyDay(Number(event.currentTarget.value))}>
-              {Array.from({ length: 31 }, (_, index) => <option key={index + 1} value={index + 1}>每月 {index + 1} 日</option>)}
-            </Select>
+            <DateField mode="day" title={'每月' + action + '日'} value={String(monthlyDay)}
+              onChange={value => selectMonthlyDay(Number(value))} />
           </label> : <label className="field">
             <span className="subscription-field-heading">
               <span>下次{action}日期</span>
               {validDate(nextRenewalDate) && <small>{dueLabel(daysBetween(today, nextRenewalDate))}</small>}
             </span>
-            <input type="date" required value={nextRenewalDate}
-              min="0001-01-01" max="9999-12-31"
-              onChange={event => { setPreferredDay(undefined); setRenewal(event.currentTarget.value); setManualRenewal(true) }} />
+            <DateField title={'下次' + action + '日期'} value={nextRenewalDate} future
+              onChange={value => { setPreferredDay(undefined); setRenewal(value); setManualRenewal(true) }} />
           </label>}
 
           <details className="subscription-options">
@@ -722,13 +721,10 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
                 <option value="">不选项目</option>
                 {category.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select></label>}
-              <label className="field">开始日期<input type="date" value={startedAt}
-                min="0001-01-01" max={today} onChange={event => setStartedAt(event.currentTarget.value)} /></label>
-              {isMonthly && <label className="field">指定下次日期<input type="date" value={nextRenewalDate}
-                min="0001-01-01" max="9999-12-31"
-                onChange={event => { setPreferredDay(undefined); setRenewal(event.currentTarget.value); setManualRenewal(true) }} /></label>}
-              <label className="field">结束日期<input type="date" value={endDate}
-                onChange={event => setEndDate(event.currentTarget.value)} /></label>
+              <label className="field">开始日期<DateField title="开始日期" value={startedAt} max={today} clearable onChange={setStartedAt} /></label>
+              {isMonthly && <label className="field">指定下次日期<DateField title="指定下次日期" value={nextRenewalDate} future
+                onChange={value => { setPreferredDay(undefined); setRenewal(value); setManualRenewal(true) }} /></label>}
+              <label className="field">结束日期<DateField title="结束日期" value={endDate} future clearable onChange={setEndDate} /></label>
               <label className="field">总期数<input inputMode="numeric" maxLength={3} placeholder="持续扣款留空"
                 value={totalPeriods} onChange={event => setTotalPeriods(event.currentTarget.value.replace(/\D/g, ''))} /></label>
               <label className="field full-field">备注<input value={note} maxLength={200} placeholder="选填"
@@ -1239,8 +1235,7 @@ function PaymentEditor({ item, today, allowEarly = false, close, recorded }: {
           <p className="payment-context full-field"><strong>{item.name}</strong><span>{item.nextRenewalDate} 周期 · {money(item.amountMinor, item.currency)}</span></p>
           <label className="field full-field">{item.currency !== 'CNY' ? '人民币实扣金额' : action === '还款' ? '还款金额' : '实扣金额'}<input required inputMode="decimal" value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
-          <label className="field full-field">{action}日期<input required type="date" value={date} min="0001-01-01" max={today}
-            onChange={event => setDate(event.currentTarget.value)} /></label>
+          <label className="field full-field">{action}日期<DateField title={action + '日期'} value={date} max={today} onChange={setDate} /></label>
           {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}
         </div>
         <footer className="sheet-footer"><button className="primary-button" type="submit" disabled={task.busy}>

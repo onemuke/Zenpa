@@ -1,3 +1,4 @@
+import { DateField } from '../ui/DatePicker'
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
 import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -526,9 +527,7 @@ function MonthlyReminderEditor({ item, data, today, close, notify }: {
             setType(next)
             setCategoryId('')
           }} /></div>
-          <label className="field">每月日期<Select value={day} onChange={event => setDay(Number(event.currentTarget.value))}>
-            {Array.from({ length: 31 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} 日</option>)}
-          </Select></label>
+          <label className="field">每月日期<DateField mode="day" title="每月日期" value={String(day)} onChange={value => setDay(Number(value))} /></label>
           <label className="field">分类<Select value={category?.id ?? ''} onChange={event => setCategoryId(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </Select></label>
