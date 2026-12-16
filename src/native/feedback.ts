@@ -199,6 +199,14 @@ async function playSound(kind: Feedback) {
   } catch { /* Audio output is optional. */ }
 }
 
+let lastTick = -Infinity
+export function wheelTick() {
+  const now = performance.now()
+  if (now - lastTick < 75 || !Capacitor.isNativePlatform() || !hapticsEnabled()) return
+  lastTick = now
+  void Haptics.vibrate({ duration: 9 }).catch(() => {})
+}
+
 export function triggerFeedback(kind: Feedback) {
   if (Capacitor.isNativePlatform() && hapticsEnabled()) {
     const pulse = kind === 'success' || kind === 'income' ? Haptics.notification({ type: NotificationType.Success })

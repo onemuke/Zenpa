@@ -133,15 +133,32 @@
 }
 .date-wheel::-webkit-scrollbar { display: none; }
 .date-wheel:focus-visible { outline-offset: -3px; }
-.wheel-row {
-  height: var(--row); display: flex; justify-content: center; align-items: baseline; gap: 3px;
-  scroll-snap-align: center; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px;
+.wheel-row { height: var(--row); scroll-snap-align: center; cursor: pointer; }
+.wheel-label {
+  display: flex; justify-content: center; align-items: baseline; gap: 4px;
+  height: 100%; font-size: 14px; font-weight: 750; white-space: nowrap;
 }
-.wheel-row b { line-height: var(--row); font-size: 20px; min-width: 2ch; text-align: center; font-weight: 550; }
-.wheel-row[data-selected] { color: var(--ink); font-weight: 800; }
-.wheel-row[data-selected] b { font: italic 900 24px/var(--row) var(--font-display); }
-.wheel-row small { font-size: 11px; margin-left: 1px; }
-.wheel-row small[data-weekend] { color: #cf0059; }
+.wheel-label b { font: italic 900 clamp(21px, 6.65vw, 26px)/var(--row) var(--font-display); min-width: 2ch; text-align: right; }
+.wheel-label small { font-size: 12px; margin-left: 1px; }
+.wheel-label small[data-weekend] { color: #c90054; }
+.wheel-row:not([data-selected]) .wheel-label { transform: scale(.8); opacity: .68; }
+
+/* 只旋转文字，让吸附位置与整行点击区域保持固定。 */
+@supports (animation-timeline: view()) {
+  :root[data-reduced-motion="false"] .wheel-label {
+    animation: wheel-turn linear both;
+    animation-timeline: view(block);
+  }
+}
+@keyframes wheel-turn {
+  0% { transform: perspective(350px) rotateX(-63deg) scale(.65); opacity: .25; }
+  17% { transform: perspective(350px) rotateX(-36deg) scale(.75); opacity: .7; }
+  33% { transform: perspective(350px) rotateX(-22deg) scale(.83); opacity: .78; }
+  50% { transform: perspective(350px) rotateX(0deg) scale(1); opacity: 1; }
+  67% { transform: perspective(350px) rotateX(22deg) scale(.83); opacity: .78; }
+  83% { transform: perspective(350px) rotateX(36deg) scale(.75); opacity: .7; }
+  100% { transform: perspective(350px) rotateX(63deg) scale(.65); opacity: .25; }
+}
 .date-clear { justify-self: center; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-height: 440px) {
   .date-wheels { --pad: var(--row); }

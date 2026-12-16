@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { daysInMonth, localDate, shiftDate, shiftMonth } from '../data/format'
-import { DialogPresence } from './animation'
-import { Sheet } from './controls'
+import { wheelTick } from '../native/feedback'
+import { DialogPresence, useAnimationPreference } from './animation'
+import { Sheet, useEventCallback } from './controls'
 import { Icon } from './icons'
 
 const rowHeight = 46
@@ -13,18 +14,26 @@ function Wheel({ unit, value, min, max, years, month, change }: {
   unit: string; value: number; min: number; max: number; years?: string[]; month?: string; change: (n: number) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const ready = useRef(false)
+  const alignedCount = useRef<number | undefined>(undefined)
+  const { reduced } = useAnimationPreference()
   const index = years ? years.findIndex(year => Number(year) === value) : value - min
   const count = years?.length ?? max - min + 1
-  const numberAt = (i: number) => years ? Number(years[i]) : i + min
+  // 完整月份可跨过首尾。停稳后回到中间一组，年份保持独立。
+  const loop = unit === '月' && count === 12
+  const center = loop ? count * 3 : 0
+  const length = count + center * 2
+  const numberAt = (i: number) => years ? Number(years[i]) : i % count + min
   const firstDay = month ? new Date(month + '-01T00:00:00Z').getUTCDay() : 0
   const weekday = (day: number) => (firstDay + day - 1) % 7
 
   useLayoutEffect(() => {
     const element = ref.current!
     function align() {
-      ready.current = true
-      if (Math.round(element.scrollTop / rowHeight) !== index) element.scrollTop = index * rowHeight
+      const current = Math.round(element.scrollTop / rowHeight)
+      if (alignedCount.current !== count || current >= length || current % count !== index) {
+        element.scrollTop = (center + index) * rowHeight
+      }
+      alignedCount.current = count
     }
     // 父弹窗在子组件挂载后才显示。
     if (element.clientHeight) align()
@@ -32,33 +41,48 @@ function Wheel({ unit, value, min, max, years, month, change }: {
       const frame = requestAnimationFrame(align)
       return () => cancelAnimationFrame(frame)
     }
-  }, [index, min])
+  }, [index, min, center, count, length])
 
   // 保留完整滚动距离，只渲染当前年份附近的选项。
-  const start = Math.max(0, index - 40)
-  const end = Math.min(count, index + 41)
+  const start = loop ? 0 : Math.max(0, index - 40)
+  const end = loop ? length : Math.min(count, index + 41)
+  function moveTo(i: number) {
+    ref.current?.scrollTo({ top: i * rowHeight, behavior: reduced ? 'instant' : 'smooth' })
+  }
   return <div className="date-wheel" ref={ref} role="spinbutton" tabIndex={0}
     aria-label={unit} aria-valuenow={value} aria-valuemin={numberAt(0)} aria-valuemax={numberAt(count - 1)}
     aria-valuetext={value + unit + (month ? ' 周' + '日一二三四五六'[weekday(value)] : '')}
     onScroll={event => {
-      if (!ready.current) return
-      const next = clamp(Math.round(event.currentTarget.scrollTop / rowHeight), 0, count - 1)
-      if (next !== index) change(numberAt(next))
+      if (!alignedCount.current) return
+      const next = clamp(Math.round(event.currentTarget.scrollTop / rowHeight), 0, length - 1)
+      if (next % count !== index) {
+        wheelTick()
+        change(numberAt(next))
+      }
+    }}
+    onScrollEnd={event => {
+      if (!loop || !alignedCount.current) return
+      const wheel = event.currentTarget
+      const i = Math.round(wheel.scrollTop / rowHeight)
+      if (i < center || i >= center + count) wheel.scrollTop = (center + i % count) * rowHeight
     }}
     onKeyDown={event => {
       const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -count, End: count }
       if (!(event.key in steps)) return
       event.preventDefault()
-      change(numberAt(clamp(index + steps[event.key], 0, count - 1)))
+      const next = index + steps[event.key]
+      change(numberAt(loop && event.key.startsWith('Arrow') ? (next + count) % count : clamp(next, 0, count - 1)))
     }}>
-    <div aria-hidden="true" style={{ paddingTop: start * rowHeight, paddingBottom: (count - end) * rowHeight }}>
+    <div aria-hidden="true" style={{ paddingTop: start * rowHeight, paddingBottom: (length - end) * rowHeight }}>
       {Array.from({ length: end - start }, (_, offset) => {
         const i = start + offset
         const n = numberAt(i)
         const week = weekday(n)
-        return <div key={n} className="wheel-row" data-selected={i === index || undefined} onClick={() => change(n)}>
-          <b>{n}</b><span>{unit}</span>
-          {month && <small data-weekend={week === 0 || week === 6 || undefined}>周{'日一二三四五六'[week]}</small>}
+        return <div key={i} className="wheel-row" data-selected={i % count === index || undefined} onClick={() => moveTo(i)}>
+          <div className="wheel-label">
+            <b>{n}</b><span>{unit}</span>
+            {month && <small data-weekend={week === 0 || week === 6 || undefined}>周{'日一二三四五六'[week]}</small>}
+          </div>
         </div>
       })}
     </div>
@@ -79,6 +103,21 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
     const date = value || today
     return date < min ? min : date > max ? max : date
   })
+  const [settled, setSettled] = useState(draft)
+  const touching = useRef(false)
+  const settle = useEventCallback(() => {
+    if (!touching.current) setSettled(draft)
+  })
+  const timer = useRef<number>(undefined)
+  useLayoutEffect(() => () => window.clearTimeout(timer.current), [])
+  function scheduleHighlight() {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(settle, 100)
+  }
+  function release() {
+    touching.current = false
+    scheduleHighlight()
+  }
   const [y, m, d] = draft.split('-').map(Number)
   // 连续滑过短月份时保留原来选的日号。
   const preferredDay = useRef(d)
@@ -102,10 +141,12 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
   return createPortal(<Sheet title={title} compact close={close} confirm={() => commit(draft)}>
     <div className="sheet-scroll date-picker">
       {!!shortcuts.length && <div className="date-shortcuts">
-        {shortcuts.map(({ label, key }) => <button type="button" key={key} aria-pressed={key === draft}
+        {shortcuts.map(({ label, key }) => <button type="button" key={key} aria-pressed={key === settled}
           disabled={mode === 'date' && (key < min || key > max)} onClick={() => commit(key)}>{label}</button>)}
       </div>}
-      <div className="date-wheels" data-mode={mode} data-single={years?.length === 1 || (mode === 'date' && min === max) || undefined}
+      <div className="date-wheels" data-mode={mode}
+        onTouchStart={() => { touching.current = true }} onTouchEnd={release} onTouchCancel={release}
+        onScrollCapture={scheduleHighlight} data-single={years?.length === 1 || (mode === 'date' && min === max) || undefined}
         style={{ '--row': rowHeight + 'px' } as React.CSSProperties}>
         {mode !== 'day' && <Wheel unit="年" min={minY} max={maxY} years={years} value={y}
           change={n => mode === 'year' ? setDraft(String(n).padStart(4, '0')) : setMonth(n, m)} />}
