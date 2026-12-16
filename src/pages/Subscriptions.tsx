@@ -173,8 +173,12 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
       {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" ref={upcoming} tabIndex={-1} aria-label="待履约提醒">
         {upcomingTicketsForWeek.map(({ subscription, daysUntil, amountFen }) => <div className="subscription-due-card" key={subscription.id}>
           <button type="button" className="subscription-due-info" onClick={() => open(subscription)}>
-            <span className="subscription-stamp" data-payment={daysUntil <= 0 ? 'due' : 'pending'}>{dueLabel(daysUntil)}</span>
-            <strong>{subscription.name}</strong><span>{money(amountFen)}</span>
+            <SubscriptionBadge appearance={subscription} />
+            <strong>{subscription.name}</strong>
+            <span className="subscription-due-meta">
+              <span className="subscription-stamp" data-payment={daysUntil <= 0 ? 'due' : 'pending'}>{dueLabel(daysUntil)}</span>
+              {money(amountFen)}
+            </span>
           </button>
           {daysUntil <= 3
             ? <button type="button" className="primary-button subscription-due-pay" onClick={() => setPayment(subscription)}>确认扣款</button>
@@ -183,10 +187,10 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
       </section>}
       {!upcomingTicketsForWeek.length && next && <button type="button" className="subscription-next"
         onClick={() => open(next.subscription)}>
-        <span className="subscription-next-label">下一笔</span>
+        <SubscriptionBadge appearance={next.subscription} />
         <span className="subscription-next-copy">
           <span className="subscription-next-name">{next.subscription.name}</span>
-          <time dateTime={next.subscription.nextRenewalDate}>{shortDate(next.subscription.nextRenewalDate)} · {countdown(next.daysUntil)}</time>
+          <time dateTime={next.subscription.nextRenewalDate}>下一笔 {shortDate(next.subscription.nextRenewalDate)} · {countdown(next.daysUntil)}</time>
         </span>
         <strong data-long={nextAmount.length > 11}>{nextAmount}</strong>
         <Icon name="caret-right" size={16} />

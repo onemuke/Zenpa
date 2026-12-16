@@ -76,7 +76,7 @@
 
 .subscription-binder {
   min-width: 0; border: 2.5px solid var(--ink); box-shadow: var(--hard-shadow);
-  background: var(--p4-check) 0 0 / 15px 15px, var(--ink);
+  background: var(--ink);
 }
 .subscription-binder .binder-section-heading { gap: 0; }
 .subscription-binder .binder-heading { box-shadow: none; transform: skewX(-7deg); }
@@ -268,8 +268,8 @@
   .binder-seal { width: 23px; height: 16px; }
 }
 .subscription-arrows {
-  display: flex; align-items: center; color: white; background: var(--ink);
-  font-size: .8rem; font-weight: 800; white-space: nowrap; transform: skewX(-6deg);
+  display: flex; align-items: center; color: white;
+  font-size: .8rem; font-weight: 800; white-space: nowrap;
 }
 .subscription-arrows strong { color: var(--yellow); font: italic 900 1rem var(--font-display); }
 .subscription-arrows button {
@@ -285,8 +285,11 @@
   text-align: left; font-size: .875rem; font-weight: 850;
 }
 .subscription-next:is(:active, [data-pressing]) { background: var(--yellow-soft); }
-.subscription-next-label {
-  padding: 4px 6px; background: var(--ink); color: var(--yellow); font-size: .78rem; transform: skewX(-6deg);
+:is(.subscription-next, .subscription-due-info) > :is(.icon-badge, .subscription-cover-thumb) {
+  width: 40px; height: 40px; border-radius: 0; background-color: transparent;
+}
+:is(.subscription-next, .subscription-due-info) > .icon-badge[data-custom] > img {
+  width: 100%; height: 100%;
 }
 .subscription-next-copy { display: grid; gap: 2px; min-width: 0; }
 .subscription-next-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -303,16 +306,26 @@
 .subscription-upcoming { display: grid; gap: 12px; }
 .subscription-due-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px;
-  padding: 4px 6px 4px 9px; border: 2.5px solid var(--ink); box-shadow: 2px 3px var(--ink);
+  padding: 6px 6px 6px 9px; border: 2.5px solid var(--ink); box-shadow: 2px 3px var(--ink);
   background: linear-gradient(90deg, var(--yellow) 5px, transparent 5px), var(--p4-dots) 0 0 / 7px 7px, #fff8dc;
 }
 .subscription-due-info {
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 8px;
   min-height: 44px; min-width: 0; border: 0; padding: 0; background: transparent; text-align: left;
 }
-.subscription-due-info .subscription-stamp { grid-row: span 2; }
+.subscription-due-info > :first-child { grid-row: span 2; }
 .subscription-due-info strong { align-self: end; font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.subscription-due-info > span:last-child { align-self: start; font-size: .8rem; font-weight: 780; overflow-wrap: anywhere; }
+.subscription-due-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; align-self: start;
+  font-size: .8rem; font-weight: 780; overflow-wrap: anywhere;
+}
+.subscription-due-meta .subscription-stamp {
+  padding: 2px 7px; font-size: .78rem; line-height: 1.2; rotate: -3deg;
+  border-width: 2px; box-shadow: 2px 2px var(--ink);
+}
+.subscription-due-card:has(.subscription-due-pay) .subscription-stamp[data-payment="pending"] {
+  color: var(--yellow); background: var(--ink); box-shadow: 2px 2px var(--yellow);
+}
 .subscription-due-pay { min-height: 44px; padding: 0 6px; border-radius: 0; font-size: .78rem; white-space: nowrap; }
 .subscription-due-card time { color: var(--muted); padding-inline: 4px; font-size: .78rem; font-weight: 780; }
 
