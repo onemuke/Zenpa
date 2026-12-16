@@ -733,7 +733,7 @@ export function repositoryForBook(bookId: string) {
       if (billCount || subscriptionCount) throw new Error('请先将使用此分类的账单和契约改为其他分类')
       if (templateCount) throw new Error('请先修改使用此分类的模板')
       if (budgetCount) throw new Error('请先删除使用此分类的预算')
-      if (book?.reminder?.schedules?.some(row => row.categoryId === category.id)) throw new Error('请先修改使用此分类的固定日程')
+      if (book?.reminder?.schedules?.some(row => row.categoryId === category.id)) throw new Error('请先修改使用此分类的固定收支提醒')
       if (typeCount <= 1) throw new Error('收入和支出各需保留至少一个分类')
       await db.categories.delete(category.id)
     })
@@ -784,7 +784,7 @@ export function repositoryForBook(bookId: string) {
       ])
       if (templateCount) throw new Error('请先修改使用此账户的模板')
       if (billCount || subscriptionCount || outgoing || incoming) throw new Error('此账户已有交易或契约，可通过停用保留历史')
-      if (settings?.reminder?.schedules?.some(row => row.accountId === account.id)) throw new Error('请先修改使用此账户的固定日程')
+      if (settings?.reminder?.schedules?.some(row => row.accountId === account.id)) throw new Error('请先修改使用此账户的固定收支提醒')
       const remaining = rows.filter(row => row.id !== account.id && !row.disabled)
       if (!remaining.length) throw new Error('请保留至少一个账户')
       await db.accounts.delete(account.id)
@@ -871,6 +871,7 @@ export function repositoryForBook(bookId: string) {
   async function saveMonthlyReminder(input: Omit<MonthlyReminder, 'id' | 'handledMonth'>, existingId?: string) {
     const { dayOfMonth, type, categoryId, accountId, amountFen, enabled } = input
     const title = checkName(input.title)
+    if (input.time !== undefined && !validReminderTime(input.time)) throw new Error('请选择有效的提醒时间')
     if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) throw new Error('请选择每月提醒日期')
     if (amountFen !== undefined) checkAmount(amountFen)
     const note = input.note?.trim() || undefined
@@ -881,7 +882,7 @@ export function repositoryForBook(bookId: string) {
       return updateMonthlyReminders(rows => {
         const current = rows.find(row => row.id === existingId)
         if (existingId && !current) throw new Error('这项提醒已删除')
-        const schedule = { id: current?.id ?? id(), title, dayOfMonth, type, categoryId, accountId, amountFen, note,
+        const schedule = { id: current?.id ?? id(), title, dayOfMonth, time: input.time, type, categoryId, accountId, amountFen, note,
           enabled: current?.enabled ?? enabled, handledMonth: current?.handledMonth }
         return current ? rows.map(row => row.id === current.id ? schedule : row) : [...rows, schedule]
       })

@@ -1,6 +1,7 @@
+import { useDisplayMoney } from '../native/preferences'
 import { useState } from 'react'
 import { budgetPace, budgetsForMonth, budgetUsage, dailyAllowance, monthlySpending } from '../data/budgets'
-import { compactMoney, daysInMonth, inputAmount, monthLabel, parseAmount } from '../data/format'
+import { daysInMonth, inputAmount, monthLabel, parseAmount } from '../data/format'
 import type { Bill, Budget, Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { CategoryBills } from '../ui/CategoryBills'
@@ -13,6 +14,7 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
   data: Snapshot; today: string; month: string; onMonth: (value: string) => void; back: () => void
   notify: (value: string) => void; editBill: (bill: Bill) => void
 }) {
+  const { compactMoney } = useDisplayMoney()
   const [editing, setEditing] = useState<Budget | 'total' | 'category' | null>(null)
   const [detailId, setDetailId] = useState<string>()
   const rows = budgetsForMonth(data.budgets, month)
@@ -82,6 +84,7 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
 }
 
 export function BudgetUsage({ usage, progress }: { usage: ReturnType<typeof budgetUsage>; progress?: number }) {
+  const { compactMoney } = useDisplayMoney()
   const { limit, used, rate, over } = usage
   const fill = Math.min(100, rate)
   return <span className="budget-usage" data-warning={usage.warning || undefined}>

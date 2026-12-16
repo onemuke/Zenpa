@@ -20,11 +20,6 @@
   justify-self: start; rotate: -6deg; border-width: 2.5px; border-radius: 2px; background: var(--yellow-soft);
 }
 .settings-card { padding: 12px; display: grid; gap: 10px; }
-.version-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
-  border-top: 1px solid var(--border); color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums;
-}
-
 .sheet {
   --sheet-gap: calc(12px + var(--safe-top));
   position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; width: min(100%, 550px); max-width: none;

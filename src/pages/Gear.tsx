@@ -1,7 +1,7 @@
+import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { coverStyle } from '../ui/CoverEditor'
 import { useMemo, useState, type CSSProperties } from 'react'
-import { money } from '../data/format'
 import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
@@ -18,10 +18,12 @@ const views = { collection: '我的收藏', history: '历史装备' }
 const sorts = { recent: '最近购入', earliest: '最早购入', price: '购入价最高', daily: '日均成本最高', name: '名称顺序' }
 type GearProps = { data: Snapshot; today: string; notify: (message: string) => void; editBill?: (bill: Bill) => void }
 type Edit = { item?: GearItem; parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired' }
-const price = (amount: number | bigint) => money(amount).replace(/\.00$/, '')
-const netCost = (amount: number) => (amount < 0 ? '赚了 ' : '净花费 ') + price(Math.abs(amount))
+function netCost(amount: number, price: (value: number) => string) {
+  return (amount < 0 ? '赚了 ' : '净花费 ') + price(Math.abs(amount))
+}
 
 function SummaryAmount({ value }: { value: bigint }) {
+  const { compactMoney: price } = useDisplayMoney()
   const amount = price(value)
   return <dd style={{ '--digits': Math.max(6, amount.length) } as CSSProperties}>{amount}</dd>
 }
@@ -45,6 +47,7 @@ function gameLabel(item: GearItem) {
 }
 
 export function Gear({ data, today, notify, editBill }: GearProps) {
+  const { compactMoney: price } = useDisplayMoney()
   const [view, setView] = useState<keyof typeof views>('collection')
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -123,7 +126,7 @@ export function Gear({ data, today, notify, editBill }: GearProps) {
           <GearArt item={item} category={category} />
           <strong className="gear-name">{item.name}</strong>
           <span className="gear-price" data-long={price(history ? net : current).length > (history ? 8 : 11)}>
-            {history ? netCost(net) : price(current)}
+            {history ? netCost(net, price) : price(current)}
           </span>
           <span className="gear-metrics"><span>{days} 天</span><b>{dailyFen < 0 ? '日赚 ' : ''}{price(Math.abs(dailyFen))}{dailyFen >= 0 && '/天'}</b></span>
         </button></li>
@@ -161,6 +164,7 @@ export function Gear({ data, today, notify, editBill }: GearProps) {
 function GearDetail({ data, today, item, parts, parent, close, open, edit, notify, editBill }: GearProps & {
   item: GearItem; parts: GearItem[]; parent?: GearItem; close: () => void; open: (id: string) => void; edit: (options: Edit) => void
 }) {
+  const { compactMoney: price, money } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
   const [adding, setAdding] = useState(false)
@@ -202,7 +206,7 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
         <div className="gear-headline">
           <small>{category.name}{item.kind === 'game' && ' · ' + gameLabel(item)}{bundled && ' · 随整机' + gearStatusLabels[parent.status]}</small>
           <h3>{item.name}</h3>
-          <strong>{bundled ? price(item.priceFen) : netCost(net)}</strong>
+          <strong>{bundled ? price(item.priceFen) : netCost(net, price)}</strong>
           <p>持有 {days} 天{!bundled && ' · ' + (dailyFen < 0 ? '日赚 ' : '日均 ') + money(Math.abs(dailyFen))}</p>
         </div>
         <div className="gear-facts">
@@ -248,7 +252,7 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
           {[...parts].sort((a, b) => Number(b.status === 'using') - Number(a.status === 'using') || b.purchaseDate.localeCompare(a.purchaseDate)).map(part =>
             <button type="button" className="record-row" key={part.id} onClick={() => open(part.id)}>
               <IconBadge appearance={part.icon ? part : categories.find(row => row.id === part.kind)} />
-              <span className="row-copy"><strong>{part.name}</strong><small>{part.status === 'using' ? part.purchaseDate : gearStatusLabels[part.status] + ' · ' + netCost(part.priceFen - (part.soldFen ?? 0))}</small></span>
+              <span className="row-copy"><strong>{part.name}</strong><small>{part.status === 'using' ? part.purchaseDate : gearStatusLabels[part.status] + ' · ' + netCost(part.priceFen - (part.soldFen ?? 0), price)}</small></span>
               <b>{price(part.priceFen)}</b><Icon name="caret-right" size={15} />
             </button>)}
         </section>}

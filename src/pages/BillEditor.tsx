@@ -1,3 +1,4 @@
+import { useDisplayMoney } from '../native/preferences'
 import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
@@ -39,6 +40,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
 }) {
   const repository = useRepository()
   const settlement = usePresenceData()
+  const { money: displayMoney } = useDisplayMoney()
   const initialAmount = bill?.amountFen ?? preset?.amountFen
   const [amountAction, setAmountAction] = useState<AmountAction>()
   const [itemId, setItemId] = useState(bill?.itemId ?? preset?.itemId)
@@ -479,7 +481,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             </div> : <>
               {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
                 onClick={() => selectLink({ type: 'schedule', schedule })}>
-                <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + money(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
+                <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + displayMoney(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
               </button>)}
               {isSale(category) && <button type="button" className="editor-tab editor-tab-gear" onClick={() => setPanel('sale')}>
                 <Icon name="game" size={14} /><span>选择出售装备</span>
@@ -499,7 +501,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             </button>}
             {balance !== undefined && !bill && <small className="editor-tab editor-tab-status" data-over={balance < 0n}>
               <span>{balance < 0n ? '超预算' : '余'}</span>
-              <b>{money(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
+              <b>{displayMoney(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
             </small>}
           </div>}
           <div className="editor-amount-row">

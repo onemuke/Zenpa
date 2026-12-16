@@ -50,7 +50,7 @@ const destinations = [
 ] as const
 type Shortcut = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type MainTab = typeof destinations[number]['id']
-type Page = MainTab | Shortcut
+type Page = MainTab | Shortcut | 'allContracts'
 type Launch = { icon: Shortcut; label: string; color: string; x: number; y: number }
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
@@ -218,11 +218,12 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
 
   const subscriptions = data?.subscriptions
   const settings = data?.settings
-  const plan = useMemo(() => settings && subscriptions ? notificationPlan({ settings, subscriptions }, book.id, today) : undefined,
-    [settings, subscriptions, book.id, today])
+  const bills = data?.bills
+  const plan = useMemo(() => Capacitor.isNativePlatform() && settings && subscriptions && bills ? notificationPlan({ settings, subscriptions, bills }, book.id, today) : undefined,
+    [settings, subscriptions, bills, book.id, today])
   useEffect(() => {
     if (!plan || startupActive || !Capacitor.isNativePlatform()) return
-    const sync = () => { if (!document.hidden) syncZenpaNotifications(plan) }
+    const sync = () => syncZenpaNotifications(plan)
     sync()
     document.addEventListener('visibilitychange', sync)
     window.addEventListener(notificationPermissionEvent, sync)
@@ -233,7 +234,6 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }, [plan, startupActive])
 
   const reminderSettings = data?.settings.reminder
-  const bills = data?.bills
   const reminder = useMemo(() => reminderSettings && bills && dailyReminder(reminderSettings, bills, now), [reminderSettings, bills, now])
   const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
   const notify = useCallback((text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed }), [])
@@ -260,7 +260,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     startTransition(() => {
       if (target !== 'statistics') setChart(undefined)
       if (page !== target || profile !== section) {
-        const fromTab = Math.max(0, destinations.findIndex(tab => tab.id === page))
+        const fromTab = Math.max(0, destinations.findIndex(tab => tab.id === (page === 'allContracts' ? 'subscriptions' : page)))
         const toTab = destinations.findIndex(tab => tab.id === target)
         const toMain = toTab !== -1 && !section
         const betweenTabs = toMain && fromTab !== toTab
@@ -294,6 +294,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     if (handleBack()) { clearExitHint(); return }
     if (page === 'profile' && profile) { navigate('profile', profile === 'import' ? 'backup' : undefined); return }
     if (page === 'budgets') { returnFromBudget(); return }
+    if (page === 'allContracts') { navigate('subscriptions'); return }
     if (page !== 'ledger') { navigate('ledger'); return }
 
     const now = performance.now()
@@ -522,7 +523,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Subscriptions data={data} today={today} jump={reminderJump} notify={notify}
+                <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notify={notify}
                   recorded={recorded} />
               </div>}
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
@@ -538,9 +539,11 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open">
+                {page === 'allContracts' && <Subscriptions all data={data} today={today} navigate={navigate}
+                  notify={notify} recorded={recorded} />}
                 {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={openLedger}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
-                {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder}
+                {page === 'calendar' && <Calendar notify={notify} data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder}
                   onMonth={browseMonth} back={openLedger} actions={ledgerActions} editBill={editBill} />}
                 {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}

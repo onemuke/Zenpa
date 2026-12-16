@@ -3,12 +3,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { warmFeedback } from './native/feedback'
-import { initUiPreferences } from './native/preferences'
 import { AnimationProvider } from './ui/animation'
 import './styles.css'
 
 document.documentElement.toggleAttribute('data-android', Capacitor.getPlatform() === 'android')
-initUiPreferences()
 const editableSelector = 'input:not([readonly]):not([disabled]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]), textarea:not([readonly]):not([disabled]), [contenteditable="true"]'
 const isEditableTarget = (target: EventTarget | null) => {
   const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null

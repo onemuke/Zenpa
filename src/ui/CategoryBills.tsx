@@ -1,5 +1,6 @@
+import { useDisplayMoney } from '../native/preferences'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { compactMoney, money, monthLabel, shortDate } from '../data/format'
+import { monthLabel, shortDate } from '../data/format'
 import { itemOf } from '../data/model'
 import type { Bill, BillType, Category } from '../data/model'
 import { categoryMonthlyTrend, itemBreakdown } from '../data/statistics'
@@ -10,6 +11,7 @@ import { CategoryBadge, Icon, IconBadge, RecordIcon } from './icons'
 function CategoryItems({ groups, itemId, select }: {
   groups: ReturnType<typeof itemBreakdown>; itemId?: string; select: (id?: string) => void
 }) {
+  const { money } = useDisplayMoney()
   const rail = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflow, setOverflow] = useState(false)
@@ -47,6 +49,7 @@ function CategoryItems({ groups, itemId, select }: {
 }
 
 function CategoryTrend({ trend }: { trend: ReturnType<typeof categoryMonthlyTrend> }) {
+  const { money } = useDisplayMoney()
   const [index, setIndex] = useState(trend.rows.length - 1)
   const active = trend.rows[index]
   const peak = trend.rows.findIndex(row => row.amountFen === trend.maxFen)
@@ -77,6 +80,7 @@ export function CategoryBills({ allowance, category, categories, allBills, endMo
   period: ReturnType<typeof periodOptions>[number]; granularity: StatsGranularity
   type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
+  const { money, compactMoney } = useDisplayMoney()
   const [sort, setSort] = useState<'amount' | 'date'>('date')
   const [descending, setDescending] = useState(true)
   const [grouped, setGrouped] = useState(false)

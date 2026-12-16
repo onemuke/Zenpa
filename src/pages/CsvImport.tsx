@@ -74,7 +74,7 @@ export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: ()
   }
 
   return <>
-    <SubHeader title="导入 CSV 账单" back={back} backLabel="数据备份" />
+    <SubHeader title="导入 CSV 账单" back={back} backLabel="数据管理" />
     <section className="card budget-card import-file" data-dragging={dragging ? '' : undefined}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}

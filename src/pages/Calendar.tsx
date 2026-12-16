@@ -1,8 +1,10 @@
-import { useMemo, useRef } from 'react'
+import { MonthlyReminderEditor } from '../ui/MonthlyReminderEditor'
+import { DialogPresence } from '../ui/animation'
+import { useMemo, useRef, useState } from 'react'
 import { calendarMonth, calendarSpending } from '../data/calendar'
 import { amountText, compactMoney, money, shiftMonth } from '../data/format'
 import type { Bill, BillType, MonthlyReminder, Snapshot } from '../data/model'
-import { monthlyReminderDate } from '../data/reminders'
+import { compareReminders, monthlyReminderDate } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { Icon } from '../ui/icons'
@@ -25,11 +27,13 @@ function Total({ label, value, privacy }: { label: string; value: bigint; privac
   </strong></span>
 }
 
-export function Calendar({ data, month, today, selected, onSelect, onMonth, back, actions, editBill, recordReminder }: {
+export function Calendar({ data, month, today, selected, onSelect, onMonth, back, actions, editBill, recordReminder, notify }: {
+  notify: (message: string) => void
   data: Snapshot; month: string; today: string; selected: string; onSelect: (date: string) => void
   onMonth: (month: string) => void; back: () => void; actions: LedgerActions; editBill: (bill: Bill) => void
   recordReminder: (row: MonthlyReminder) => void
 }) {
+  const [editing, setEditing] = useState<MonthlyReminder | 'new' | null>(null)
   const privacy = usePrivacyMode()
   const start = useRef<{ x: number; y: number } | null>(null)
   const calendar = useMemo(() => calendarMonth(month, data.bills), [month, data.bills])
@@ -42,7 +46,7 @@ export function Calendar({ data, month, today, selected, onSelect, onMonth, back
   const reminders = useMemo(() => {
     const dates = new Map<string, MonthlyReminder[]>()
     if (month < current) return dates
-    for (const row of data.settings.reminder.schedules ?? []) {
+    for (const row of [...(data.settings.reminder.schedules ?? [])].sort(compareReminders)) {
       if (!row.enabled || row.handledMonth === month) continue
       const date = monthlyReminderDate(month, row.dayOfMonth)
       dates.set(date, [...(dates.get(date) ?? []), row])
@@ -90,10 +94,19 @@ export function Calendar({ data, month, today, selected, onSelect, onMonth, back
         <span>日均支出 <b>{privacy ? '••••' : compactMoney(spending.average)}</b></span>
       </div>
     </section>
+    <div className="calendar-add-reminder">
+      <strong>固定收支提醒</strong>
+      <button type="button" onClick={() => setEditing('new')}><Icon name="plus" size={16} />每月 {Number(focused.slice(8))} 日提醒</button>
+    </div>
+    <DialogPresence>{editing && <MonthlyReminderEditor item={editing === 'new' ? undefined : editing}
+      today={focused} data={data} notify={notify} close={() => setEditing(null)} />}</DialogPresence>
     {reminders.get(focused)?.map(row => <div className="calendar-reminder" key={row.id}>
-      <Icon name="bell" size={17} active />
-      <strong>{row.title}</strong>
-      <span>{row.type === 'income' ? '收入' : '支出'} {row.amountFen !== undefined && (privacy ? '••••' : compactMoney(row.amountFen))}</span>
+      <button type="button" className="calendar-edit" aria-label={'编辑' + row.title} onClick={() => setEditing(row)}>
+        <Icon name="bell" size={17} active />
+        <strong>{row.title}</strong>
+        <span>{row.type === 'income' ? '收入' : '支出'} {row.amountFen !== undefined && (privacy ? '••••' : compactMoney(row.amountFen))}</span>
+        <Icon name="caret-right" size={14} />
+      </button>
       {focused <= today ? <button type="button" aria-label={'记录' + row.title} onClick={() => recordReminder(row)}>记一笔</button> : <b>未到期</b>}
     </div>)}
     <section className="calendar-day-details" aria-label="当天账单">

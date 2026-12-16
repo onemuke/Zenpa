@@ -138,6 +138,7 @@ function isRenewal(row: unknown): row is Renewal {
 
 function isMonthlyReminder(row: unknown): row is MonthlyReminder {
   return object(row) && nonempty(row.id) && nonempty(row.title) && integer(row.dayOfMonth, 1, 31)
+    && (row.time === undefined || validReminderTime(row.time))
     && member(billTypes, row.type) && nonempty(row.categoryId) && typeof row.enabled === 'boolean'
     && (row.accountId === undefined || nonempty(row.accountId)) && (row.amountFen === undefined || amount(row.amountFen))
     && (row.note === undefined || typeof row.note === 'string')
@@ -222,10 +223,10 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
       || (row.missedDismissedOn !== undefined && !validDate(row.missedDismissedOn))) {
       throw new Error('备份中的提醒设置无效')
     }
-    const schedules = row.schedules === undefined ? undefined : readRows(row.schedules, isMonthlyReminder, '固定日程提醒')
+    const schedules = row.schedules === undefined ? undefined : readRows(row.schedules, isMonthlyReminder, '固定收支提醒')
     if (schedules?.some(schedule => byCategory.get(schedule.categoryId)?.type !== schedule.type
       || (schedule.accountId !== undefined && !accountIds.has(schedule.accountId)))) {
-      throw new Error('备份中的固定日程关联了无效分类或账户')
+      throw new Error('备份中的固定收支提醒关联了无效分类或账户')
     }
     reminder = { time: row.time, enabledSince: row.enabledSince,
       dailyDismissedOn: row.dailyDismissedOn, missedDismissedOn: row.missedDismissedOn, ...(schedules ? { schedules } : {}) }

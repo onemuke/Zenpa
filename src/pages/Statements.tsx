@@ -1,6 +1,7 @@
+import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { Fragment, useMemo, useState, type CSSProperties } from 'react'
-import { amountText, money } from '../data/format'
+import { amountText } from '../data/format'
 import type { Bill } from '../data/model'
 import { statementTotals } from '../data/statements'
 import { Icon } from '../ui/icons'
@@ -15,6 +16,7 @@ function amountEmWidth(text: string, bold = false) {
 }
 
 function StatementAmount({ value }: { value: bigint }) {
+  const { amountText } = useDisplayMoney()
   const groups = amountText(value, 2, true).split(',')
   return groups.map((group, index) => <Fragment key={index}>
     {group}{index < groups.length - 1 && <>,<wbr /></>}
@@ -24,6 +26,7 @@ function StatementAmount({ value }: { value: bigint }) {
 export function Statements({ bills, today, month, back, openMonth }: {
   bills: Bill[]; today: string; month: string; back: () => void; openMonth: (month: string) => void
 }) {
+  const { money, privacy } = useDisplayMoney()
   const currentYear = today.slice(0, 4)
   const [selectedYear, setSelectedYear] = useState(month.slice(0, 4))
   const [annual, setAnnual] = useState(false)
@@ -73,12 +76,12 @@ export function Statements({ bills, today, month, back, openMonth }: {
     <section className="statement-summary" aria-label={scope + '账单汇总'}>
       <span className="statement-watermark" aria-hidden="true">¥<Spark className="statement-spark" /></span>
       <dl>
-        <div className="statement-balance"><dt>{scope}结余</dt><dd data-long={balance.length > 11}>{balance.slice(0, -3)}<small>{balance.slice(-3)}</small></dd></div>
+        <div className="statement-balance"><dt>{scope}结余</dt><dd data-long={balance.length > 11}>{privacy ? balance : <>{balance.slice(0, -3)}<small>{balance.slice(-3)}</small></>}</dd></div>
         <div className="statement-subtotal"><dt>{scope}收入</dt><dd data-long={summary.income >= 100_000_000n}><StatementAmount value={summary.income} /></dd></div>
         <div className="statement-subtotal"><dt>{scope}支出</dt><dd data-long={summary.expense >= 100_000_000n}><StatementAmount value={summary.expense} /></dd></div>
       </dl>
-      {(savingsRate !== undefined || summary.expense > 0n) && <p className="statement-meta">
-        {savingsRate !== undefined && <span>结余率 <b>{savingsRate.toFixed(1)}%</b></span>}
+      {((!privacy && savingsRate !== undefined) || summary.expense > 0n) && <p className="statement-meta">
+        {!privacy && savingsRate !== undefined && <span>结余率 <b>{savingsRate.toFixed(1)}%</b></span>}
         {summary.expense > 0n && <span>月均支出 <b>{money(avgMonthlyExpense).replace(/\.00$/, '')}</b></span>}
       </p>}
     </section>
@@ -102,7 +105,7 @@ export function Statements({ bills, today, month, back, openMonth }: {
           }}>{annual ? Number(key) + '年' : Number(key.slice(5)) + '月'}</button></th>
           <td><StatementAmount value={amounts.income} /></td>
           <td><StatementAmount value={amounts.expense} /></td>
-          <td data-sign={amounts.balance > 0n ? 'positive' : amounts.balance < 0n ? 'negative' : undefined}>{amounts.balance > 0n && '+'}<StatementAmount value={amounts.balance} /></td>
+          <td data-sign={privacy ? undefined : amounts.balance > 0n ? 'positive' : amounts.balance < 0n ? 'negative' : undefined}>{!privacy && amounts.balance > 0n && '+'}<StatementAmount value={amounts.balance} /></td>
           <td aria-hidden="true"><Icon name="caret-right" size={14} /></td>
         </tr>
       })}</tbody>

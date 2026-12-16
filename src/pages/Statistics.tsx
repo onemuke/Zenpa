@@ -1,8 +1,9 @@
+import { useDisplayMoney } from '../native/preferences'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBackHandler } from '../native/back-stack'
 import type { CSSProperties } from 'react'
 import { LayoutGroup, m } from 'motion/react'
-import { amountText, money, monthLabel, shortDate } from '../data/format'
+import { monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
 import { periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
@@ -50,6 +51,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
   data: Snapshot; today: string; back: () => void; editBill: (bill: Bill) => void
   initial?: { month: string; type: BillType }
 }) {
+  const { money } = useDisplayMoney()
   const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
   const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({ month: initial?.month })
@@ -156,6 +158,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
 }
 
 function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData; type: BillType; granularity: StatsGranularity }) {
+  const { money, privacy } = useDisplayMoney()
   const average = money(stats.averageFen)
   const total = money(stats.totalFen)
   const peak = money(stats.maxPointFen)
@@ -168,7 +171,7 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
     <dl className="stats-total">
       <div className="stats-total-main">
         <dt><span>总{billTypeLabels[type]}</span><i aria-hidden="true">{type === 'expense' ? 'OUT' : 'IN'}</i></dt>
-        <dd data-size={amountSize(total)}><strong>{total.slice(0, -3)}<small>{total.slice(-3)}</small></strong></dd>
+        <dd data-size={amountSize(total)}><strong>{privacy ? total : <>{total.slice(0, -3)}<small>{total.slice(-3)}</small></>}</strong></dd>
       </div>
       <div className="stats-peak">
         <dt>
@@ -183,6 +186,7 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
 }
 
 function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
+  const { money, privacy } = useDisplayMoney()
   const { reduced } = useAnimationPreference()
   const fillId = useId()
   const leader = total ? rows.reduce((best, row, index) => row.amountFen > rows[best].amountFen ? index : best, 0) : -1
@@ -216,7 +220,7 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
         key={row.key} points={radarAreas[index]} onClick={() => open(row)} />)}
     </svg>
     {rows.map((row, index) => {
-      const amount = row.amountFen ? money(row.amountFen) : '¥0'
+      const amount = privacy || row.amountFen ? money(row.amountFen) : '¥0'
       const share = shareLabel(row, total)
       const label = <>
         <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={22} /><strong>{row.name}</strong></span>
@@ -246,6 +250,7 @@ function Trend({ stats, yearly, type, categories, editBill }: {
   stats: StatisticsData; yearly: boolean; type: BillType
   categories: Map<string, Category>; editBill: (bill: Bill) => void
 }) {
+  const { money, amountText } = useDisplayMoney()
   const { points, maxPointFen, averageFen } = stats
   const areaId = useId()
   const [active, setActive] = useState<number>()

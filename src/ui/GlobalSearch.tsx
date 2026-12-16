@@ -1,5 +1,6 @@
+import { useDisplayMoney } from '../native/preferences'
 import { useMemo, useState } from 'react'
-import { compactMoney, money, shortDate, summarize } from '../data/format'
+import { shortDate, summarize } from '../data/format'
 import { searchBills, searchKey } from '../data/global-search'
 import { itemOf } from '../data/model'
 import type { Bill, BillType, Snapshot } from '../data/model'
@@ -20,6 +21,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
   data: Snapshot; close: () => void; openBill: (bill: Bill) => void
   notify?: (text: string, undoId?: string, failed?: boolean) => void
 }) {
+  const { money, compactMoney, privacy } = useDisplayMoney()
   const repository = useRepository()
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<'all' | BillType>('all')
@@ -106,7 +108,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
           <div className="search-summary" role="status">
             <span>共 <b>{matches.length}</b> 笔</span>
             {summary.expense > 0n && <span className="expense">支出 <b>{compactMoney(summary.expense)}</b></span>}
-            {summary.income > 0n && <span className="income">收入 <b>+{compactMoney(summary.income)}</b></span>}
+            {summary.income > 0n && <span className="income">收入 <b>{!privacy && '+'}{compactMoney(summary.income)}</b></span>}
           </div>
           {selecting && <div className="search-select-bar">
             <button type="button" className="secondary-button" onClick={toggleAll}>
@@ -127,7 +129,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
                 <span className="row-copy"><strong>{bill.note || itemOf(category, bill.itemId)?.name || category?.name || '账单'}</strong>
                   <small>{[shortDate(bill.date), category?.name, bill.note && itemOf(category, bill.itemId)?.name].filter(Boolean).join(' · ')}</small>
                 </span>
-                <strong className={'row-money ' + bill.type}>{(bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
+                <strong className={'row-money ' + bill.type}>{privacy ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
               </button>
             })}
             {matches.length > limit && <button type="button" className="secondary-button search-more" onClick={() => setLimit(value => value + pageSize)}>

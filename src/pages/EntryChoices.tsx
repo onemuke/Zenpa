@@ -1,6 +1,6 @@
+import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { useEffect, useState } from 'react'
-import { money } from '../data/format'
 import { gearGroups, gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { periodLabels, periods, type Period, type Snapshot, type Template } from '../data/model'
@@ -45,10 +45,11 @@ export function EntryTemplateSheet({ close, error, ...choices }: TemplateChoices
 }
 
 export function EntryTemplates({ templates, data, select, busy }: TemplateChoices) {
+  const { money, privacy } = useDisplayMoney()
   return <div className="editor-template-list" role="group" aria-label="模板速记">
     {templates.map(row => {
       const instant = !!(row.fixedAmount && row.amountFen)
-      const amount = row.amountFen ? (row.type === 'income' ? '+' : '−') + money(row.amountFen).replace(/\.00$/, '') : '填金额'
+      const amount = row.amountFen ? privacy ? '••••' : (row.type === 'income' ? '+' : '−') + money(row.amountFen).replace(/\.00$/, '') : '填金额'
       return <button type="button" key={row.id} title={row.name} data-type={row.type}
         aria-label={row.name + '，' + amount + (instant ? '，直接记账' : '，编辑金额')}
         disabled={busy} onClick={() => select(row)}>
@@ -69,6 +70,7 @@ type ChoiceProps = {
 }
 
 export function SaleChoices({ data, today, select, close, direct }: ChoiceProps) {
+  const { money } = useDisplayMoney()
   const [query, setQuery] = useState('')
   const { gear } = data
   const groups = gearGroups(gear)
@@ -103,6 +105,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
 export function ContractChoices({ data, today, select, close, direct, categoryId, note, initial }: ChoiceProps & {
   categoryId?: string; note: string; initial?: Extract<EntryLink, { type: 'subscribe' }>
 }) {
+  const { money } = useDisplayMoney()
   const [creating, setCreating] = useState(!!initial)
   const [name, setName] = useState(initial?.name ?? note)
   const [period, setPeriod] = useState<Period>(initial?.period ?? 1)

@@ -1,7 +1,8 @@
+import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useCoverEditor, coverStyle } from '../ui/CoverEditor'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ChangeEvent, CSSProperties, PointerEvent } from 'react'
+import type { ChangeEvent, CSSProperties, PointerEvent, ReactNode } from 'react'
 import { m, usePresence } from 'motion/react'
 import { monthDates } from '../data/calendar'
 import { MonthGrid } from '../ui/MonthGrid'
@@ -9,6 +10,7 @@ import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputA
 import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
+import { ExchangeRates } from '../ui/ExchangeRates'
 import { currencies, periodLabels, periods, statusLabels, statuses } from '../data/model'
 import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
 import {
@@ -20,7 +22,7 @@ import { useBackHandler } from '../native/back-stack'
 import { triggerFeedback } from '../native/feedback'
 import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, motionEase, useAnimationPreference } from '../ui/animation'
-import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
+import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { AppearancePicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { MonthPicker, P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
@@ -55,11 +57,14 @@ function billingRhythm(item: Subscription) {
 }
 
 
-export function Subscriptions({ data, today, jump, recorded, notify }: {
-  data: Snapshot; today: string; jump: number; recorded: (bill: Bill) => void; notify: (text: string) => void
+export function Subscriptions({ data, today, jump = 0, recorded, notify, all, navigate }: {
+  all?: boolean; navigate: (target: 'subscriptions' | 'allContracts') => void
+  data: Snapshot; today: string; jump?: number; recorded: (bill: Bill) => void; notify: (text: string) => void
 }) {
+  const { money } = useDisplayMoney()
   const fxRates = useSyncExternalStore(observeCnyRates, getCnyRates, getCnyRates)
-  const [view, setView] = useState<keyof typeof views | 'all'>('overview')
+  const [tab, setTab] = useState<keyof typeof views>('overview')
+  const view = all ? 'all' : tab
   const [edit, setEdit] = useState<Subscription | 'new' | null>(null)
   const [selectedId, setSelectedId] = useState('')
   const [selectedOrigin, setSelectedOrigin] = useState<CardOrigin | null>(null)
@@ -74,7 +79,6 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const upcoming = useRef<HTMLElement>(null)
 
   const { subscriptions, renewals } = data
-  const activeView = view === 'all' ? 'overview' : view
   const currentMonth = today.slice(0, 7)
   const tickets = useMemo(() => upcomingTickets(subscriptions, renewals, today)
     .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) })), [subscriptions, renewals, today, fxRates])
@@ -88,7 +92,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   const focusJump = useRef(0)
   useEffect(() => {
     if (!jump || focusJump.current === jump) return
-    setView('overview')
+    setTab('overview')
     setTicketId(attentionId ?? '')
     const frame = requestAnimationFrame(() => {
       focusJump.current = jump
@@ -117,8 +121,8 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   }
 
   const eventMonth = view === 'calendar' ? month : currentMonth
-  const events = useMemo(() => monthSubscriptionEvents(subscriptions, renewals, eventMonth, today),
-    [subscriptions, renewals, eventMonth, today])
+  const events = useMemo(() => all ? [] : monthSubscriptionEvents(subscriptions, renewals, eventMonth, today),
+    [all, subscriptions, renewals, eventMonth, today, fxRates])
   const summary = monthSubscriptionSummary(events)
   const monthlyAmount = money(summary.totalFen)
   const pendingAmount = money(summary.pendingFen)
@@ -143,14 +147,19 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
   }) : []
 
   return <div className="subscriptions-page" data-view={view}>
-    <P4HeroTitle title="契约"><button className="primary-button p4-hero-action" type="button" onClick={() => setEdit('new')}>
-      <Icon name="plus" size={19} />新增契约
-    </button></P4HeroTitle>
-    <SwitchTabs label="契约视角" options={views} value={activeView} onChange={key => {
-      if (key !== view) triggerFeedback('select')
-      setView(key)
-      setDay(null)
-    }} />
+    {all ? <SubHeader title="全部契约" backLabel="契约" back={() => navigate('subscriptions')}
+      action={<button type="button" className="icon-button" aria-label="新增契约" onClick={() => setEdit('new')}>
+        <Icon name="plus" size={21} />
+      </button>} /> : <>
+      <P4HeroTitle title="契约"><button className="primary-button p4-hero-action" type="button" onClick={() => setEdit('new')}>
+        <Icon name="plus" size={19} />新增契约
+      </button></P4HeroTitle>
+      <SwitchTabs label="契约视角" options={views} value={tab} onChange={key => {
+        if (key !== tab) triggerFeedback('select')
+        setTab(key)
+        setDay(null)
+      }} />
+    </>}
 
     {view === 'overview' && <>
       <section className="subscription-meter" aria-labelledby="subscription-month-title">
@@ -162,7 +171,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
               : summary.totalCount > 0 && <strong className="subscription-meter-stamp" data-paid>已扣清</strong>}
           </div>
           <button type="button" className="subscription-month-amount" aria-label={`查看本月契约日历，合计${monthlyAmount}`}
-            onClick={() => { setMonth(currentMonth); setDay(null); setView('calendar') }} style={{ '--month-cost-width': monthlyAmount.length * .67 } as CSSProperties}>{monthlyAmount}</button>
+            onClick={() => { setMonth(currentMonth); setDay(null); setTab('calendar') }} style={{ '--month-cost-width': monthlyAmount.length * .67 } as CSSProperties}>{monthlyAmount}</button>
         </div>
         <div className="subscription-meter-stats" style={{ '--annual-cost-width': annualCost.length * .65 } as CSSProperties}>
           <div><span>使用中</span><strong>{tickets.length} 项</strong></div>
@@ -181,7 +190,10 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
             <button type="button" aria-label="下一张契约卡" disabled={index === tickets.length - 1}
               onClick={() => changeTicket(index + 1)}><Icon name="caret-right" size={18} /></button>
           </div>}
-          <button type="button" className="binder-all" onClick={() => setView('all')}>全部 <Icon name="caret-right" size={15} /></button>
+          <button type="button" className="binder-all" onClick={() => {
+            setTicketId(tickets[index]?.subscription.id ?? '')
+            navigate('allContracts')
+          }}>全部 <Icon name="caret-right" size={15} /></button>
         </div>
         {tickets.length ? <BinderFan tickets={tickets} index={index} paidThisMonth={paidThisMonth}
           liftedId={selectedOrigin && !edit ? selectedId : ''} open={open} changeTicket={changeTicket} />
@@ -228,11 +240,7 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
         setDay(null)
       }} onDay={setDay} open={open} pay={setPayment} />}
 
-    {view === 'all' && <>
-      <div className="binder-section-heading">
-        <h2 className="binder-heading">全部契约</h2>
-        <button type="button" className="binder-all" onClick={() => setView('overview')}><Icon name="arrow-left" size={16} />返回总览</button>
-      </div>
+    {all && <>
       <section className="card subscription-all-summary" aria-label="契约成本"
         style={{ '--annual-cost-width': annualCost.length * .62 } as CSSProperties}>
         <span>使用中 <strong>{tickets.length} 项</strong></span>
@@ -259,7 +267,8 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
           const active = item.status === 'active'
           return <TicketRow key={item.id} item={item} open={open} amountFen={toCnyFen(item.amountMinor, item.currency)}
             pay={active && days <= quickPayDays ? setPayment : undefined}
-            subtitle={active ? `${periodLabels[item.period]} · ${shortDate(item.nextRenewalDate)} · ${dueLabel(days)}`
+            subtitle={active ? <>{periodLabels[item.period]} · <time dateTime={item.nextRenewalDate}>{shortDate(item.nextRenewalDate)}</time>{' '}
+              <span className="subscription-row-countdown" data-urgent={days <= quickPayDays || undefined}>{dueLabel(days)}</span></>
               : `${statusLabels[item.status]} · ${periodLabels[item.period]}`} />
         })}
       </div> : <Empty icon={<Icon name="repeat" />} title={subscriptions.length ? '没有匹配的契约' : '还没有契约'} />}
@@ -269,10 +278,11 @@ export function Subscriptions({ data, today, jump, recorded, notify }: {
       paid={paidThisMonth.has(selected.id)}
       origin={selectedOrigin} close={closeDetail}
       edit={() => { setSelectedOrigin(null); setEdit(selected) }} recorded={recorded} />}</DialogPresence>
-    <DialogPresence>{edit && <SubscriptionEditor key={edit === 'new' ? 'new-contract' : edit.id} item={edit === 'new' ? undefined : edit} data={data} today={today}
+    <DialogPresence>{edit && <SubscriptionEditor notify={notify} key={edit === 'new' ? 'new-contract' : edit.id} item={edit === 'new' ? undefined : edit} data={data} today={today}
       close={() => setEdit(null)} saved={item => {
         setEdit(null)
         setFilter('all')
+        setQuery('')
         setTicketId(item.id)
         setSelectedOrigin(null)
         setSelectedId(item.id)
@@ -289,6 +299,7 @@ function SubscriptionCalendar({ month, day, today, events, summary, onMonth, onD
   summary: ReturnType<typeof monthSubscriptionSummary>; onMonth: (month: string) => void; onDay: (date: string | null) => void
   open: (item: Subscription) => void; pay: (item: Subscription) => void
 }) {
+  const { money } = useDisplayMoney()
   const dayEvents = new Map<string, SubscriptionEvent[]>()
   for (const event of events) {
     const rows = dayEvents.get(event.date)
@@ -433,6 +444,7 @@ function BinderFan({ tickets, index, paidThisMonth, liftedId, open, changeTicket
 }
 
 const BinderCard = memo(function BinderCard({ ticket, paid }: { ticket: BinderEntry; paid: boolean }) {
+  const { money } = useDisplayMoney()
   const { subscription, amountFen, daysUntil, due } = ticket
   const { id, palette } = resolveIcon(subscription, 'repeat')
   const price = money(amountFen)
@@ -470,9 +482,10 @@ function SubscriptionBadge({ appearance, size }: { appearance: IconAppearance & 
 }
 
 function TicketRow({ item, subtitle, amountFen, paid, overdue, open, pay }: {
-  item: Subscription; subtitle: string; amountFen: number; paid?: boolean; overdue?: boolean
+  item: Subscription; subtitle: ReactNode; amountFen: number; paid?: boolean; overdue?: boolean
   open: (item: Subscription) => void; pay?: (item: Subscription) => void
 }) {
+  const { money } = useDisplayMoney()
   const amount = money(amountFen)
   return <div className="subscription-row">
     <button className="subscription-row-main" type="button" onClick={() => open(item)}>
@@ -481,7 +494,7 @@ function TicketRow({ item, subtitle, amountFen, paid, overdue, open, pay }: {
         {paid !== undefined && <span className="subscription-stamp" data-payment={paid ? 'paid' : overdue ? 'due' : 'pending'}>{paid ? '已扣' : overdue ? '逾期' : '待扣'}</span>}
       </span>
       <span className="subscription-row-price"><strong data-long={amount.length > 11}
-        style={{ '--price-width': amount.length * .69 } as CSSProperties}>{amount}</strong>
+        style={{ '--price-width': amount.length * (paid === undefined ? .635 : .69) } as CSSProperties}>{amount}</strong>
         {item.currency !== 'CNY' && <small>{money(item.amountMinor, item.currency)}</small>}
       </span>
     </button>
@@ -507,7 +520,8 @@ function presetPriceTag(preset: SubscriptionPreset) {
   return money(preset.amountMinor, preset.currency).replace(/\.00$/, '')
 }
 
-function SubscriptionEditor({ item, data, today, close, saved }: {
+function SubscriptionEditor({ item, data, today, close, saved, notify }: {
+  notify: (message: string) => void
   item?: Subscription; data: Snapshot; today: string; close: () => void
   saved: (item: Subscription) => void
 }) {
@@ -517,6 +531,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
   const [name, setName] = useState(item?.name ?? '')
   const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
+  const [fxOpen, setFxOpen] = useState(false)
   const [pickingAppearance, setPickingAppearance] = useState(false)
   const { imageId, coverCrop, adjust, replaceImage, editor: coverEditor } = useCoverEditor({
     imageId: item?.imageId, coverCrop: item?.coverCrop
@@ -686,6 +701,10 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
             </Select>
           </div>
 
+          {currency !== 'CNY' && <button type="button" className="contract-rate" onClick={() => setFxOpen(true)}>
+            外币汇率 · 1 {currency} ≈ ¥{getCnyRates()[currency]}<Icon name="caret-right" size={15} />
+          </button>}
+
           <div className="subscription-periods" role="group" aria-label="扣费周期">
             {periods.map(value => <button type="button" key={value} aria-pressed={period === value}
               onClick={() => selectPeriod(value)}>{periodLabels[value]}</button>)}
@@ -738,6 +757,7 @@ function SubscriptionEditor({ item, data, today, close, saved }: {
         </button></footer>
       </form>
     </Sheet>
+    <DialogPresence>{fxOpen && <ExchangeRates currency={currency} close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
     <DialogPresence>{pickingAppearance && <Sheet key="subscription-appearance" title="卡面与图标" busy={imageTask.busy}
       close={() => setPickingAppearance(false)}>
       <div className="sheet-scroll subscription-appearance" onPaste={event => {
@@ -802,6 +822,7 @@ function SubscriptionDetail({ item, data, today, paid, origin, close, edit, reco
   item: Subscription; data: Snapshot; today: string; paid: boolean; origin: CardOrigin | null
   close: () => void; edit: () => void; recorded: (bill: Bill) => void
 }) {
+  const { money } = useDisplayMoney()
   const repository = useRepository()
   const dialog = useRef<HTMLDialogElement>(null)
   const tiltRef = useRef<HTMLDivElement>(null)

@@ -201,6 +201,7 @@ export interface MonthlyReminder {
   id: string
   title: string
   dayOfMonth: number
+  time?: string
   type: BillType
   categoryId: string
   accountId?: string

@@ -3,56 +3,15 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import type { LocalNotificationSchema } from '@capacitor/local-notifications'
 import { localDate, shiftDate, shiftMonth } from '../data/format'
 import type { Snapshot } from '../data/model'
-import { monthlyReminderDate } from '../data/reminders'
+import { defaultMonthlyTime, monthlyReminderDate } from '../data/reminders'
 
 const range = 100_000_000
 type PlannedNotification = LocalNotificationSchema & { nextMonth?: Date }
 export const notificationPermissionEvent = 'zenpa:notification-permission'
 
-export interface NotificationDiagnostics {
-  display: 'granted' | 'denied' | 'prompt'
-  exact: boolean
-}
-
-export async function checkNotificationDiagnostics(): Promise<NotificationDiagnostics | undefined> {
-  if (!Capacitor.isNativePlatform()) return undefined
-  try {
-    const [{ display }, { exact_alarm }] = await Promise.all([
-      LocalNotifications.checkPermissions(),
-      LocalNotifications.checkExactNotificationSetting(),
-    ])
-    return {
-      display: display === 'granted' ? 'granted' : display.startsWith('prompt') ? 'prompt' : 'denied',
-      exact: exact_alarm === 'granted',
-    }
-  } catch {
-    return undefined
-  }
-}
-
-export async function sendTestNotification(notify: (text: string) => void) {
-  if (!Capacitor.isNativePlatform()) return
-  try {
-    const current = await LocalNotifications.checkPermissions()
-    const { display } = current.display.startsWith('prompt') ? await LocalNotifications.requestPermissions() : current
-    if (display !== 'granted') {
-      notify('请先在系统设置中开启钱波通知权限')
-      return
-    }
-    await LocalNotifications.schedule({
-      notifications: [{
-        id: 99_999_901,
-        title: '钱波通知测试',
-        body: '通知通道正常，到期日程与契约会按时提醒你',
-        schedule: { at: new Date(Date.now() + 1200) },
-        extra: { route: 'ledger' },
-      }],
-    })
-    notify('测试通知已发出，请留意状态栏')
-    window.dispatchEvent(new Event(notificationPermissionEvent))
-  } catch {
-    notify('发送失败，请检查系统通知权限')
-  }
+export async function notificationsEnabled() {
+  const status = await LocalNotifications.checkPermissions().catch(() => undefined)
+  return status?.display === 'granted'
 }
 
 export async function requestZenpaNotifications(notify: (text: string) => void) {
@@ -77,30 +36,34 @@ function notificationId(group: number, key: string, used: Set<number>) {
   return id
 }
 
-export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions'>, bookId: string, now: Date | string) {
+export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions' | 'bills'>, bookId: string, now: Date | string) {
   const today = typeof now === 'string' ? now : localDate(now)
   const month = today.slice(0, 7)
   const reminder = data.settings.reminder
-  const [hour, minute] = reminder.time.split(':').map(Number)
   const used = new Set<number>()
   const plan: PlannedNotification[] = []
   const at = (day: string, time: string) => new Date(day + 'T' + time + ':00')
   if (reminder.enabledSince) {
-    plan.push({
-      id: notificationId(1, bookId, used),
-      title: '每日记账提醒', body: '记一笔今天的收支',
-      schedule: { on: { hour, minute, second: 0 } }, extra: { route: 'ledger' },
-    })
+    const recorded = new Set(data.bills.map(row => row.date))
+    for (let offset = 0; offset < 60; offset++) {
+      const date = shiftDate(today, offset)
+      if (recorded.has(date) || date === reminder.dailyDismissedOn || date < reminder.enabledSince) continue
+      plan.push({
+        id: notificationId(1, bookId + ':' + date, used),
+        title: '每日记账提醒', body: '记一笔今天的收支',
+        schedule: { at: at(date, reminder.time) }, extra: { route: 'ledger' },
+      })
+    }
   }
   for (const reminderRow of [...(reminder.schedules ?? [])].sort((a, b) => a.id.localeCompare(b.id))) {
     if (!reminderRow.enabled) continue
-    const time = reminder.enabledSince ? reminder.time : '09:30'
+    const time = reminderRow.time ?? defaultMonthlyTime
     const nextMonthDay = monthlyReminderDate(shiftMonth(month, 1), reminderRow.dayOfMonth)
     let day = monthlyReminderDate(month, reminderRow.dayOfMonth)
     if (day < today || reminderRow.handledMonth === month) day = nextMonthDay
     plan.push({
       id: notificationId(2, bookId + ':' + reminderRow.id, used),
-      title: '固定日程提醒', body: '今天记得记录「' + reminderRow.title + '」',
+      title: '固定收支提醒', body: '今天记得记录「' + reminderRow.title + '」',
       schedule: { at: at(day, time) }, nextMonth: at(nextMonthDay, time), extra: { route: 'ledger' },
     })
   }

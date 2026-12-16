@@ -1,3 +1,4 @@
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { useState } from 'react'
 import type { IconProps } from '@phosphor-icons/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
@@ -67,6 +68,7 @@ const functions = {
   'close': XIcon,
   'check': CheckIcon,
   'check-circle': CheckCircleIcon,
+  'info': InfoIcon,
   'bell': BellSimpleIcon,
   'book': BookOpenIcon,
   'pause': PauseIcon,

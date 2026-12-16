@@ -87,12 +87,6 @@ export function saveCnyRates(overrides: Partial<Record<Currency, number>>) {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(fxEvent))
 }
 
-export function resetCnyRates() {
-  cachedFx = { ...defaultCnyRates }
-  try { localStorage.removeItem(fxKey) } catch { /* ignore */ }
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(fxEvent))
-}
-
 export function observeCnyRates(change: () => void) {
   window.addEventListener(fxEvent, change)
   return () => window.removeEventListener(fxEvent, change)

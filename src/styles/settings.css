@@ -14,7 +14,9 @@
 .import-submit { width: 100%; margin-top: 12px; }
 
 
-.settings-group { gap: 0; background: #fffdf0; }
+.settings-group > h2 + .setting-toggle { border: 0; }
+button.setting-toggle { background: transparent; border: 0; border-top: 1px solid var(--border); font-weight: 850; }
+.settings-group { gap: 0; padding-bottom: 5px; background: #fffdf0; }
 .setting-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 48px; padding: 3px 0; border-top: 1px solid var(--border); cursor: pointer;
@@ -34,21 +36,16 @@
 }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:checked { background: var(--yellow); justify-items: end; }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:disabled { opacity: .5; cursor: default; }
-.monthly-settings {
-  border-top: 2px solid var(--ink); font-variant-numeric: tabular-nums;
-}
-.monthly-settings > .section-heading {
-  margin: 0; padding: 4px 0 4px 7px;
-  background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
-}
-.monthly-settings > .section-heading h3 { font-size: .9375rem; font-weight: 850; }
-.monthly-settings > .section-heading .icon-button { background: var(--surface); box-shadow: 1px 1px var(--ink); }
+.monthly-settings { font-variant-numeric: tabular-nums; }
+.monthly-settings > .section-heading { margin: 0; }
+.monthly-settings > .section-heading .icon-button { background: var(--yellow); }
+.monthly-settings .row-copy { flex: 1; text-align: left; }
 .monthly-settings-list { margin: 0; padding: 0; list-style: none; }
 .monthly-settings-list li {
   display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center;
   border-top: 1px solid var(--border); padding-inline: 4px;
 }
-.monthly-settings-list li:first-child { border-top: var(--outline); }
+
 .monthly-settings-edit {
   display: flex; align-items: center; gap: 8px; min-height: 54px; min-width: 0; padding: 6px;
   border: 0; background: none; text-align: left;
@@ -138,16 +135,10 @@
 .search-result .row-money { font-size: .9rem; }
 .search-more { width: 100%; margin-top: 8px; }
 
-.notification-diag .secondary-button { flex: none; min-height: 44px; padding-inline: 10px; }
-.fx-settings { border-top: 1px solid var(--border); padding: 4px 0; }
-.fx-settings summary {
-  display: flex; align-items: center; justify-content: space-between; min-height: 44px;
-  cursor: pointer; font-size: .9rem; font-weight: 850;
-}
-.fx-settings[open] summary svg { rotate: 180deg; }
-.fx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 6px 0 10px; }
-.fx-grid input { background: white; border: var(--outline); border-radius: 0; font-variant-numeric: tabular-nums; }
-.fx-actions { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 8px; }
+.fx-grid { display: grid; gap: 8px; font-variant-numeric: tabular-nums; }
+.fx-grid label { display: grid; grid-template-columns: minmax(0,1fr) auto 34%; align-items: center; gap: 7px; font-size: .89rem; }
+.fx-grid input { width: 100%; min-width: 0; min-height: 44px; text-align: right; padding: 6px; background: white; border: var(--outline); border-radius: 0; }
+.contract-rate { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; background: none; border: 0; font-weight: 750; }
 .auto-backup-files { display: grid; gap: 6px; border-top: 1px dashed var(--ink); margin-top: 10px; padding-top: 10px; }
 .auto-backup-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .auto-backup-file .secondary-button { min-height: 44px; padding-inline: 12px; }

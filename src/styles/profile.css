@@ -10,7 +10,23 @@
   padding: 8px 12px 11px; font-size: 1rem; font-weight: 900; font-style: italic; color: var(--yellow);
   background: var(--p4-bars) left bottom / 100% 3px no-repeat, var(--p4-check) 0 0 / 16px 16px, var(--ink);
 }
-.settings-group > .manage-label { margin: -12px -12px 4px; }
+.settings-group .manage-label {
+  width: fit-content; padding: 5px 14px 8px 11px; margin: -6px 0 5px -14px;
+  transform: skew(-8deg); font-size: .92rem;
+}
+.profile-links .profile-entry:nth-child(5) { border-top: var(--outline); }
+.reminder-count { color: var(--muted); font-size: .8rem; }
+.about-zenpa { display: grid; justify-items: center; align-content: center; min-height: 70dvh; gap: 12px; }
+.about-zenpa .startup-mark { width: min(60vw, 34vh, 265px); margin-bottom: 16px; }
+.about-zenpa img { width: 100%; }
+.about-zenpa :is(.startup-title, .startup-testcard) { animation: none; }
+.about-zenpa h2 { font-size: 1.75rem; font-weight: 950; transform: skewX(-8deg); }
+.about-zenpa p { font-weight: 800; letter-spacing: .14em; }
+.about-version {
+  margin-top: 10px; font: italic 900 1rem var(--font-display); padding: 7px 18px 11px;
+  background: var(--p4-bars) left bottom / 100% 4px no-repeat, var(--ink);
+  color: white; transform: rotate(-3deg); font-variant-numeric: tabular-nums;
+}
 [data-profile-section] .sheet-heading { background: var(--p4-check) 0 0 / 16px 16px, var(--ink); color: var(--yellow); }
 [data-profile-section] .sheet-heading h2 { transform: skewX(-7deg); font-weight: 900; }
 [data-profile-section] .sheet-heading button { color: var(--ink); background: white; }

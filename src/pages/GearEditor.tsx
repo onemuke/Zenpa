@@ -1,3 +1,4 @@
+import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
@@ -40,6 +41,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const bundled = bundle?.count ?? 0
   const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
     && (!row.parentId || data.gear.some(root => root.id === row.parentId && root.status === 'using')))
+  const { money: displayMoney } = useDisplayMoney()
   const [price, setPrice] = useState(seed?.priceFen !== undefined ? inputAmount(seed.priceFen) : bill ? inputAmount(bill.amountFen) : '')
   const [purchaseDate, setPurchaseDate] = useState(seed?.purchaseDate ?? bill?.date ?? today)
   const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
@@ -274,7 +276,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
           }}>
             <CategoryBadge category={cat} type="expense" />
             <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
-            <strong className="row-money">{money(row.amountFen).replace(/\.00$/, '')}</strong>
+            <strong className="row-money">{displayMoney(row.amountFen).replace(/\.00$/, '')}</strong>
           </button>
         }) : <Empty icon={<Icon name="receipt" />} title={billQuery ? '没有匹配的装备支出' : '没有可入库的支出'} />}
       </div>

@@ -1,3 +1,4 @@
+import { useDisplayMoney } from '../native/preferences'
 import { SwitchTabs } from '../ui/p4'
 import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
@@ -15,6 +16,7 @@ type TemplateDraft = { itemId?: string; name: string; type: BillType; categoryId
 export function Templates({ data, back, notify, backLabel }: {
   data: Snapshot; back: () => void; notify: (value: string) => void; backLabel?: string
 }) {
+  const { money: displayMoney, privacy } = useDisplayMoney()
   const [editing, setEditing] = useState<Template | TemplateDraft | 'new' | null>(null)
   const suggestions = useMemo<TemplateDraft[]>(() => {
     const today = localDate()
@@ -50,10 +52,10 @@ export function Templates({ data, back, notify, backLabel }: {
         return <button type="button" className="record-row" key={`${item.type}-${item.categoryId}-${item.itemId}-${item.amountFen}-${item.note}`}
           onClick={() => setEditing(item)}>
           <CategoryBadge category={category} type={item.type} />
-          <span className="row-copy"><strong>{item.name}</strong>
+          <span className="row-copy"><strong>{privacy && !item.note ? itemOf(category, item.itemId)?.name ?? category?.name : item.name}</strong>
             <small>{[category?.name, itemOf(category, item.itemId)?.name].filter(Boolean).join(' · ')} · 出现 {item.count} 次</small>
           </span>
-          <strong className={'row-money ' + item.type}>{money(item.amountFen).replace(/\.00$/, '')}</strong>
+          <strong className={'row-money ' + item.type}>{displayMoney(item.amountFen).replace(/\.00$/, '')}</strong>
           <Icon name="plus" size={16} className="row-chevron" />
         </button>
       })}
@@ -66,6 +68,7 @@ export function Templates({ data, back, notify, backLabel }: {
 }
 
 function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Template) => void }) {
+  const { money } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
   const templates = orderTemplates(data.templates, data.bills)

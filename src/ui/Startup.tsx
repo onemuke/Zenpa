@@ -57,22 +57,26 @@ export function Startup({ ready, completeIntro, finish }: { ready: boolean; comp
                 <path className="startup-ray" d="M960 328L1092 276L1104 354L976 361Z" />
               </g>
             </svg>
-            <svg className="startup-title" viewBox="-14 -12 592 136">
-              <g transform="translate(12 15)" fill="#ff1881" stroke="#ff1881" strokeWidth="18">
-                <path d={letters} />
-              </g>
-              <path d={letters} stroke="black" strokeWidth="18" />
-              <path d={letters} fill="white" fillRule="evenodd" />
-              <g className="startup-testcard" onAnimationEnd={completeIntro}>
-                <rect x="370" y="25" width="8" height="18" fill="#00e8ff" />
-                <rect x="380" y="25" width="8" height="18" fill="#ffe000" />
-                <rect x="390" y="25" width="8" height="18" fill="#ff1881" />
-              </g>
-            </svg>
+            <Wordmark completeIntro={completeIntro} />
           </div>
         </div>
       </div>
       <div className="startup-cut" />
     </div>
   </div>
+}
+
+export function Wordmark({ completeIntro }: { completeIntro?: () => void }) {
+  return <svg className="startup-title" viewBox="-14 -12 592 136">
+    <g transform="translate(12 15)" fill="#ff1881" stroke="#ff1881" strokeWidth="18">
+      <path d={letters} />
+    </g>
+    <path d={letters} stroke="black" strokeWidth="18" />
+    <path d={letters} fill="white" fillRule="evenodd" />
+    <g className="startup-testcard" onAnimationEnd={completeIntro}>
+      <rect x="370" y="25" width="8" height="18" fill="#00e8ff" />
+      <rect x="380" y="25" width="8" height="18" fill="#ffe000" />
+      <rect x="390" y="25" width="8" height="18" fill="#ff1881" />
+    </g>
+  </svg>
 }
