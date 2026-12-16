@@ -25,3 +25,15 @@ export function calendarMonth(month: string, bills: Bill[]) {
   })
   return { offset: calendar.offset, days, totals: summarize(days.flatMap(row => row.records)) }
 }
+
+export function calendarSpending(calendar: ReturnType<typeof calendarMonth>, today: string) {
+  const { days, totals } = calendar
+  const elapsed = BigInt(days.find(row => row.date === today)?.day ?? days.length)
+  const spending = days.filter(row => row.expense > 0n)
+  const peak = spending.reduce((max, row) => row.expense > max ? row.expense : max, 0n)
+  return {
+    peak, days: spending.length,
+    count: spending.reduce((count, row) => count + row.records.filter(bill => bill.type === 'expense').length, 0),
+    average: (totals.expense + elapsed / 2n) / elapsed,
+  }
+}

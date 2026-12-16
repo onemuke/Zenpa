@@ -1,45 +1,101 @@
-import { useMemo } from 'react'
-import { calendarMonth } from '../data/calendar'
-import { money } from '../data/format'
-import type { Bill, BillType, Snapshot } from '../data/model'
+import { useMemo, useRef } from 'react'
+import { calendarMonth, calendarSpending } from '../data/calendar'
+import { amountText, compactMoney, money, shiftMonth } from '../data/format'
+import type { Bill, BillType, MonthlyReminder, Snapshot } from '../data/model'
+import { monthlyReminderDate } from '../data/reminders'
+import { usePrivacyMode } from '../native/preferences'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
+import { Icon } from '../ui/icons'
 import { MonthGrid } from '../ui/MonthGrid'
 import { MonthToolbar } from '../ui/p4'
 
 const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
 
 function CalendarAmount({ type, value }: { type: BillType; value: bigint }) {
-  const yuan = (value + 50n) / 100n
-  const amount = value < 100n ? '<1' : compact.format(yuan)
-  return <small className={'calendar-' + type} aria-hidden="true">
+  const amount = value >= 1_000_000n ? compact.format(Number(value) / 100) : amountText(value).replace(/\.?0{1,2}$/, '')
+  return <small className={'calendar-' + type} data-long={amount.length > 6 || undefined} aria-hidden="true">
     {type === 'income' ? '+' : '−'}{amount}
   </small>
 }
 
-export function Calendar({ data, month, today, selected, onSelect, onMonth, back, actions, editBill }: {
+function Total({ label, value, privacy }: { label: string; value: bigint; privacy: boolean }) {
+  const [whole, fraction] = privacy ? ['••••'] : money(value).split('.')
+  return <span>{label}<strong style={{ fontSize: Math.min(5, 37 / (whole.length + 2)) + 'cqi' }}>
+    {whole}{fraction && <small>.{fraction}</small>}
+  </strong></span>
+}
+
+export function Calendar({ data, month, today, selected, onSelect, onMonth, back, actions, editBill, recordReminder }: {
   data: Snapshot; month: string; today: string; selected: string; onSelect: (date: string) => void
   onMonth: (month: string) => void; back: () => void; actions: LedgerActions; editBill: (bill: Bill) => void
+  recordReminder: (row: MonthlyReminder) => void
 }) {
+  const privacy = usePrivacyMode()
+  const start = useRef<{ x: number; y: number } | null>(null)
   const calendar = useMemo(() => calendarMonth(month, data.bills), [month, data.bills])
-  const focused = selected.startsWith(month) ? selected : today.startsWith(month) ? today : month + '-01'
+  const spending = useMemo(() => calendarSpending(calendar, today), [calendar, today])
+  const current = today.slice(0, 7)
+  const latest = month < current ? calendar.days.filter(row => row.records.length).at(-1) : undefined
+  const focused = selected.startsWith(month) ? selected : month === current ? today : latest?.date ?? month + '-01'
   const day = calendar.days.find(row => row.date === focused)!
   const { totals } = calendar
+  const reminders = useMemo(() => {
+    const dates = new Map<string, MonthlyReminder[]>()
+    if (month < current) return dates
+    for (const row of data.settings.reminder.schedules ?? []) {
+      if (!row.enabled || row.handledMonth === month) continue
+      const date = monthlyReminderDate(month, row.dayOfMonth)
+      dates.set(date, [...(dates.get(date) ?? []), row])
+    }
+    return dates
+  }, [month, current, data.settings.reminder.schedules])
   return <div className="calendar-page">
     <MonthToolbar month={month} onMonth={onMonth} back={back}>
-      <button type="button" className="secondary-button" onClick={() => { onMonth(today.slice(0, 7)); onSelect(today) }}>今天</button>
+      <button type="button" className="secondary-button" onClick={() => { onMonth(current); onSelect(today) }}>今天</button>
     </MonthToolbar>
     <section className="card subscription-calendar" aria-label="记账日历">
-      <div className="calendar-totals" data-wide={totals.income >= 100_000_000n || totals.expense >= 100_000_000n || undefined}>
-        <span>收入<strong>{money(totals.income)}</strong></span>
-        <span>支出<strong>{money(totals.expense)}</strong></span>
-        <span>结余<strong>{money(totals.balance)}</strong></span>
+      <div className="calendar-totals" data-balance={privacy || !totals.balance ? 'zero' : totals.balance > 0n ? 'positive' : 'negative'}>
+        <Total label="收入" value={totals.income} privacy={privacy} />
+        <Total label="支出" value={totals.expense} privacy={privacy} />
+        <Total label="结余" value={totals.balance} privacy={privacy} />
       </div>
-      <MonthGrid calendar={calendar} today={today} selected={focused} onSelect={onSelect} cell={({ income, expense }) => ({
-        label: '，收入 ' + money(income) + '，支出 ' + money(expense),
-        content: <>{income > 0n && <CalendarAmount type="income" value={income} />}
-          {expense > 0n && <CalendarAmount type="expense" value={expense} />}</>,
-      })} />
+      <div className="calendar-swipe"
+        onTouchStart={({ touches }) => {
+          start.current = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : null
+        }}
+        onTouchCancel={() => { start.current = null }}
+        onTouchEnd={({ changedTouches }) => {
+          if (!start.current) return
+          const dx = changedTouches[0].clientX - start.current.x
+          const dy = changedTouches[0].clientY - start.current.y
+          start.current = null
+          if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+          if (month === (dx < 0 ? '9999-12' : '0001-01')) return
+          onMonth(shiftMonth(month, dx < 0 ? 1 : -1))
+        }}>
+        <MonthGrid calendar={calendar} today={today} selected={focused} onSelect={onSelect} cell={({ date, income, expense }) => {
+          const count = reminders.get(date)?.length
+          return {
+            label: (privacy ? '' : '，收入 ' + money(income) + '，支出 ' + money(expense)) + (count ? '，固定收支提醒 ' + count + ' 条' : ''),
+            badge: count && <i className="calendar-bell" aria-hidden="true"><Icon name="bell" size={11} active /></i>,
+            heat: !privacy && expense ? Math.ceil(3 * Math.sqrt(Number(expense) / Number(spending.peak))) : undefined,
+            content: privacy ? (income || expense ? <small>••••</small> : null) : <>
+              {income > 0n && <CalendarAmount type="income" value={income} />}
+              {expense > 0n && <CalendarAmount type="expense" value={expense} />}</>,
+          }
+        }} />
+      </div>
+      <div className="calendar-insights">
+        <span>消费 <b>{spending.days}</b> 天</span><span>支出 <b>{spending.count}</b> 笔</span>
+        <span>日均支出 <b>{privacy ? '••••' : compactMoney(spending.average)}</b></span>
+      </div>
     </section>
+    {reminders.get(focused)?.map(row => <div className="calendar-reminder" key={row.id}>
+      <Icon name="bell" size={17} active />
+      <strong>{row.title}</strong>
+      <span>{row.type === 'income' ? '收入' : '支出'} {row.amountFen !== undefined && (privacy ? '••••' : compactMoney(row.amountFen))}</span>
+      {focused <= today ? <button type="button" aria-label={'记录' + row.title} onClick={() => recordReminder(row)}>记一笔</button> : <b>未到期</b>}
+    </div>)}
     <section className="calendar-day-details" aria-label="当天账单">
       <LedgerDays key={focused} emptyDate={focused} bills={day.records} data={data} today={today} editBill={editBill} actions={actions} />
     </section>

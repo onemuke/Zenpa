@@ -21,7 +21,7 @@
 }
 .setting-toggle > span:not(.select-field) { display: grid; gap: 3px; }
 .setting-toggle strong { font-size: .9375rem; }
-.setting-toggle small, .reminder-copy small, .icon-preview small { color: var(--muted); font-size: .8125rem; }
+.setting-toggle small, .icon-preview small { color: var(--muted); font-size: .8125rem; }
 .setting-account .select-field { width: min(53%, 170px); }
 .settings-group :is(.select-field select, .reminder-time input) { border: var(--outline); border-radius: 0; background: white; }
 .reminder-time input { min-height: 44px; padding: 4px 7px; font-variant-numeric: tabular-nums; }
@@ -35,18 +35,6 @@
 }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:checked { background: var(--yellow); justify-items: end; }
 :is(.setting-toggle, .monthly-settings-switch) input[role="switch"]:disabled { opacity: .5; cursor: default; }
-.reminder-banner {
-  display: flex; align-items: flex-start; gap: 8px; margin: 5px calc(var(--page-gutter) + 3px) 13px var(--page-gutter);
-  padding: 10px; background: #fffdf0; border: 2.5px solid var(--ink); border-radius: 0; box-shadow: var(--hard-shadow);
-}
-.reminder-banner > .record-icon {
-  background: var(--yellow); color: var(--ink); border: var(--outline); border-radius: 0; box-shadow: 2px 2px var(--ink);
-}
-.reminder-copy { display: grid; flex: 1; gap: 7px; min-width: 0; }
-.reminder-copy > p:first-child { display: grid; gap: 2px; padding-top: 3px; font-size: .9375rem; }
-.reminder-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-.reminder-actions button { min-height: 38px; padding-inline: 8px; }
-
 .monthly-settings {
   border-top: 2px solid var(--ink); font-variant-numeric: tabular-nums;
 }

@@ -2,20 +2,19 @@ import { AnimatePresence, m } from 'motion/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
-import { amountText, compactMoney, shiftMonth, shortDate, monthLabel, summarize } from '../data/format'
+import { amountText, compactMoney, shiftMonth, monthLabel, summarize } from '../data/format'
 import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
-import television from '../assets/zenpa-tv.webp'
-import { monthlyReminderDate } from '../data/reminders'
+import type { dailyReminder } from '../data/reminders'
 import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { Sunshine } from './Sunshine'
+import { ReminderStrip } from '../ui/ReminderStrip'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
-import { Empty, MonthControl, useAction } from '../ui/controls'
+import { Empty, MonthControl } from '../ui/controls'
 import { FeatureIcon, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { useMonthPull } from '../ui/use-month-pull'
-import { useRepository } from '../ui/RepositoryProvider'
 
 const shortcuts = [
   { id: 'statements', label: '账单' },
@@ -61,59 +60,14 @@ function DeckAntennas() {
   </svg>
 }
 
-function ReminderStrip({ rows, month, record }: {
-  rows: MonthlyReminder[]; month: string; record: (row: MonthlyReminder) => void
-}) {
-  const repository = useRepository()
-  const privacy = usePrivacyMode()
-  const task = useAction()
-  const [position, setPosition] = useState(0)
-  const index = position % rows.length
-  const row = rows[index]
-  const start = useRef(0)
-  const swiped = useRef(false)
-  const cycle = (step: number) => setPosition((index + step + rows.length) % rows.length)
-
-  return <section className="monthly-prompts" aria-label="到期日程">
-    <div className="monthly-prompt">
-      <button type="button" className="monthly-prompt-record" disabled={task.busy}
-        onPointerDown={event => {
-          swiped.current = false
-          start.current = event.clientX
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }}
-        onPointerUp={event => {
-          const delta = event.clientX - start.current
-          swiped.current = Math.abs(delta) > 28
-          if (swiped.current && rows.length > 1) cycle(delta < 0 ? 1 : -1)
-        }}
-        onClick={event => { if (!event.detail || !swiped.current) record(row) }}>
-        <img src={television} alt="" />
-        <span className="monthly-prompt-copy" key={row.id} aria-live="polite">
-          <strong>{row.title}</strong>
-          <small>{shortDate(monthlyReminderDate(month, row.dayOfMonth))}{row.amountFen !== undefined && ` · ${privacy ? '••••' : compactMoney(row.amountFen)}`}</small>
-        </span>
-        <span className="monthly-prompt-label">记一笔</span>
-      </button>
-      {rows.length > 1 && <button type="button" disabled={task.busy} aria-label={`下一条提醒，当前第${index + 1}条，共${rows.length}条`}
-        onClick={() => cycle(1)}>{index + 1}/{rows.length}<Icon name="caret-right" size={13} /></button>}
-      <button type="button" aria-label={'本月忽略' + row.title} title="本月忽略" disabled={task.busy}
-        onClick={() => void task.run(() => repository.markMonthlyReminderHandled(row.id, month))}>
-        <Icon name="close" size={18} />
-      </button>
-    </div>
-    {task.error && <p className="form-error" role="alert">{task.error}</p>}
-  </section>
-}
-
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, dismissDaily, actions, chart, highlight }: {
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, reminderBook, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
-  dailyPrompt?: { today: string; dueToday: boolean; missedDate?: string }
-  dismissDaily?: () => void
+  dailyPrompt: ReturnType<typeof dailyReminder>
+  reminderBook?: string
 }) {
   const page = useRef<HTMLDivElement>(null)
   const { reduced } = useAnimationPreference()
@@ -266,24 +220,8 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         </div>
       </section>
     </header>
-    {month === current && reminders.length > 0 && <ReminderStrip rows={reminders} month={current} record={recordReminder} />}
-    {month === current && dailyPrompt && <section className="reminder-banner card" aria-label="记账提醒">
-      <span className="record-icon"><Icon name="bell" size={19} /></span>
-      <div className="reminder-copy">
-        <p role="status"><strong>{dailyPrompt.dueToday ? '今天还没有记账' : '昨天还没有记账'}</strong>
-          {dailyPrompt.dueToday && dailyPrompt.missedDate && <small>昨天的账单也可以补记</small>}
-        </p>
-        <div className="reminder-actions">
-          {dailyPrompt.dueToday && <button type="button" className="secondary-button"
-            onClick={() => newBill(dailyPrompt.today)}>记今天</button>}
-          {dailyPrompt.missedDate && <button type="button" className="secondary-button"
-            onClick={() => newBill(dailyPrompt.missedDate)}>补记昨天</button>}
-        </div>
-      </div>
-      {dismissDaily && <button type="button" className="icon-button" aria-label="关闭记账提醒" onClick={dismissDaily}>
-        <Icon name="close" size={18} />
-      </button>}
-    </section>}
+    {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
+      rows={reminders} daily={dailyPrompt} record={recordReminder} newBill={newBill} />}
     {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>

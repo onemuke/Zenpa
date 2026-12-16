@@ -5,7 +5,9 @@ import { sunshine } from '../data/sunshine'
 import { monthDates } from '../data/calendar'
 import type { Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
-import { MonthControl, Sheet, SubHeader } from '../ui/controls'
+import { CalendarWeek } from '../ui/MonthGrid'
+import { MonthPicker } from '../ui/p4'
+import { Sheet, SubHeader } from '../ui/controls'
 
 export function Sunshine({ data, today }: { data: Snapshot; today: string }) {
   const record = useMemo(() => sunshine(data, today), [data.bills, data.categories, today])
@@ -14,6 +16,7 @@ export function Sunshine({ data, today }: { data: Snapshot; today: string }) {
   if (!record) return null
   const { current, best, dates, counts, first, trend } = record
   const { days, offset } = monthDates(month)
+  const sunnyDays = days.filter(row => row.date >= first && row.date <= today && !dates.has(row.date)).length
   const peak = Math.max(1, ...trend.map(row => row.count))
   return <>
     <button className="sun-chip" type="button" aria-label={'晴天记录，连续 ' + current + ' 天'}
@@ -25,27 +28,30 @@ export function Sunshine({ data, today }: { data: Snapshot; today: string }) {
       <div className="sheet-scroll sunshine">
         <section className="sun-score">
           <SunIcon weight="fill" size={92} />
-          <div>连续晴天<strong>{current} 天</strong></div>
+          <div>连续晴天<strong>{current} <small>天</small></strong></div>
           <div>最长晴天<b>{best} 天</b></div>
         </section>
-        <section>
-          <MonthControl month={month} onChange={setMonth} />
-          <div className="sun-calendar">
-            {Array.from('一二三四五六日').map(label => <b key={label}>{label}</b>)}
+        <section className="subscription-calendar sun-calendar" aria-label="晴天日历">
+          <MonthPicker month={month} onMonth={setMonth} />
+          <CalendarWeek />
+          <div className="subscription-calendar-grid" key={month}>
             {days.map(({ date, day }) => {
               const fog = dates.has(date)
               const tracked = date >= first && date <= today
-              return <span key={date} style={day === 1 ? { gridColumnStart: offset + 1 } : undefined}
+              return <div className="sun-day" key={date} style={day === 1 ? { gridColumnStart: offset + 1 } : undefined}
                 data-weather={tracked ? fog ? 'fog' : 'sun' : undefined} aria-current={date === today ? 'date' : undefined}
                 aria-label={date + (tracked ? fog ? ' 迷雾' : ' 晴天' : '')}>
-                {tracked && (fog ? <CloudFogIcon size={19} weight="bold" /> : <SunIcon weight="fill" size={19} />)}{day}
-              </span>
+                <span className="subscription-day-number">{day}</span>
+                {tracked && (fog ? <CloudFogIcon size={18} weight="bold" /> : <SunIcon weight="fill" size={18} />)}
+              </div>
             })}
           </div>
-          <p>晴天 {days.filter(row => row.date >= first && row.date <= today && !dates.has(row.date)).length} 天
-            <b>迷雾 {counts.get(month) ?? 0} 次</b></p>
+          <div className="calendar-insights">
+            <span>晴天 <b>{sunnyDays}</b> 天</span>
+            <span>迷雾 <b>{counts.get(month) ?? 0}</b> 次</span>
+          </div>
         </section>
-        <section><h3>每月迷雾次数</h3>
+        <section className="sun-history"><h3>每月迷雾次数</h3>
           <div className="sun-trend">{trend.map(row => <button key={row.month} type="button"
             aria-pressed={month === row.month} onClick={() => setMonth(row.month)}>
             {row.count}<i style={{ height: Math.max(3, 56 * row.count / peak) }} />

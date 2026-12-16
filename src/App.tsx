@@ -14,7 +14,7 @@ import { localDate } from './data/format'
 import { entryFrom, entryTemplates, usableTemplate } from './data/quick-entry'
 import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
-import type { Bill, Snapshot, Template, Workspace } from './data/model'
+import type { Bill, MonthlyReminder, Snapshot, Template, Workspace } from './data/model'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
@@ -232,7 +232,6 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const bills = data?.bills
   const reminder = useMemo(() => reminderSettings && bills && dailyReminder(reminderSettings, bills, now), [reminderSettings, bills, now])
   const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
-  const dismissal = useAction()
   const notify = useCallback((text: string, undoId?: string, failed = false) => setToast({ text, undoId, failed }), [])
   const undoLast = (undoId: string) => void undoTask.run(async () => {
     try {
@@ -482,27 +481,24 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     busy: quickAction.busy, highlight: highlight?.id, repeat, remove,
   }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
 
-  const dismissDaily = useEventCallback(() => {
-    if (!reminder) return
-    void dismissal.run(() => repository.dismissReminder(reminder.today, reminder.dueToday, !!reminder.missedDate))
-  })
-
   const editBill = useCallback((bill: Bill) => openEditor({ bill }), [openEditor])
+  const recordReminder = useCallback(({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }: MonthlyReminder) => openEditor({
+    preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
+  }), [openEditor, today])
+  const showReminders = page === 'ledger' && !startupActive
   const ledger = useMemo(() => data && (
     <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
       chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
       actions={ledgerActions}
-      reminders={monthlyReminders} recordReminder={({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }) => openEditor({
-        preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
-      })}
-      dailyPrompt={reminder} dismissDaily={dismissDaily}
+      reminders={monthlyReminders} recordReminder={recordReminder}
+      dailyPrompt={reminder} reminderBook={showReminders ? book.id : undefined}
       shortcut={(target, label, button) => {
         const { left, top, width, height } = button.getBoundingClientRect()
         const color = getComputedStyle(button).getPropertyValue('--key-light')
         navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, ledgerSession, month, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, reminder, dismissDaily])
+  ), [data, ledgerSession, month, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, book.id])
 
   return (
     <RepositoryContext.Provider value={repository}>
@@ -539,7 +535,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                 initial="enter" animate="open">
                 {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
-                {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate}
+                {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder}
                   onMonth={browseMonth} back={() => navigate('ledger')} actions={ledgerActions} editBill={bill => openEditor({ bill })} />}
                 {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}

@@ -2,5 +2,3 @@
   padding-top: 0;
 }
 .app-shell:is([data-page="ledger"], [data-page="statements"]) { max-width: 820px; padding-inline: 0; }
-.app-shell[data-page="ledger"] .reminder-banner,
-.app-shell[data-page="statements"] .reminder-banner { margin-inline: var(--page-gutter); }

@@ -104,22 +104,48 @@
 .calendar-totals {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--ink); color: white;
 }
-.calendar-totals span { padding: 7px 8px; font-size: .74rem; font-weight: 850; }
+.calendar-totals span { padding: 7px 1.8cqi; font-size: .74rem; font-weight: 850; }
 .calendar-totals span:first-child { color: var(--ink); background: var(--yellow); transform: skewX(-5deg); }
-.calendar-totals strong { display: block; font: italic 900 clamp(.8rem, 4.3cqi, 1.3rem)/1.25 var(--font-display); overflow-wrap: anywhere; }
-.calendar-totals span:last-child strong { color: #63dd92; }
-.calendar-totals[data-wide] strong { font-size: 4cqi; }
-.calendar-page .subscription-calendar-grid { grid-auto-rows: clamp(56px, 16cqi, 78px); }
+.calendar-totals strong { display: block; font: italic 900 1rem/6.5cqi var(--font-display); white-space: nowrap; }
+.calendar-totals small { font-size: 70%; line-height: 1; }
+.calendar-totals[data-balance="positive"] span:last-child strong { color: #63dd92; }
+.calendar-totals[data-balance="negative"] span:last-child strong { color: #ff8273; }
+.calendar-swipe { touch-action: pan-y pinch-zoom; }
+:is(.calendar-swipe, .sun-calendar) .subscription-calendar-week small:nth-last-child(-n+2) { background: none; color: var(--yellow); }
+.calendar-page .subscription-calendar-grid { grid-auto-rows: clamp(55px, 15.8cqi, 74px); }
 .calendar-page .subscription-calendar-grid button {
-  grid-template-rows: 20px 14px 14px; align-content: center; font-variant-numeric: tabular-nums;
+  grid-template-rows: 21px; grid-auto-rows: clamp(12px, 3.5cqi, 16px); align-content: start;
+  padding-top: 5px; font-variant-numeric: tabular-nums;
 }
-.calendar-page .subscription-calendar-grid small { white-space: nowrap; font: 800 clamp(.56rem, 2.86cqi, .83rem)/1.1 sans-serif; letter-spacing: -.03em; }
+.calendar-swipe button[data-future][aria-pressed="false"] .subscription-day-number { color: #817b69; }
+.calendar-swipe button[data-heat="1"][aria-pressed="false"]::before { background: #ffed982e; }
+.calendar-swipe button[data-heat="2"][aria-pressed="false"]::before { background: #ffe37e66; }
+.calendar-swipe button[data-heat="3"][aria-pressed="false"]::before { background: #ffcc5180; }
+.calendar-page .subscription-calendar-grid small { white-space: nowrap; font: 800 min(2.92cqi, .83rem)/1 sans-serif; letter-spacing: -.03em; }
+.calendar-page .subscription-calendar-grid small[data-long] { font-size: min(2.62cqi, .8rem); }
 .calendar-income { color: #10633d; }
-.calendar-expense { color: #8e271e; grid-row: 3; }
-.calendar-page .subscription-calendar-grid button[aria-current] .subscription-day-number {
-  min-width: 0; padding: 2px 4px; font-size: .75rem; background: #bd2620; color: white; transform: skewX(-6deg);
+.calendar-expense { color: #96241c; }
+:is(.calendar-page, .sun-calendar) .subscription-calendar-grid [aria-current] .subscription-day-number {
+  min-width: 0; padding: 2px 3px; font-size: .75rem; background: #bd2620; color: white; transform: skewX(-6deg);
 }
 .calendar-page .subscription-calendar-grid button[aria-current] .subscription-today { display: none; }
+.calendar-bell { position: absolute; top: -1px; right: -11px; display: flex; color: #993768; }
+.calendar-swipe .subscription-day-number:has(.calendar-bell) { position: relative; translate: -4px; }
+.calendar-insights {
+  display: flex; justify-content: space-around; align-items: baseline; flex-wrap: wrap; gap: 3px;
+  margin: 4px var(--calendar-inset) 0; padding: 7px 0 3px; border-top: 1px dashed #1118;
+  font-size: clamp(.68rem, 3.2cqi, .86rem); font-weight: 650;
+}
+.calendar-insights b { font-size: 1.1em; font-weight: 900; }
+.calendar-reminder {
+  display: flex; align-items: center; gap: 7px; padding: 0 8px; min-height: 48px;
+  background: #fff6cc; border: 2px solid var(--ink); box-shadow: 2px 2px var(--ink);
+  font-size: .8rem; overflow-wrap: anywhere;
+}
+.calendar-reminder strong { flex: 1; font-size: .9rem; }
+.calendar-reminder > svg { color: #993768; flex: none; }
+.calendar-reminder b, .calendar-reminder button { flex: none; }
+.calendar-reminder button { min-height: 44px; background: var(--ink); border: none; color: var(--yellow); font-weight: 900; padding-inline: 10px; margin-right: -8px; }
 .calendar-day-details { margin-inline: calc(-1 * var(--page-gutter)); }
 .calendar-day-details .ledger-days { padding-bottom: 0; }
 .calendar-day-details .bill-day[data-empty] header { --bill-day-add-width: 0px; }

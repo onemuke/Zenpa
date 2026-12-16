@@ -388,12 +388,12 @@
   grid-auto-rows: clamp(48px, 14cqi, 72px); padding-top: 3px;
   animation: contract-calendar-in 210ms var(--motion-ease);
 }
-.subscription-calendar-grid button {
+.subscription-calendar-grid :is(button, .sun-day) {
   position: relative; isolation: isolate; display: grid; place-items: center;
   border: 0; padding: 0; min-width: 0; background: transparent;
   font: italic 900 clamp(.88rem, 4.3cqi, 1.08rem) / 1 var(--font-display);
 }
-.subscription-calendar-grid button::before {
+.subscription-calendar-grid :is(button, .sun-day)::before {
   content: ""; position: absolute; z-index: -1; inset: 2px; border-bottom: 1px solid #422b0021;
 }
 .subscription-calendar-grid button[data-payment] {
