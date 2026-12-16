@@ -9,7 +9,7 @@ import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
 import { gearBillCategory, gearKindForCategory } from './gear'
 import { orderQuickCategories, orderTemplates, resaleCategory, type EntryLink } from './quick-entry'
-import { subscriptionAppearance } from './subscriptions'
+import { remainingPeriods, subscriptionAppearance } from './subscriptions'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
   Account, Bill, Book, BillInput, BillType, Budget, Category, GearCategory, GearInput, GearItem, MonthlyReminder, Renewal, ReminderSettings, Snapshot, Subscription, SubscriptionInput, Tag, Template, TemplateInput, Transfer, TransferInput, Workspace, WorkspaceBackup,
@@ -906,10 +906,17 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
+  async function checkTerm(item: Subscription) {
+    const paid = item.totalPeriods ? await db.renewals.where('subscriptionId').equals(item.id).count() : 0
+    if (!remainingPeriods(item, paid)) throw new Error('契约已结束，请先调整结束日期或总期数')
+    nextRenewal(item.nextRenewalDate, item.period, item.renewalDay)
+  }
+
   async function saveSubscription(input: SubscriptionInput, existing?: Subscription) {
     const name = checkName(input.name)
     checkAmount(input.amountMinor)
-    if (!validDate(input.nextRenewalDate) || (input.trialEndDate && !validDate(input.trialEndDate))
+    if (!validDate(input.nextRenewalDate) || (input.endDate !== undefined && !validDate(input.endDate))
+      || (input.trialEndDate && !validDate(input.trialEndDate))
       || (input.startedAt !== undefined && (!validDate(input.startedAt) || input.startedAt > localDate()))
       || (input.lastUsedDate && (!validDate(input.lastUsedDate) || input.lastUsedDate > localDate()))) {
       throw new Error('请选择有效的日期')
@@ -926,21 +933,27 @@ export function repositoryForBook(bookId: string) {
       if (existing && !current) throw new Error('这项契约已删除')
       await checkReferences(input.categoryId, input.accountId, 'expense', input.status === 'active' ? undefined : current?.accountId, input.itemId)
       if (current && current.nextRenewalDate !== existing?.nextRenewalDate) {
-        throw new Error('续费日期已更新，请重新打开后编辑')
+        throw new Error('扣款日期已更新，请重新打开后编辑')
       }
       if (current && current.nextRenewalDate !== input.nextRenewalDate) {
         const history = await db.renewals.where('subscriptionId').equals(current.id).toArray()
         if (history.some(row => row.dueDate >= input.nextRenewalDate)) {
-          throw new Error('下次续费日期须晚于已确认的续费周期')
+          throw new Error('下次扣款日期须晚于已确认的扣款周期')
         }
       }
-      const renewalDay = current?.nextRenewalDate === input.nextRenewalDate && (current.period !== '30d' || input.period === '30d')
+      const defaultDay = current?.nextRenewalDate === input.nextRenewalDate && current.period !== '30d'
         ? current.renewalDay : Number(input.nextRenewalDate.slice(8))
+      const renewalDay = input.renewalDay ?? defaultDay
+      if (!Number.isInteger(renewalDay) || renewalDay < 1 || renewalDay > 31) throw new Error('请选择有效的扣款日')
       const item = { ...input, ...savedIcon(input), icon: input.icon, name, id: current?.id ?? id(), renewalDay }
       const imageId = Object.hasOwn(input, 'imageId') ? input.imageId : current?.imageId
       if (imageId !== undefined) item.imageId = imageId
       else delete item.imageId
-      if (item.status === 'active') nextRenewal(item.nextRenewalDate, item.period, renewalDay)
+      if (item.endDate && item.startedAt && item.endDate < item.startedAt) throw new Error('结束日期不能早于开始日期')
+      if (item.status === 'active') {
+        if (item.endDate && item.endDate < item.nextRenewalDate) throw new Error('结束日期不能早于下次扣款日期')
+        await checkTerm(item)
+      }
       await storeImage(item.imageId)
       await db.subscriptions.put(scoped(item))
       if (current?.imageId && current.imageId !== item.imageId) await removeUnused([current.imageId])
@@ -959,7 +972,7 @@ export function repositoryForBook(bookId: string) {
   }
 
   async function updateSubscription(id: string, changes: Partial<Pick<Subscription, 'status' | 'lastUsedDate'>>) {
-    await db.transaction('rw', db.subscriptions, db.accounts, db.books, async () => {
+    await db.transaction('rw', db.subscriptions, db.accounts, db.books, db.renewals, async () => {
       const current = await owned(db.subscriptions, id)
       if (!current) throw new Error('这项契约已删除')
       const next: Partial<Subscription> = { ...changes }
@@ -974,9 +987,28 @@ export function repositoryForBook(bookId: string) {
           if (!fallback) throw new Error('请保留至少一个启用中的账户')
           next.accountId = fallback.id
         }
-        nextRenewal(current.nextRenewalDate, current.period, current.renewalDay)
+        await checkTerm(current)
       }
       await db.subscriptions.update(id, next)
+    })
+  }
+
+  async function advanceCycle(item: Subscription, accountId = item.accountId) {
+    const nextRenewalDate = nextRenewal(item.nextRenewalDate, item.period, item.renewalDay)
+    const paid = item.totalPeriods ? await db.renewals.where('subscriptionId').equals(item.id).count() : 0
+    const finished = !remainingPeriods({ ...item, nextRenewalDate }, paid)
+    await db.subscriptions.update(item.id, {
+      nextRenewalDate, accountId, ...(finished ? { status: 'cancelled' as const } : {}),
+    })
+  }
+
+  async function skipRenewal(selected: Subscription) {
+    await db.transaction('rw', db.subscriptions, db.renewals, async () => {
+      const item = await owned(db.subscriptions, selected.id)
+      if (!item || item.status !== 'active' || item.nextRenewalDate !== selected.nextRenewalDate) {
+        throw new Error('契约已更新，请重新查看')
+      }
+      await advanceCycle(item)
     })
   }
 
@@ -984,14 +1016,14 @@ export function repositoryForBook(bookId: string) {
     checkAmount(amountFen)
     const today = localDate()
     if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
-    if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到续费日期')
+    if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到扣款日期')
     return db.transaction('rw', [db.subscriptions, db.bills, db.renewals, db.categories, db.accounts, db.books, db.images], async () => {
       await storeImage(entry?.imageId)
       const current = await owned(db.subscriptions, selected.id)
       if (!current || current.status !== 'active') throw new Error('请先将契约设为使用中')
       const dueDate = selected.nextRenewalDate
       const existing = await db.renewals.where('[subscriptionId+dueDate]').equals([current.id, dueDate]).first()
-      if (existing || current.nextRenewalDate !== dueDate) throw new Error('此续费周期已处理，请关闭后查看最新日期')
+      if (existing || current.nextRenewalDate !== dueDate) throw new Error('此扣款周期已处理，请关闭后查看最新日期')
       let accountId = entry?.accountId ?? current.accountId
       const targetAccount = await owned(db.accounts, accountId)
       if (!targetAccount || targetAccount.disabled) {
@@ -1002,7 +1034,6 @@ export function repositoryForBook(bookId: string) {
         accountId = (activeAccounts.find(row => row.id === book?.defaultAccountId) ?? activeAccounts[0])?.id ?? accountId
       }
       await checkReferences(current.categoryId, accountId, 'expense', undefined, entry?.itemId ?? current.itemId)
-      const nextDate = nextRenewal(dueDate, current.period, current.renewalDay)
       const bill: Bill = {
         id: id(), subscriptionId: current.id, source: 'subscription', type: 'expense', amountFen,
         categoryId: current.categoryId, accountId, date: paidDate, itemId: entry?.itemId ?? current.itemId, imageId: entry?.imageId,
@@ -1010,13 +1041,7 @@ export function repositoryForBook(bookId: string) {
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
       await db.bills.add(scoped(bill))
-      const paidCount = await db.renewals.where('subscriptionId').equals(current.id).count()
-      const finished = current.totalPeriods !== undefined && paidCount >= current.totalPeriods
-      await db.subscriptions.update(current.id, {
-        nextRenewalDate: nextDate,
-        accountId,
-        ...(finished ? { status: 'cancelled' as const } : {}),
-      })
+      await advanceCycle(current, accountId)
       return bill
     })
   }
@@ -1244,7 +1269,7 @@ export function repositoryForBook(bookId: string) {
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,
     saveCategory, moveCategory, setQuickCategory, moveQuickCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,
-    saveSubscription, deleteSubscription, updateSubscription, confirmRenewal,
+    saveSubscription, deleteSubscription, updateSubscription, skipRenewal, confirmRenewal,
   }
 }
 

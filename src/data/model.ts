@@ -22,7 +22,7 @@ export const periodLabels: Record<Period, string> = { '30d': '30天', 1: '月付
 export const statuses = ['active', 'paused', 'cancelled'] as const
 export type SubscriptionStatus = typeof statuses[number]
 export const statusLabels: Record<SubscriptionStatus, string> = {
-  active: '使用中', paused: '暂停', cancelled: '已取消',
+  active: '使用中', paused: '暂停', cancelled: '已结束',
 }
 export const currencies = ['CNY', 'USD', 'HKD', 'EUR', 'JPY', 'GBP', 'TWD', 'SGD', 'CAD', 'AUD', 'KRW', 'TRY'] as const
 export type Currency = typeof currencies[number]
@@ -181,11 +181,12 @@ export interface Subscription extends IconAppearance {
   reminderDays: number
   itemId?: string
   totalPeriods?: number
+  endDate?: string
   note: string
   status: SubscriptionStatus
   lastUsedDate: string
 }
-export type SubscriptionInput = Omit<Subscription, 'id' | 'renewalDay'>
+export type SubscriptionInput = Omit<Subscription, 'id' | 'renewalDay'> & { renewalDay?: number }
 
 // A confirmed cycle stays recorded even if its bill is deleted.
 export interface Renewal {

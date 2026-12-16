@@ -12,7 +12,7 @@ export function CalendarWeek() {
 export function MonthGrid<T extends { date: string; day: number }>({ calendar, today, selected, onSelect, cell }: {
   calendar: { days: T[]; offset: number }; today: string; selected: string | null; onSelect: (date: string) => void
   cell: (day: T) => {
-    label: string; heat?: number; payment?: 'pending' | 'paid'; badge?: ReactNode; content?: ReactNode
+    label: string; heat?: number; payment?: 'pending' | 'paid' | 'overdue'; badge?: ReactNode; content?: ReactNode
   }
 }) {
   const { days, offset } = calendar
