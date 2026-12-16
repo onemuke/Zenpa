@@ -60,6 +60,20 @@ function DeckAntennas() {
   </svg>
 }
 
+function DeckFeet() {
+  return <svg className="ledger-tv-feet" viewBox="0 0 320 26" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    {/* 玫红漫画立体侧厚 + 墨黑描边（呼应品牌 LOGO 底脚） */}
+    <path d="M31 0h42l-5 20c-1 3-3 4.5-6.5 4.5H27c-3.5 0-5.5-2-4.5-5.5Z" fill="#ff2185" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+    <path d="M251 0h42l8.5 19c1 3.5-1 5.5-4.5 5.5h-34.5c-3.5 0-5.5-1.5-6.5-4.5Z" fill="#ff2185" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+    {/* 墨黑电视短腿主体 */}
+    <path d="M25 0h42l-6 17c-1 2.5-3 3.5-6 3.5H20.5c-3 0-5-2-4-4.5Z" fill="#111" />
+    <path d="M245 0h42l8.5 16c1 2.5-.5 4.5-4 4.5H257c-3 0-5-1-6-3.5Z" fill="#111" />
+    {/* 漫画白色硬切高光 */}
+    <path d="M26.5 9.5 23 16.5h11" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M254 9.5l3 7h10" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
 export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, reminderBook, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
@@ -128,25 +142,6 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         data-sign={balanceSign} data-armed={pull?.armed}>
         <div className="ledger-deck">
           <DeckAntennas key={month} />
-          <div className="ledger-deck-top">
-            <div className="ledger-deck-channel">
-              <i className="ledger-deck-dot" aria-hidden="true" />
-              <MonthControl month={month} onChange={tuneMonth} trigger={open =>
-                <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
-                  <span className="ledger-month-pill">
-                    <span>{Number(month.slice(0, 4))}年{Number(month.slice(5))}月</span>
-                    <Icon name="caret-down" size={11} />
-                  </span>
-                </button>} />
-              {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>
-                <span>今</span>
-              </button>}
-            </div>
-            <div className="ledger-deck-controls" aria-hidden="true">
-              <span className="ledger-deck-vents"><i /><i /><i /></span>
-              <span className="ledger-deck-knobs" key={month}><i /><i /></span>
-            </div>
-          </div>
           <div className="ledger-screen"
             onPointerDown={event => {
               swiped.current = false
@@ -174,6 +169,24 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               if (dx > 0 ? month > '0001-01' : month < latest) tuneMonth(shiftMonth(month, dx > 0 ? -1 : 1))
             }}
             onClickCapture={event => { if (event.detail && swiped.current) event.stopPropagation() }}>
+            <div className="ledger-screen-head">
+              <div className="ledger-deck-channel">
+                <MonthControl month={month} onChange={tuneMonth} trigger={open =>
+                  <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
+                    <span className="ledger-month-pill">
+                      <span>{Number(month.slice(0, 4))}年{Number(month.slice(5))}月</span>
+                      <Icon name="caret-down" size={11} />
+                    </span>
+                  </button>} />
+                {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>
+                  <span>今</span>
+                </button>}
+              </div>
+              <div className="ledger-osd-meta" aria-hidden="true">
+                <span className="ledger-osd-ch">CH.{month.slice(5)}</span>
+                <span className="ledger-osd-bars" />
+              </div>
+            </div>
             <div className="ledger-screen-split">
               {scores.map(({ type, label, whole, cents }) => {
                 const refreshed = highlight?.totals.includes(type)
@@ -195,30 +208,43 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
               })}
               <span className="ledger-screen-slash" aria-hidden="true" />
             </div>
+            <div className="ledger-screen-foot">
+              <div className="ledger-gauge" data-empty={emptyGauge || undefined}
+                data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
+                {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
+                  transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
+              </div>
+              <div className="ledger-balance" data-sign={balanceSign}>
+                <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
+                <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
+              </div>
+            </div>
             <span className="ledger-screen-glare" aria-hidden="true" />
             <span className="ledger-screen-scanlines" aria-hidden="true" />
             <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
           </div>
-          <div className="ledger-gauge" data-empty={emptyGauge || undefined}
-            data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
-            {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
-              transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
+          <div className="ledger-tv-chin" aria-hidden="true">
+            <div className="ledger-tv-chin-left">
+              <i className="ledger-deck-dot" />
+              <span className="ledger-deck-vents"><i /><i /><i /><i /></span>
+            </div>
+            <span className="ledger-tv-brand">ZENPA</span>
+            <span className="ledger-deck-knobs" key={month}><i /><i /></span>
           </div>
-          <div className="ledger-balance" data-sign={balanceSign}>
-            <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
-            <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
-          </div>
-          <nav className="ledger-shortcuts" aria-label="快捷入口">
-            {shortcuts.map(({ id, label }) =>
-              <button type="button" key={id} onClick={event => shortcut(id, label, event.currentTarget)}
-                data-over={id === 'budgets' && overBudget || undefined}
-                aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
-                <FeatureIcon name={id} size={28} glyph />
-                {label}
-              </button>)}
-          </nav>
         </div>
+        <DeckFeet />
       </section>
+      <nav className="ledger-shortcuts" aria-label="快捷入口">
+        {shortcuts.map(({ id, label }) =>
+          <button type="button" key={id} data-feature={id} onClick={event => shortcut(id, label, event.currentTarget)}
+            data-over={id === 'budgets' && overBudget || undefined}
+            aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
+            <span className="ledger-shortcut-inner">
+              <FeatureIcon name={id} size={30} />
+              <span>{label}</span>
+            </span>
+          </button>)}
+      </nav>
     </header>
     {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
       rows={reminders} daily={dailyPrompt} record={recordReminder} newBill={newBill} />}
