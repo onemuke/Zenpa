@@ -77,8 +77,8 @@ function notificationId(group: number, key: string, used: Set<number>) {
   return id
 }
 
-export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions'>, bookId: string, now: Date) {
-  const today = localDate(now)
+export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions'>, bookId: string, now: Date | string) {
+  const today = typeof now === 'string' ? now : localDate(now)
   const month = today.slice(0, 7)
   const reminder = data.settings.reminder
   const [hour, minute] = reminder.time.split(':').map(Number)
@@ -122,7 +122,12 @@ export function syncZenpaNotifications(plan: PlannedNotification[]) {
   if (!Capacitor.isNativePlatform()) return
   reconcile = reconcile.then(async () => {
     const { display } = await LocalNotifications.checkPermissions()
-    if (display !== 'granted') return
+    if (display !== 'granted') {
+      const { notifications } = await LocalNotifications.getPending().catch(() => ({ notifications: [] }))
+      const own = notifications.filter(row => row.id >= range && row.id < 4 * range)
+      if (own.length) await LocalNotifications.cancel({ notifications: own.map(({ id }) => ({ id })) }).catch(() => {})
+      return
+    }
     const [{ exact_alarm }, { notifications }] = await Promise.all([
       LocalNotifications.checkExactNotificationSetting(), LocalNotifications.getPending(),
     ])

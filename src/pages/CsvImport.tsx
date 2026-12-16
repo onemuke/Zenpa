@@ -9,7 +9,7 @@ import { Select, SubHeader, useAction } from '../ui/controls'
 import { Icon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 
-const fields = { date: '日期', amount: '金额', type: '收支类型', category: '分类', account: '账户', note: '备注' } as const
+const fields = { date: '日期', amount: '金额', type: '收支类型', category: '分类', note: '备注' } as const
 type Column = keyof typeof fields
 const fieldKey = (source: CsvSource) => JSON.stringify(source.document.headers)
 
@@ -205,10 +205,6 @@ function ColumnMapping({ source, label, data, busy, change }: {
     <label className="field">缺少分类的收入<Select value={mapping.incomeCategory} disabled={busy}
       onChange={event => change({ incomeCategory: event.currentTarget.value })}>
       {data.categories.filter(row => row.type === 'income').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-    </Select></label>
-    <label className="field full-field">默认账户<Select value={mapping.defaultAccountId} disabled={busy}
-      onChange={event => change({ defaultAccountId: event.currentTarget.value })}>
-      {data.accounts.filter(row => !row.disabled).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
     </Select></label>
   </div>
 }

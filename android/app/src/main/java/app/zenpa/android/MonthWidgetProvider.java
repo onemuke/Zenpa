@@ -34,6 +34,12 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         if (ROLLOVER.equals(action) || Intent.ACTION_BOOT_COMPLETED.equals(action)
             || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action)
             || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            if (ROLLOVER.equals(action)) {
+                String currentMonth = currentMonthKey();
+                SharedPreferences prefs = preferences(context);
+                if (currentMonth.equals(prefs.getString("rollover_month", ""))) return;
+                prefs.edit().putString("rollover_month", currentMonth).apply();
+            }
             if (refresh(context)) scheduleRollover(context);
         } else {
             super.onReceive(context, intent);
@@ -54,14 +60,19 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         scheduleRollover(context);
     }
 
+    private static String currentMonthKey() {
+        Calendar now = Calendar.getInstance(Locale.ROOT);
+        return String.format(Locale.ROOT, "%04d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1);
+    }
+
     private static void render(Context context, AppWidgetManager manager, int[] ids) {
         Calendar now = Calendar.getInstance(Locale.ROOT);
         int month = now.get(Calendar.MONTH) + 1;
         String key = String.format(Locale.ROOT, "%04d-%02d", now.get(Calendar.YEAR), month);
         SharedPreferences prefs = preferences(context);
-        String empty = prefs.getAll().isEmpty() ? "—" : "¥0.00";
-        String expense = prefs.getString(key + ".expense", empty);
-        String income = prefs.getString(key + ".income", empty);
+        boolean hidden = prefs.getBoolean("hidden", false);
+        String expense = hidden ? "••••" : prefs.contains(key + ".expense") ? prefs.getString(key + ".expense", "—") : "—";
+        String income = hidden ? "••••" : prefs.contains(key + ".income") ? prefs.getString(key + ".income", "—") : "—";
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.month_widget);
         views.setTextViewText(R.id.widget_month, context.getString(R.string.widget_month, month));

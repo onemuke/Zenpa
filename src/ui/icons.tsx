@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import type { IconProps } from '@phosphor-icons/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
-import { ArrowDownLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowDownLeft'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
-import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
-import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
-import { BankIcon } from '@phosphor-icons/react/dist/csr/Bank'
 import { BellSimpleIcon } from '@phosphor-icons/react/dist/csr/BellSimple'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { BookmarkIcon } from '@phosphor-icons/react/dist/csr/Bookmark'
@@ -19,7 +15,6 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { ChartLineUpIcon } from '@phosphor-icons/react/dist/csr/ChartLineUp'
-import { ChartPieSliceIcon } from '@phosphor-icons/react/dist/csr/ChartPieSlice'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database'
@@ -40,28 +35,21 @@ import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { ProhibitIcon } from '@phosphor-icons/react/dist/csr/Prohibit'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
-import { PushPinSlashIcon } from '@phosphor-icons/react/dist/csr/PushPinSlash'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
 import { RepeatIcon } from '@phosphor-icons/react/dist/csr/Repeat'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
-import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
-import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
-import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
 
 const functions = {
-  'arrow-down-left': ArrowDownLeftIcon,
-  'arrow-up-right': ArrowUpRightIcon,
   'arrow-left': ArrowLeftIcon,
   'arrow-down': ArrowDownIcon,
   'arrow-up': ArrowUpIcon,
-  'transfer': ArrowsLeftRightIcon,
   'calendar': CalendarBlankIcon,
   'calendar-clock': CalendarCheckIcon,
   'gauge': GaugeIcon,
@@ -71,11 +59,8 @@ const functions = {
   'search': MagnifyingGlassIcon,
   'settings': SlidersHorizontalIcon,
   'filter': FadersHorizontalIcon,
-  'wallet': WalletIcon,
-  'bank': BankIcon,
   'chart': ChartLineUpIcon,
   'game': GameControllerIcon,
-  'pie': ChartPieSliceIcon,
   'caret-down': CaretDownIcon,
   'caret-left': CaretLeftIcon,
   'caret-right': CaretRightIcon,
@@ -84,7 +69,6 @@ const functions = {
   'check-circle': CheckCircleIcon,
   'bell': BellSimpleIcon,
   'book': BookOpenIcon,
-  'user': UserCircleIcon,
   'pause': PauseIcon,
   'play': PlayIcon,
   'edit': PencilSimpleIcon,
@@ -97,11 +81,9 @@ const functions = {
   'csv': FileCsvIcon,
   'database': DatabaseIcon,
   'categories': SquaresFourIcon,
-  'tag': TagIcon,
   'bookmark': BookmarkIcon,
   'bookmark-add': BookmarkSimpleIcon,
   'pin': PushPinIcon,
-  'pin-off': PushPinSlashIcon,
   'show': EyeIcon,
   'hide': EyeSlashIcon,
   'flip': ArrowsClockwiseIcon,

@@ -48,6 +48,7 @@ public class MonthWidgetPlugin extends Plugin {
             editor.putString(month + ".expense", summary.getString("expense"));
             editor.putString(month + ".income", summary.getString("income"));
         }
+        editor.putBoolean("hidden", Boolean.TRUE.equals(call.getBoolean("hidden", false)));
         editor.apply();
         MonthWidgetProvider.refresh(getContext());
         call.resolve();

@@ -371,6 +371,14 @@ export function repositoryForBook(bookId: string) {
         } else {
           await db.gear.update(current.id, { status: 'using', endDate: undefined, soldFen: undefined, soldBillId: undefined })
         }
+      } else if (link?.type === 'gearSync') {
+        for (const item of link.items) {
+          if (await owned(db.gear, item.id)) {
+            await db.gear.update(item.id, {
+              priceFen: item.priceFen, purchaseDate: item.purchaseDate, soldFen: item.soldFen, endDate: item.endDate,
+            })
+          }
+        }
       } else if (link?.type === 'renew' || link?.type === 'subscribe') {
         const current = await owned(db.subscriptions, link.item.id)
         if (!current || JSON.stringify(withoutBook(current)) !== JSON.stringify(link.item)) {
@@ -378,7 +386,11 @@ export function repositoryForBook(bookId: string) {
         }
         await db.renewals.delete(change.after[0].id)
         if (link.type === 'subscribe') await db.subscriptions.delete(current.id)
-        else await db.subscriptions.update(current.id, { nextRenewalDate: link.dueDate })
+        else await db.subscriptions.update(current.id, {
+          nextRenewalDate: link.dueDate,
+          ...(link.previousStatus ? { status: link.previousStatus } : {}),
+          ...(link.previousAccountId ? { accountId: link.previousAccountId } : {}),
+        })
       } else if (link?.type === 'schedule') {
         await updateMonthlyReminders(rows => rows.map(row => row.id === link.id && row.handledMonth === link.month
           ? { ...row, handledMonth: link.previous } : row))
@@ -447,17 +459,25 @@ export function repositoryForBook(bookId: string) {
       await db.bills.put(scoped(updated))
       // 若账单关联了装备买入/出售，同步更新对应金额与日期。
       const linkedGear = await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(current.id) === true || row.soldBillId === current.id).toArray()
+      const syncedGear: Array<Pick<GearItem, 'id' | 'priceFen' | 'purchaseDate' | 'soldFen' | 'endDate'>> = []
       for (const item of linkedGear) {
-        if (item.purchaseBillIds?.includes(current.id) && item.kind !== 'vehicle') {
+        const updatePurchase = item.purchaseBillIds?.includes(current.id) && item.kind !== 'vehicle'
+        const updateSale = item.soldBillId === current.id && item.status === 'sold'
+        if (!updatePurchase && !updateSale) continue
+        syncedGear.push({
+          id: item.id, priceFen: item.priceFen, purchaseDate: item.purchaseDate, soldFen: item.soldFen, endDate: item.endDate,
+        })
+        if (updatePurchase) {
           const nextPurchaseDate = item.endDate && date > item.endDate ? item.purchaseDate : date
           await db.gear.update(item.id, { priceFen: amountFen, purchaseDate: nextPurchaseDate })
         }
-        if (item.soldBillId === current.id && item.status === 'sold') {
+        if (updateSale) {
           const nextEndDate = date < item.purchaseDate ? item.endDate : date
           await db.gear.update(item.id, { soldFen: amountFen, endDate: nextEndDate })
         }
       }
-      const undo = await rememberBillChange('save', [withoutBook(current)], [updated])
+      const undo = await rememberBillChange('save', [withoutBook(current)], [updated],
+        syncedGear.length ? { type: 'gearSync', items: syncedGear } : undefined)
       return { bill: updated, undo }
     })
   }
@@ -486,6 +506,7 @@ export function repositoryForBook(bookId: string) {
         if (!updated || updated.categoryId !== categoryId) throw new Error('契约分类已变更，请重新选择')
         const undo = await rememberBillChange('save', [], [bill], {
           type: link.type, item: withoutBook(updated), dueDate: subscription.nextRenewalDate,
+          ...(link.type === 'renew' ? { previousStatus: subscription.status, previousAccountId: subscription.accountId } : {}),
         })
         return { bill, undo }
       }
@@ -1069,9 +1090,18 @@ export function repositoryForBook(bookId: string) {
 
   async function clearBookData() {
     const clearTables = [db.bills, db.gear, db.transfers, db.budgets, db.subscriptions, db.renewals, db.tags, db.templates]
-    await db.transaction('rw', [...clearTables, db.billUndo, db.images], async () => {
+    await db.transaction('rw', [...clearTables, db.billUndo, db.images, db.books], async () => {
       await Promise.all(clearTables.map(table => table.where('bookId').equals(bookId).delete()))
       await db.billUndo.delete(bookId)
+      const book = await db.books.get(bookId)
+      if (book?.reminder?.schedules?.some(row => row.handledMonth)) {
+        await db.books.update(bookId, {
+          reminder: {
+            ...book.reminder,
+            schedules: book.reminder.schedules.map(({ handledMonth: _handledMonth, ...row }) => row),
+          },
+        })
+      }
       await removeUnused(await db.images.toCollection().primaryKeys())
     })
   }

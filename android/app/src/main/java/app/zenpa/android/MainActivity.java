@@ -54,7 +54,7 @@ public class MainActivity extends BridgeActivity {
         }
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
         bars.setAppearanceLightStatusBars(true);
-        bars.setAppearanceLightNavigationBars(false);
+        bars.setAppearanceLightNavigationBars(true);
 
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(getColor(R.color.zenpa_yellow));

@@ -2,7 +2,8 @@ import { imagePath, readBackupFiles } from '../data/archive'
 import { writeBinary } from './file-export'
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
-import { createBackup } from '../data/backup'
+import { createBackup, readBackup } from '../data/backup'
+import { referencedImages } from '../data/image'
 import { localDate, validDate } from '../data/format'
 import { workspaceRepository } from '../data/repository'
 
@@ -85,6 +86,7 @@ export function writeAutoBackup(manual = false) {
       path: folder + '/' + previous, directory,
     }).then(() => true).catch(() => false)
     for (const [id, blob] of images) await writeBinary(folder + '/' + imagePath(id), blob)
+    let currentFilename = previous
     if (!exists) {
       const serialized = createBackup(snapshot)
       let filename = state.day === day && previous ? previous : 'zenpa-backup-' + day + '.json'
@@ -99,11 +101,36 @@ export function writeAutoBackup(manual = false) {
         filename = 'zenpa-backup-' + day + '-' + String(Date.now()).slice(-4) + '.json'
         await Filesystem.writeFile({ path: folder + '/' + filename, data: serialized, directory, encoding: Encoding.UTF8, recursive: true })
       }
+      currentFilename = filename
       updateState({ day, filename, digest, at: Date.now() })
     }
     if (!exists || state.failed) {
-      for (const file of (await backupFiles()).slice(3)) {
+      const files = await backupFiles()
+      const kept = files.slice(0, 3)
+      for (const file of files.slice(3)) {
         await Filesystem.deleteFile({ path: folder + '/' + file.name, directory }).catch(() => {})
+      }
+      if (existing.size) {
+        const retained = new Set<string>(referencedImages(snapshot))
+        let allReadable = true
+        for (const file of kept) {
+          if (file.name === currentFilename) continue
+          try {
+            const { data } = await Filesystem.readFile({ path: folder + '/' + file.name, directory, encoding: Encoding.UTF8 })
+            const parsed = readBackup(typeof data === 'string' ? data : await data.text())
+            for (const id of referencedImages(parsed)) retained.add(id)
+          } catch {
+            allReadable = false
+            break
+          }
+        }
+        if (allReadable) {
+          for (const id of existing) {
+            if (!retained.has(id)) {
+              await Filesystem.deleteFile({ path: folder + '/' + imagePath(id), directory }).catch(() => {})
+            }
+          }
+        }
       }
       if (state.failed) updateState({ ...state, failed: false })
     }

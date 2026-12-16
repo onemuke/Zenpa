@@ -25,17 +25,14 @@ import { P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { SortableList } from '../ui/SortableList'
 import { BudgetUsage } from './Budgets'
 
-const Accounts = lazy(() => import('./Accounts').then(module => ({ default: module.Accounts })))
-
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
 
-export type ProfileSection = 'accounts' | 'categories' | 'backup' | 'settings' | 'templates' | 'import'
+export type ProfileSection = 'categories' | 'backup' | 'settings' | 'templates' | 'import'
 const sections = [
   { id: 'categories', name: '分类管理', icon: 'categories' },
   { id: 'templates', name: '记账模板', icon: 'bookmark' },
   { id: 'backup', name: '数据备份', icon: 'database' },
   { id: 'settings', name: '设置', icon: 'settings' },
-  { id: 'accounts', name: '账户管理', icon: 'wallet' },
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
@@ -43,7 +40,6 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
   data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
   notify: (value: string) => void; openLedger?: () => void
 }) {
-  if (section === 'accounts') return <Accounts data={data} back={() => navigate()} notify={notify} />
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup data={data} back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
@@ -289,7 +285,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
         </div>
         <button type="button" className="secondary-button danger-text backup-clear-button" disabled={task.busy}
           onClick={() => setClearConfirm(true)}>
-          <Icon name="delete" size={17} />清空账本数据
+          <Icon name="delete" size={17} />清空全部记录
         </button>
       </section>
       {task.busy && <p className="quiet-row" role="status">{operation}</p>}
@@ -299,10 +295,10 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
           + restore.data.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
         action={async () => { await workspaceRepository.restoreWorkspace(restore.data, restore.images); notify('账本已恢复') }} />}</DialogPresence>
-      <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空当前账本全部数据？"
+      <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空全部记录？"
         description={`将清空 ${data.bills.length} 笔账单以及契约、装备、预算和模板（保留分类与设置），建议先保存一份备份。`}
         actionLabel="确认清空" close={() => setClearConfirm(false)}
-        action={async () => { await repository.clearBookData(); notify('账本数据已清空') }} />}</DialogPresence>
+        action={async () => { await repository.clearBookData(); notify('全部记录已清空') }} />}</DialogPresence>
     </>
   )
 }

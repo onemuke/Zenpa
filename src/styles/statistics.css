@@ -307,7 +307,8 @@ button.stats-radar-label:focus-visible { outline: 2px solid var(--ink); outline-
 .stats-detail-list > * { flex: none; }
 .stats-detail-list .stats-detail-rows { flex: 1 1 auto; min-height: 54px; overflow-y: auto; }
 @media (max-height: 560px) {
-  .stats-detail-list { display: block; }
+  .stats-detail-list { display: block; overflow-y: auto; }
+  .stats-detail-list .stats-detail-rows { overflow-y: visible; }
 }
 .stats-detail-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap;

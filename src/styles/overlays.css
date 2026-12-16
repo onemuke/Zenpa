@@ -73,16 +73,6 @@
 .field > input::placeholder, .search-field input::placeholder { color: #727368; }
 .form-error { color: #912b24; background: #fff0ed; border-radius: 10px; padding: 9px 10px; font-size: .875rem; overflow-wrap: anywhere; }
 .confirm-body { display: grid; gap: 10px; padding-block: 18px; line-height: 1.55; overflow-wrap: anywhere; }
-.detail-panel { display: grid; gap: 14px; }
-.detail-list { display: grid; gap: 9px; }
-.detail-list div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: .875rem; }
-.detail-list dt, .detail-list small { color: var(--muted); }
-.detail-list dd { min-width: 0; text-align: right; overflow-wrap: anywhere; }
-.detail-list small { font-size: .8125rem; margin-left: 6px; }
-.detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.renewal-history { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 11px; }
-.renewal-history > div { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: .875rem; }
-.renewal-history small { display: block; color: var(--muted); font-size: .8125rem; }
 .payment-context { display: grid; gap: 3px; padding: 12px; border-radius: 11px; background: #f8f6e9; overflow-wrap: anywhere; }
 .payment-context span { color: var(--muted); font-size: .875rem; }
 

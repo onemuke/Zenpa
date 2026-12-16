@@ -51,7 +51,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageId, setImageId] = useState(bill?.imageId)
   const [templateId, setTemplateId] = useState(preset?.templateId)
-  const [panel, setPanel] = useState<'date' | 'image-preview' | 'delete' | 'gear' | 'templates' | 'sale' | 'contract'>()
+  const [panel, setPanel] = useState<'date' | 'image-preview' | 'delete' | 'discard' | 'gear' | 'templates' | 'sale' | 'contract'>()
   const [link, setLink] = useState<EntryLink | undefined>(() => {
     const schedule = data.settings.reminder.schedules?.find(row => row.id === preset?.scheduleId)
     return schedule && { type: 'schedule', schedule }
@@ -186,8 +186,24 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     requestAnimationFrame(() => amountField.current?.focus({ preventScroll: true }))
   }
 
+  function requestClose() {
+    if (task.busy || imageTask.busy) return
+    if (changed) {
+      noteField.current?.blur()
+      setPanel('discard')
+      return
+    }
+    close()
+  }
+
   function back() {
-    if (bill || !selectedId) return false
+    if (bill) {
+      if (!changed) return false
+      noteField.current?.blur()
+      setPanel('discard')
+      return true
+    }
+    if (!selectedId) return false
     noteField.current?.blur()
     setNoteFocused(false)
     setItemId(undefined)
@@ -407,7 +423,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   return <>
-    <Sheet title={bill ? '编辑账单' : '记一笔'} close={close} onBack={back} busy={task.busy || imageTask.busy} fullHeight
+    <Sheet title={bill ? '编辑账单' : '记一笔'} close={requestClose} onBack={back} busy={task.busy || imageTask.busy} fullHeight
       variants={bill ? undefined : entryMotion}>
       <form className="editor-form"
         onSubmit={event => event.preventDefault()} onKeyDown={keyboard}
@@ -430,7 +446,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         }}>
         <header className="editor-header">
           <button type="button" className="editor-tool" aria-label="返回"
-            disabled={task.busy || imageTask.busy} onClick={() => { if (!back()) close() }}><Icon name="arrow-left" size={22} /></button>
+            disabled={task.busy || imageTask.busy} onClick={() => { if (!back()) requestClose() }}><Icon name="arrow-left" size={22} /></button>
           <h2 className="editor-title">{bill ? '编辑账单' : '记一笔'}</h2>
           {bill ? <div className="editor-actions">
             <button type="button" className="editor-tool" aria-label={savedTemplate ? '已存为模板' : '存为模板'}
@@ -604,5 +620,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         close()
         notify('账单已删除', change?.id)
       }} />}</DialogPresence>
+    <DialogPresence>{bill && panel === 'discard' && <Confirm key="bill-discard" title="放弃未保存的修改？"
+      description="已修改的内容不会被保存。"
+      actionLabel="放弃修改" close={() => setPanel(undefined)}
+      action={async () => { close() }} />}</DialogPresence>
   </>
 }

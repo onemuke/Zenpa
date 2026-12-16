@@ -22,7 +22,7 @@ import { writeAutoBackup } from './native/auto-backup'
 import { triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
-import { skipStartupEnabled } from './native/preferences'
+import { skipStartupEnabled, usePrivacyMode } from './native/preferences'
 import { QuickBillEdit } from './ui/QuickBillEdit'
 import { Startup } from './ui/Startup'
 import { EntryTemplateSheet } from './pages/EntryChoices'
@@ -58,7 +58,10 @@ const mainTabIds = new Set<string>(destinations.map(tab => tab.id))
 const isMainTab = (page: Page): page is MainTab => mainTabIds.has(page)
 
 const nativeLaunch = Capacitor.getPlatform() === 'android'
-  ? monthWidget.launch().then(result => result.mode).catch(() => 'resume' as const)
+  ? Promise.race([
+    monthWidget.launch().then(result => result.mode).catch(() => 'resume' as const),
+    new Promise<LaunchMode>(resolve => window.setTimeout(() => resolve('resume'), 1500)),
+  ])
   : null
 
 export default function App() {
@@ -202,9 +205,10 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }, [highlight, reduced])
   useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
 
+  const privacy = usePrivacyMode()
   useEffect(() => {
-    if (data && !startupActive) syncMonthWidget(data)
-  }, [data, today, startupActive])
+    if (data && !startupActive) syncMonthWidget(data, privacy)
+  }, [data, today, startupActive, privacy])
 
   useEffect(() => {
     if (!data || startupActive || !Capacitor.isNativePlatform()) return
@@ -214,8 +218,8 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
 
   const subscriptions = data?.subscriptions
   const settings = data?.settings
-  const plan = useMemo(() => settings && subscriptions ? notificationPlan({ settings, subscriptions }, book.id, now) : undefined,
-    [settings, subscriptions, book.id, now])
+  const plan = useMemo(() => settings && subscriptions ? notificationPlan({ settings, subscriptions }, book.id, today) : undefined,
+    [settings, subscriptions, book.id, today])
   useEffect(() => {
     if (!plan || startupActive || !Capacitor.isNativePlatform()) return
     const sync = () => { if (!document.hidden) syncZenpaNotifications(plan) }
@@ -482,6 +486,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
 
   const editBill = useCallback((bill: Bill) => openEditor({ bill }), [openEditor])
+  const openLedger = useCallback(() => navigate('ledger'), [navigate])
   const recordReminder = useCallback(({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }: MonthlyReminder) => openEditor({
     preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
   }), [openEditor, today])
@@ -523,25 +528,25 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Gear data={data} today={today} notify={notify} editBill={bill => openEditor({ bill })} />
+                <Gear data={data} today={today} notify={notify} editBill={editBill} />
               </div>}
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={() => navigate('ledger')} />
+                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={openLedger} />
               </div>}
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open">
-                {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={() => navigate('ledger')}
+                {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={openLedger}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
                 {page === 'calendar' && <Calendar data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder}
-                  onMonth={browseMonth} back={() => navigate('ledger')} actions={ledgerActions} editBill={bill => openEditor({ bill })} />}
+                  onMonth={browseMonth} back={openLedger} actions={ledgerActions} editBill={editBill} />}
                 {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
-                  back={() => navigate('ledger')} editBill={bill => openEditor({ bill })} />}
-                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={() => navigate('ledger')} />}
+                  back={openLedger} editBill={editBill} />}
+                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger} />}
               </m.div>}
             </Suspense>
           )}

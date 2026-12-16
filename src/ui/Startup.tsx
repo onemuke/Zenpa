@@ -19,6 +19,11 @@ export function Startup({ ready, completeIntro, finish }: { ready: boolean; comp
     }, 805)
     return () => window.clearTimeout(timer)
   }, [completeIntro])
+  useEffect(() => {
+    if (!ready || !canExit) return
+    const timer = window.setTimeout(finish, 450)
+    return () => window.clearTimeout(timer)
+  }, [ready, canExit, finish])
   return <div className="startup startup-playing" data-exiting={ready && canExit || undefined} aria-hidden="true">
     <div className="startup-curtain" onAnimationEnd={event => {
       if (event.animationName === 'startup-exit') finish()
