@@ -45,8 +45,14 @@
   padding: 3px 5px; font-size: .73rem; white-space: nowrap; transform: skewX(-6deg); box-shadow: none;
 }
 .subscription-meter-stamp {
-  padding: 2px 4px; border: 1px solid var(--ink); background: var(--yellow);
-  font-size: .69rem; line-height: 1.2; white-space: nowrap; transform: skewX(-5deg);
+  padding: 2px 5px; border: 1.5px solid var(--ink); background: var(--yellow); color: var(--ink);
+  font-size: .69rem; font-weight: 900; line-height: 1.2; white-space: nowrap; transform: skewX(-5deg);
+}
+button.subscription-meter-stamp {
+  cursor: pointer; box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+button.subscription-meter-stamp:is(:active, [data-pressing]) {
+  background: var(--ink); color: var(--yellow); box-shadow: none; translate: 1px 1px;
 }
 .subscription-meter-stamp[data-paid] { color: white; background: #175842; }
 .subscription-meter-stamp:not([data-paid]) { font-size: min(.69rem, calc((100cqi - 10px) / var(--pending-cost-width))); }
@@ -278,7 +284,15 @@
   border: 0; background: transparent; color: var(--yellow);
 }
 .subscription-arrows button:disabled { color: white; opacity: .35; }
-.subscription-binder > .empty { background: var(--p4-dots) 0 0 / 7px 7px, #fff5c4; }
+.subscription-binder > .empty, .subscription-empty-start > .empty { background: var(--p4-dots) 0 0 / 7px 7px, #fff5c4; }
+.subscription-empty-action { min-height: 44px; margin-top: 8px; border-radius: 0; }
+.subscription-empty-presets {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px;
+}
+.subscription-empty-presets button {
+  min-height: 44px; gap: 5px; padding: 0 10px; border-radius: 0; font-size: .8rem;
+}
+.subscription-empty-presets .icon-badge { width: 20px; height: 20px; border-radius: 0; }
 
 .subscription-next {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
@@ -304,7 +318,10 @@
   .subscription-binder .binder-all svg, .subscription-next > svg { display: none; }
 }
 
-.subscription-upcoming { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.subscription-upcoming {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  scroll-margin-bottom: calc(clamp(92px, 26vw, 108px) + max(16px, var(--safe-bottom)));
+}
 .subscription-upcoming .binder-section-heading { flex-wrap: wrap; font-size: .9rem; }
 .subscription-due-card {
   --accent: var(--yellow);
@@ -566,20 +583,30 @@
   .subscriptions-page[data-view="all"] .subscription-row-pay { padding-inline: 5px; }
 }
 
-.subscription-all-summary {
-  display: grid; grid-template-columns: minmax(0, .65fr) repeat(2, minmax(0, 1fr)); padding: 11px 3px 8px;
-  border-radius: 0; background: var(--p4-bars) top / 100% 4px no-repeat, #fff8d2;
-}
-.subscription-all-summary span { padding: 0 7px; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
-.subscription-all-summary span + span { border-left: 1px dashed var(--ink); container-type: inline-size; }
-.subscription-all-summary span + span strong { font-size: min(.94rem, calc(100cqi / var(--annual-cost-width))); }
-.subscription-all-summary strong { display: block; margin-top: 3px; color: var(--ink); font-size: .94rem; }
-.subscription-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.subscription-filters .search-field { grid-column: 1 / -1; }
-.subscription-filters select { min-height: 44px; }
+.subscription-filters { display: grid; gap: 8px; }
 .subscription-filters .search-field, .subscription-filters select {
   border: var(--outline); border-radius: 0; box-shadow: var(--hard-shadow);
 }
+.subscription-filters select { min-height: 44px; }
+.subscription-filter-chips {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;
+}
+.subscription-filter-chips::-webkit-scrollbar { display: none; }
+.subscription-filter-chips button {
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 11px;
+  border: var(--outline); border-radius: 0; background: #fffdf4; color: var(--ink);
+  font-size: .82rem; font-weight: 840; white-space: nowrap; box-shadow: 2px 2px 0 var(--ink);
+}
+.subscription-filter-chips button[aria-pressed="true"] {
+  background: var(--ink); color: var(--yellow);
+}
+.subscription-filter-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.subscription-match-count {
+  font-size: .8rem; font-weight: 850; color: var(--ink);
+}
+.subscription-filter-meta .select-field { min-width: 122px; }
 
 .subscription-form, .subscription-appearance { font-variant-numeric: tabular-nums; }
 .subscription-form .sheet-scroll, .subscription-appearance { background: #fffdf5; }
@@ -594,7 +621,7 @@
 }
 .subscription-preset-groups::-webkit-scrollbar { display: none; }
 .subscription-preset-groups button {
-  flex: none; min-height: 36px; padding: 0 10px; border: 0; border-radius: 2px;
+  flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 2px;
   background: transparent; font-size: .8rem; font-weight: 780; color: var(--muted);
 }
 .subscription-preset-groups button[aria-selected="true"] {
@@ -606,7 +633,7 @@
 }
 .subscription-preset-list::-webkit-scrollbar { display: none; }
 .subscription-preset-list button {
-  flex: none; gap: 5px; min-height: 38px; padding: 0 8px; border-radius: 0; white-space: nowrap; font-size: .78rem;
+  flex: none; gap: 5px; min-height: 44px; padding: 0 9px; border-radius: 0; white-space: nowrap; font-size: .78rem;
 }
 .subscription-preset-list button[aria-pressed="true"] {
   background: var(--yellow); box-shadow: 2px 2px 0 var(--ink); font-weight: 900;
@@ -639,14 +666,14 @@
 }
 .subscription-periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .subscription-periods button {
-  min-height: 42px; padding: 0 2px; border: var(--outline); background: white; font-size: .82rem; font-weight: 760;
+  min-height: 44px; padding: 0 2px; border: var(--outline); background: white; font-size: .82rem; font-weight: 760;
 }
 .subscription-periods button[aria-pressed="true"] {
   background: var(--yellow); box-shadow: 2px 2px var(--ink); font-weight: 900;
 }
 .subscription-options { min-width: 0; border: 1.5px dashed #11111145; background: transparent; }
 .subscription-options summary {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding-inline: 9px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding-inline: 9px;
   cursor: pointer; list-style: none; font-size: .84rem; font-weight: 780; color: var(--muted);
 }
 .subscription-options summary > span { flex: none; }
@@ -664,9 +691,29 @@
 .subscription-options > .field-grid { padding: 4px 9px 10px; }
 .subscription-cover-picker { display: grid; gap: 7px; margin-bottom: 12px; }
 .subscription-cover-target {
-  position: relative; display: grid; place-items: center; min-height: 104px; overflow: hidden;
+  position: relative; display: grid; place-items: center; gap: 6px; min-height: 82px; padding: 12px; overflow: hidden;
   border: 1.5px dashed var(--ink); background: var(--p4-dots) 0 0 / 7px 7px, #fff2bb;
 }
+.subscription-cover-inline { position: relative; z-index: 1; justify-content: center; }
+.subscription-cover-desktop-hint {
+  position: relative; font-size: .72rem; font-weight: 750; color: var(--muted); pointer-events: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .subscription-cover-desktop-hint { display: none; }
+}
+.duplicate-contract-hint {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border: 1.5px solid var(--ink); background: #fff3b7;
+  font-size: .8rem; font-weight: 800; color: var(--ink);
+}
+.duplicate-contract-hint .secondary-button {
+  flex: none; min-height: 44px; padding: 0 10px; border-radius: 0; font-size: .78rem;
+}
+.payment-use-due {
+  padding: 2px 6px; border: 1.5px solid var(--ink); background: var(--yellow); color: var(--ink);
+  font-size: .73rem; font-weight: 850; cursor: pointer;
+}
+.fx-expand { grid-column: 1 / -1; min-height: 44px; border-radius: 0; }
 .cover-adjust { position: absolute; inset: 0; display: grid; place-items: end center; }
 .cover-adjust > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background-color: #fff9df; }
 .subscription-cover-target:has(img) { min-height: 133px; border-style: solid; }
@@ -893,6 +940,12 @@
 }
 
 /* P4G 漫画风格化内部面板：粗墨黑描边 + 硬边偏置阴影 + 斜切装饰 */
+.card-back-period-notice {
+  display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 8px;
+  border: 1.5px solid var(--back-box-border); background: var(--yellow); color: var(--ink);
+  box-shadow: 2px 2px 0 var(--back-box-shadow); font-size: .74rem; font-weight: 850; line-height: 1.3;
+}
+.card-back-period-notice svg { flex: none; }
 .card-back-rank-bar {
   display: flex; align-items: center; gap: 7px; padding: 5px 8px 5px 5px;
   border: 1.5px solid var(--back-box-border); background: var(--back-panel);
@@ -977,53 +1030,28 @@
   box-shadow: 2px 2px 0 var(--back-box-shadow); padding: 2px 9px;
 }
 .card-back-history-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 0; font-size: .78rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 6px 0; font-size: .78rem; text-align: left;
+}
+.card-back-history-link {
+  min-height: 44px; padding-inline: 4px; margin-inline: -4px; width: calc(100% + 8px);
+  border: 0; background: transparent; color: inherit; cursor: pointer;
+}
+.card-back-history-link:is(:active, [data-pressing]) { background: color-mix(in srgb, var(--back-stripe) 35%, transparent); }
+.card-back-history-row[data-focused] {
+  background: color-mix(in srgb, var(--back-stripe) 45%, transparent);
+  padding-inline: 5px; margin-inline: -5px; width: calc(100% + 10px);
 }
 .card-back-history-row + .card-back-history-row { border-top: 1.5px dashed color-mix(in srgb, var(--back-box-border) 35%, transparent); }
 .card-back-history-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
 .card-back-history-date b { font-weight: 840; }
 .card-back-history-date small { color: var(--back-muted); font-size: .69rem; font-weight: 750; }
+.card-back-history-right { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--back-muted); }
 .card-back-history-row strong {
-  flex: none; font: italic 900 .88rem / 1.1 var(--font-display); white-space: nowrap;
+  flex: none; font: italic 900 .88rem / 1.1 var(--font-display); color: var(--back-text); white-space: nowrap;
 }
 .subscription-flip-face-back[data-tier="max"] .card-back-history-row strong { color: var(--yellow); }
 
-/* 无续费记录卡的低饱和契约底章：切角票根风 + 无重复文案 */
-.card-back-seal-panel {
-  margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px;
-  border: 1.5px solid color-mix(in srgb, var(--back-box-border) 55%, transparent);
-  background: repeating-linear-gradient(124deg, transparent 0 8px, color-mix(in srgb, var(--back-stripe) 14%, transparent) 8px 12px),
-    color-mix(in srgb, var(--back-panel) 78%, transparent);
-  box-shadow: 2px 2px 0 color-mix(in srgb, var(--back-box-shadow) 35%, transparent);
-}
-.card-back-seal-stamp {
-  flex: none; display: grid; place-items: center; min-width: 78px; padding: 6px 10px;
-  border: 2px solid color-mix(in srgb, var(--back-muted) 72%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--back-panel) 84%, transparent),
-    inset 0 0 0 3.5px color-mix(in srgb, var(--back-muted) 45%, transparent);
-  color: color-mix(in srgb, var(--back-muted) 88%, var(--back-text));
-  transform: rotate(-6deg) skewX(-6deg);
-}
-.card-back-seal-stamp[data-status="active"] {
-  border-color: color-mix(in srgb, #1c6b50 62%, var(--back-muted));
-  color: color-mix(in srgb, #1c6b50 78%, var(--back-muted));
-}
-.subscription-flip-face-back[data-tier="max"] .card-back-seal-stamp[data-status="active"] {
-  border-color: #ffe00075; color: #ffe000c2;
-}
-.card-back-seal-stamp b {
-  font: italic 900 .86rem / 1 var(--font-display); letter-spacing: .08em;
-}
-.card-back-seal-meta {
-  display: grid; gap: 3px; min-width: 0; color: var(--back-muted);
-}
-.card-back-seal-meta strong {
-  font-size: .82rem; font-weight: 860; color: color-mix(in srgb, var(--back-text) 76%, var(--back-muted));
-}
-.card-back-seal-meta small {
-  font: italic 900 .62rem / 1.1 var(--font-display); letter-spacing: .11em; opacity: .66;
-}
 
 /* 卡片下方单行 P4 粗黑框漫画风操作栏 */
 .subscription-flip-dock {
@@ -1049,8 +1077,8 @@
   background: #fffdf5; color: var(--ink);
 }
 .card-dock-flip-icon { background: var(--yellow-soft); }
-.card-dock-bar[data-urgent] { gap: 6px; }
-.card-dock-bar[data-urgent] .card-dock-icon { width: 42px; height: 44px; }
+.card-dock-bar[data-urgent] { gap: 5px; }
+.card-dock-bar[data-urgent] .card-dock-icon { width: 44px; height: 44px; }
 .card-dock-icon[aria-expanded="true"] {
   background: var(--yellow); color: var(--ink); translate: 1px 1px; box-shadow: 2px 2px 0 var(--ink);
 }

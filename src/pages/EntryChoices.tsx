@@ -116,12 +116,15 @@ export function ContractChoices({ data, today, select, close, direct, categoryId
     onBack={() => { if (!creating || initial) return false; setCreating(false); return true }}>
     {creating ? <form className="sheet-form" onSubmit={event => {
       event.preventDefault()
-      if (!name.trim() || duplicate) return
+      if (!name.trim()) return
       select({ type: 'subscribe', name: name.trim(), period })
     }}>
       <div className="sheet-scroll gear-fields">
         <label className="field">契约名称<input value={name} required maxLength={80} onChange={e => setName(e.target.value)} /></label>
-        {duplicate && <p className="form-error" role="alert">已有同名契约，请选择已有契约扣款</p>}
+        {duplicate && <div className="duplicate-contract-hint" role="status">
+          <span>已有同名契约「{duplicate.name}」</span>
+          <button type="button" className="secondary-button" onClick={() => select({ type: 'renew', subscription: duplicate })}>使用已有</button>
+        </div>}
         <div className="field">扣费周期
           <div className="subscription-periods" role="group" aria-label="扣费周期">
             {periods.map(value => <button key={value} type="button" aria-pressed={value === period}
@@ -131,7 +134,7 @@ export function ContractChoices({ data, today, select, close, direct, categoryId
       </div>
       <footer className="sheet-footer">
         {!initial && <button type="button" className="secondary-button" onClick={() => setCreating(false)}>返回</button>}
-        <button className="primary-button" type="submit" disabled={!name.trim() || !!duplicate}>带入账单</button>
+        <button className="primary-button" type="submit" disabled={!name.trim()}>{duplicate ? '仍新增并带入' : '带入账单'}</button>
       </footer>
     </form> : <>
       <div className="sheet-scroll entry-choice">

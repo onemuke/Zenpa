@@ -16,14 +16,16 @@ export function ExchangeRates({ currency, subscriptions, close, notify }: {
   subscriptions: Subscription[]; currency?: Currency; close: () => void; notify: (message: string) => void
 }) {
   const [draft, setDraft] = useState(() => fields(getCnyRates()))
+  const [showAll, setShowAll] = useState(!currency || currency === 'CNY')
   const used = new Set(subscriptions.map(row => row.currency))
   const priority = (code: Currency) => code === currency ? 2 : Number(used.has(code))
   const codes = [...foreign].sort((a, b) => priority(b) - priority(a))
+  const visible = showAll || !currency || currency === 'CNY' ? codes : [currency]
   return <Sheet title="外币汇率" close={close} compact>
     <form className="sheet-form" onSubmit={event => {
       event.preventDefault()
-      const next: Partial<Record<Currency, number>> = {}
-      for (const code of codes) {
+      const next: Partial<Record<Currency, number>> = { ...getCnyRates() }
+      for (const code of visible) {
         const value = Number(draft[code])
         if (!/^(?:[0-9]+[.]?[0-9]*|[.][0-9]+)$/.test(draft[code]) || value <= 0 || value >= 1000) {
           event.currentTarget.querySelector<HTMLInputElement>('input[name=' + code + ']')?.focus()
@@ -34,14 +36,15 @@ export function ExchangeRates({ currency, subscriptions, close, notify }: {
       }
       saveCnyRates(next)
       close()
-      notify('汇率已保存')
+      notify(currency && currency !== 'CNY' && !showAll ? `已更新所有${names[currency]}契约估算` : '汇率已保存')
     }}>
       <div className="sheet-scroll fx-grid">
-        {codes.map(code => <label key={code}>
+        {visible.map(code => <label key={code}>
           <strong>{names[code]}</strong><span>1 {code} ≈ ¥</span>
           <input required name={code} inputMode="decimal" value={draft[code]}
             onChange={event => setDraft({ ...draft, [code]: event.target.value })} />
         </label>)}
+        {!showAll && <button type="button" className="secondary-button fx-expand" onClick={() => setShowAll(true)}>全部汇率</button>}
       </div>
       <footer className="sheet-footer">
         <button type="button" className="secondary-button" onClick={() => setDraft(fields(defaultCnyRates))}>恢复默认</button>

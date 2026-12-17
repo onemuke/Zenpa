@@ -93,8 +93,17 @@ export function observeCnyRates(change: () => void) {
 }
 
 export function toCnyFen(amountMinor: number, currency: Currency) {
+  if (currency === 'CNY' || amountMinor === 0) return amountMinor
   const rate = loadFxRates()[currency]
-  return Math.round(amountMinor * rate * 10 ** (2 - currencyDigits(currency)))
+  const [mantissa, expText = '0'] = String(rate).split(/[eE]/)
+  const [whole, fraction = ''] = mantissa.split('.')
+  const digits = BigInt(whole + fraction)
+  const scaleExp = Number(expText) - fraction.length + (2 - currencyDigits(currency))
+  const sign = amountMinor < 0 ? -1n : 1n
+  const numerator = BigInt(Math.abs(amountMinor)) * digits
+  if (scaleExp >= 0) return Number(sign * numerator * 10n ** BigInt(scaleExp))
+  const denominator = 10n ** BigInt(-scaleExp)
+  return Number(sign * ((numerator + denominator / 2n) / denominator))
 }
 
 export function money(amount: number | bigint, currency: Currency = 'CNY') {

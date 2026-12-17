@@ -67,11 +67,13 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
   }
   for (const item of [...data.subscriptions].sort((a, b) => a.id.localeCompare(b.id))) {
     if (item.status !== 'active') continue
-    const day = shiftDate(item.nextRenewalDate, -item.reminderDays)
+    const planned = shiftDate(item.nextRenewalDate, -item.reminderDays)
+    const day = planned < today && item.nextRenewalDate >= today ? item.nextRenewalDate : planned
     if (day < today) continue
+    const daysLeft = day === item.nextRenewalDate ? 0 : item.reminderDays
     plan.push({
       id: notificationId(3, bookId + ':' + item.id, used),
-      title: '契约到期提醒', body: '「' + item.name + '」' + (item.reminderDays ? '将在 ' + item.reminderDays + ' 天后扣款' : '今天扣款'),
+      title: '契约到期提醒', body: '「' + item.name + '」' + (daysLeft ? '将在 ' + daysLeft + ' 天后扣款' : '今天扣款'),
       schedule: { at: at(day, '09:30') }, extra: { route: 'subscriptions' },
     })
   }

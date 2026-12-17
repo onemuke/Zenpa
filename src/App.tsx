@@ -459,11 +459,12 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
 
   const isMainView = !profile && isMainTab(page)
   const subpageKey = isMainView ? '' : page + (page === 'profile' ? ':' + (profile ?? '') : '')
-  const recorded = useCallback((bill: Bill) => {
+  const recorded = useCallback((bill: Bill, message = '扣款已记入账单', change?: BillUndoInfo) => {
     refreshBill(bill)
     triggerFeedback('success')
-    notify('扣款已记入账单')
-  }, [notify])
+    if (change) setUndo(change)
+    setToast({ text: message, undoId: change?.id, posted: true })
+  }, [])
   const navigateProfile = useCallback((value?: ProfileSection | 'budgets') => {
     if (value === 'budgets') navigate('budgets')
     else navigate('profile', value)
@@ -525,7 +526,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                 hidden={!(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notify={notify}
-                  recorded={recorded} />
+                  recorded={recorded} editBill={editBill} />
               </div>}
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
@@ -541,7 +542,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open">
                 {page === 'allContracts' && <Subscriptions all data={data} today={today} navigate={navigate}
-                  notify={notify} recorded={recorded} />}
+                  notify={notify} recorded={recorded} editBill={editBill} />}
                 {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={openLedger}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
                 {page === 'calendar' && <Calendar due={monthlyReminders} notify={notify} data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder} skipReminder={setSkipping}

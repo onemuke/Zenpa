@@ -23,6 +23,7 @@ export interface SubscriptionEvent {
   id: string
   subscription: Subscription
   date: string
+  paidDate?: string
   paid: boolean
   amountFen: number
   amountMinor: number
@@ -85,7 +86,7 @@ export function monthSubscriptionEvents(subscriptions: Subscription[], renewals:
     paidCounts.set(renewal.subscriptionId, (paidCounts.get(renewal.subscriptionId) ?? 0) + 1)
     const date = renewal.dueDate
     if (!subscription || !date.startsWith(month)) continue
-    events.push({ id: renewal.id, subscription, date, paid: true, amountFen: renewal.amountFen,
+    events.push({ id: renewal.id, subscription, date, paidDate: renewal.paidDate, paid: true, amountFen: renewal.amountFen,
       amountMinor: subscription.amountMinor, currency: subscription.currency, overdue: false })
   }
   for (const subscription of subscriptions) {

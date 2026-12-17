@@ -519,10 +519,6 @@ export function repositoryForBook(bookId: string) {
     const stores = [...imageStores, db.categories, db.accounts, db.renewals, db.books, db.tags, db.templates]
     return db.transaction('rw', stores, async () => {
       if (link.type === 'renew' || link.type === 'subscribe') {
-        if (link.type === 'subscribe' && await inBook(db.subscriptions).filter(row =>
-          row.status === 'active' && searchKey(row.name) === searchKey(link.name)).first()) {
-          throw new Error('已有同名契约，请选择已有契约扣款')
-        }
         const subscription = link.type === 'renew' ? link.subscription : await saveSubscription({
           name: link.name, ...subscriptionAppearance(link.name), status: 'active', amountMinor: amountFen,
           currency: 'CNY', period: link.period, categoryId, itemId: input.itemId, accountId, startedAt: date, nextRenewalDate: date,
@@ -1113,16 +1109,33 @@ export function repositoryForBook(bookId: string) {
         ])
         accountId = (activeAccounts.find(row => row.id === book?.defaultAccountId) ?? activeAccounts[0])?.id ?? accountId
       }
-      await checkReferences(current.categoryId, accountId, 'expense', undefined, entry?.itemId ?? current.itemId)
+      const itemId = entry ? entry.itemId : current.itemId
+      const note = entry ? entry.note : current.name + (current.note ? ' · ' + current.note : '')
+      await checkReferences(current.categoryId, accountId, 'expense', undefined, itemId)
       const bill: Bill = {
         id: id(), subscriptionId: current.id, source: 'subscription', type: 'expense', amountFen,
-        categoryId: current.categoryId, accountId, date: paidDate, itemId: entry?.itemId ?? current.itemId, imageId: entry?.imageId,
-        note: entry?.note || current.name + (current.note ? ' · ' + current.note : ''), createdAt: new Date().toISOString(),
+        categoryId: current.categoryId, accountId, date: paidDate, itemId, imageId: entry?.imageId,
+        ...(entry?.excludeBudget ? { excludeBudget: true } : {}),
+        note, createdAt: new Date().toISOString(),
       }
       await db.renewals.add(scoped({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen }))
       await db.bills.add(scoped(bill))
       await advanceCycle(current, accountId)
       return bill
+    })
+  }
+
+  async function confirmRenewalWithUndo(selected: Subscription, amountFen: number, paidDate: string, allowEarly = false) {
+    return db.transaction('rw', [...imageStores, db.categories, db.accounts, db.renewals, db.books], async () => {
+      const before = await owned(db.subscriptions, selected.id)
+      const bill = await confirmRenewal(selected, amountFen, paidDate, allowEarly)
+      const updated = await owned(db.subscriptions, selected.id)
+      if (!before || !updated) throw new Error('这项契约已删除')
+      const undo = await rememberBillChange('save', [], [bill], {
+        type: 'renew', item: withoutBook(updated), dueDate: selected.nextRenewalDate,
+        previousStatus: before.status, previousAccountId: before.accountId,
+      })
+      return { bill, undo }
     })
   }
 
@@ -1351,7 +1364,7 @@ export function repositoryForBook(bookId: string) {
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,
     saveCategory, moveCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,
-    saveSubscription, deleteSubscription, updateSubscription, skipRenewal, confirmRenewal,
+    saveSubscription, deleteSubscription, updateSubscription, skipRenewal, confirmRenewal, confirmRenewalWithUndo,
   }
 }
 
