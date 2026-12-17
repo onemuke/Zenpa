@@ -32,13 +32,17 @@ import { BudgetUsage } from './Budgets'
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
 
 export type ProfileSection = 'categories' | 'backup' | 'settings' | 'reminders' | 'about' | 'templates' | 'import'
-const sections = [
-  { id: 'categories', name: '分类管理', icon: 'categories' },
-  { id: 'templates', name: '记账模板', icon: 'bookmark' },
-  { id: 'reminders', name: '记账提醒', icon: 'bell' },
-  { id: 'backup', name: '数据管理', icon: 'database' },
-  { id: 'settings', name: '设置', icon: 'settings' },
-  { id: 'about', name: '关于钱波', icon: 'info' },
+const sectionGroups = [
+  { label: '账本管理', entries: [
+    { id: 'categories', name: '分类管理', icon: 'categories' },
+    { id: 'templates', name: '记账模板', icon: 'bookmark' },
+    { id: 'reminders', name: '记账提醒', icon: 'bell' },
+    { id: 'backup', name: '数据管理', icon: 'database' },
+  ] },
+  { label: '应用', entries: [
+    { id: 'settings', name: '设置', icon: 'settings' },
+    { id: 'about', name: '关于钱波', icon: 'info' },
+  ] },
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
@@ -76,15 +80,17 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
         </dl>
       </header>
       <MonthlyBudget data={data} today={today} open={() => navigate('budgets')} />
-      <section className="card profile-links" aria-label="账本管理">
-        {sections.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
-          type="button" onClick={() => navigate(id)}>
-          <span className="record-icon"><Icon name={icon} /></span>
-          <span className="row-copy"><strong>{name}</strong></span>
-          {id === 'reminders' && enabledCount > 0 && <small className="reminder-count">{enabledCount} 项开启</small>}
-          <Icon name="caret-right" size={16} className="row-chevron" />
-        </button>)}
-      </section>
+      {sectionGroups.map(({ label, entries }) => (
+        <section className="card profile-links" key={label} aria-label={label}>
+          {entries.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
+            type="button" onClick={() => navigate(id)}>
+            <span className="record-icon"><Icon name={icon} /></span>
+            <span className="row-copy"><strong>{name}</strong></span>
+            {id === 'reminders' && enabledCount > 0 && <small className="reminder-count">{enabledCount} 项开启</small>}
+            <Icon name="caret-right" size={16} className="row-chevron" />
+          </button>)}
+        </section>
+      ))}
     </div>
   )
 }

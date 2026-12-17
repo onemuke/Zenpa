@@ -14,7 +14,6 @@
   width: fit-content; padding: 5px 14px 8px 11px; margin: -6px 0 5px -14px;
   transform: skew(-8deg); font-size: .92rem;
 }
-.profile-links .profile-entry:nth-child(5) { border-top: var(--outline); }
 .reminder-count { color: var(--muted); font-size: .8rem; }
 .about-zenpa { display: grid; justify-items: center; align-content: center; min-height: 70dvh; gap: 12px; }
 .about-zenpa .startup-mark { width: min(60vw, 34vh, 265px); margin-bottom: 16px; }

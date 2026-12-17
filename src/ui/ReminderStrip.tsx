@@ -1,11 +1,8 @@
-import { AnimatePresence, m } from 'motion/react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import television from '../assets/zenpa-tv.webp'
 import { compactMoney, shortDate } from '../data/format'
 import type { MonthlyReminder } from '../data/model'
 import { monthlyReminderDate, type dailyReminder } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
-import { useAnimationPreference } from './animation'
 import { Icon } from './icons'
 
 type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: MonthlyReminder }
@@ -23,13 +20,10 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
   record: (row: MonthlyReminder) => void; newBill: (date: string) => void
 }) {
   const privacy = usePrivacyMode()
-  const { reduced } = useAnimationPreference()
   const key = 'zenpa-reminder-display-' + book
   const [display, setDisplay] = useState(() => readDisplay(key, today))
   const [selected, select] = useState('')
-  const [intro, setIntro] = useState(false)
-  const [direction, setDirection] = useState(0)
-  const start = useRef(0)
+  const drag = useRef<{ id: number; x: number; y: number }>(null)
   const swiped = useRef(false)
   const messages: Message[] = rows.map(row => ({
     id: row.id, title: row.title, date: monthlyReminderDate(today.slice(0, 7), row.dayOfMonth),
@@ -44,7 +38,6 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
   const message = messages[index]
   const count = messages.length
   function cycle(step: number) {
-    setDirection(step)
     select(messages[(index + step + count) % count].id)
   }
   function save(collapsed: boolean) {
@@ -54,63 +47,50 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
   }
   useLayoutEffect(() => {
     if (!unseen.length) return
-    setDirection(0)
     select(unseen[0].id)
-    setIntro(!reduced)
     save(false)
   })
 
-  const amount = message?.schedule?.amountFen
-  const delay = count || reduced ? 0 : .2
-  return <AnimatePresence mode="wait" custom={delay}>
-    {message && (display.collapsed ?
-      <m.div key="bell" className="prompt-folded" exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .08 }}>
-        <button type="button" aria-label={'展开提醒，共' + count + '条'} onClick={() => save(false)}>
-          <Icon name="bell" active size={19} />{count}
-        </button>
-      </m.div> :
-      <m.section key="open" className="tv-prompt" aria-label="记账提醒" data-intro={intro || undefined}
-        onAnimationEnd={event => { if (event.animationName === 'prompt-pop') setIntro(false) }}
-        exit="fold" variants={{ fold: (wait: number) => ({
-          height: 0, opacity: 0, marginTop: 0, marginBottom: 0, pointerEvents: 'none',
-          transition: { duration: reduced ? 0 : .1, delay: reduced ? 0 : wait + .14 },
-        }) }}>
-        <m.div className="prompt-host" variants={{ fold: (wait: number) => ({
-          y: wait ? [0, -6, 0] : 0, scale: wait ? [1, 1.08, 0] : 0,
-          transition: { duration: reduced ? 0 : .2, delay: wait },
-        }) }}>
-          <img src={television} alt="" />
-          {count > 1 && <button type="button" aria-label={`下一条提醒，当前第${index + 1}条，共${count}条`}
-            onClick={() => cycle(1)}><span>{index + 1}/{count} ›</span></button>}
-        </m.div>
-        <m.div className="prompt-bubble" variants={{ fold: (wait: number) => ({
-          scaleX: 0, transition: { duration: reduced ? 0 : .15, delay: wait },
-        }) }}>
-          <button type="button" className="prompt-record" data-kind={message.schedule?.type ?? 'daily'}
-            onPointerDown={event => {
-              swiped.current = false
-              start.current = event.clientX
-              event.currentTarget.setPointerCapture(event.pointerId)
-            }}
-            onPointerUp={event => {
-              const dx = event.clientX - start.current
-              swiped.current = Math.abs(dx) > 28
-              if (swiped.current && count > 1) cycle(dx < 0 ? 1 : -1)
-            }}
-            onClick={event => { if (!event.detail || !swiped.current) message.open() }}>
-            <span className="prompt-copy" aria-live="polite">
-              <span key={message.id} data-slide={direction || undefined}>
-                <strong>{message.title}</strong>
-                <small>{message.date === today && '今天 · '}{shortDate(message.date)}
-                  {amount !== undefined && (privacy ? ' · ••••' : ' · ' + compactMoney(amount))}</small>
-              </span>
-            </span>
-            <span className="prompt-action">{message.action}</span>
-          </button>
-          <button type="button" className="prompt-close" aria-label="收起提醒" onClick={() => { setIntro(false); save(true) }}>
-            <Icon name="close" size={17} />
-          </button>
-        </m.div>
-      </m.section>)}
-  </AnimatePresence>
+  if (!message) return null
+  const amount = message.schedule?.amountFen
+  return <section className="ledger-broadcast" aria-label="记账提醒" data-folded={display.collapsed || undefined}>
+    {!display.collapsed && <>
+      <button type="button" className="broadcast-record"
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return
+          swiped.current = false
+          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerUp={event => {
+          const start = drag.current
+          if (start?.id !== event.pointerId) return
+          drag.current = null
+          const dx = event.clientX - start.x
+          const dy = event.clientY - start.y
+          swiped.current = Math.hypot(dx, dy) > 28
+          if (count > 1 && Math.abs(dx) > 28 && Math.abs(dx) > 1.4 * Math.abs(dy)) cycle(dx < 0 ? 1 : -1)
+        }}
+        onPointerCancel={() => { drag.current = null }}
+        onClick={event => { if (!event.detail || !swiped.current) message.open() }}>
+        <span className="broadcast-copy" aria-live="polite" aria-atomic="true">
+          <strong className="broadcast-headline">{message.title}</strong>
+          <small>{message.date === today ? '今天' : shortDate(message.date)}
+            {amount !== undefined && (' · 待记 ' + (privacy ? '••••' : compactMoney(amount)))}</small>
+        </span>
+        <span className="broadcast-cue">
+          <span className="broadcast-tag" aria-hidden="true">NEWS</span>
+          <span className="broadcast-action">{message.action}<Icon name="caret-right" size={12} /></span>
+        </span>
+      </button>
+      {count > 1 && <button type="button" className="broadcast-next" aria-label={`下一条提醒，当前第${index + 1}条，共${count}条`}
+        onClick={() => cycle(1)}>{index + 1}/{count}<Icon name="caret-right" size={12} /></button>}
+    </>}
+    <button type="button" className="broadcast-toggle" aria-expanded={!display.collapsed}
+      aria-label={display.collapsed ? `展开提醒，共${count}条` : '收起提醒'} onClick={() => save(!display.collapsed)}>
+      {display.collapsed
+        ? <><span className="broadcast-tag" aria-hidden="true">NEWS</span>{count} 条提醒<Icon name="caret-down" size={12} /></>
+        : <Icon name="close" size={16} />}
+    </button>
+  </section>
 }

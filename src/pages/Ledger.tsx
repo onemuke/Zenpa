@@ -30,48 +30,54 @@ const summaryCards = [
 ] as const
 
 function DeckAntennas() {
-  return <svg className="ledger-antennas" viewBox="0 0 120 48" aria-hidden="true" focusable="false">
-    {/* 玫红漫画偏置硬影（呼应品牌 LOGO） */}
-    <g fill="#ff2185" transform="translate(2.5 2)">
-      <circle cx="24" cy="17" r="6.5" />
-      <circle cx="77" cy="11" r="7.5" />
+  return <svg className="ledger-antennas" viewBox="0 0 110 44" aria-hidden="true" focusable="false">
+    <g fill="none" strokeLinecap="round">
+      <path d="M53 37 22 13M62 37 87 6" stroke="var(--tv-edge)" strokeWidth="5" />
+      <path d="M53 37 22 13M62 37 87 6" stroke="#92948a" strokeWidth="2.5" />
+      <path d="M48 33 25 15M66 32 85 8" stroke="#e1dfd3" />
+      <path d="M54 38 45 31M61 38l7-9" stroke="var(--tv-edge)" strokeWidth="6" />
+      <path d="M53 36 45 30M61 36l6-8" stroke="#999c90" strokeWidth="1.7" />
     </g>
-    {/* 左天线（短一点、俏皮左歪） */}
-    <g className="ledger-antenna-left">
-      <path d="M43 44 24 19l4-2.5L47 42Z" fill="var(--ink)" />
-      <path d="M43.5 41 26.5 19" stroke="white" strokeWidth="1.7" strokeLinecap="round" opacity=".9" />
-      <circle cx="24" cy="17" r="6.5" fill="var(--ink)" />
-      <ellipse cx="21.8" cy="14.6" rx="2.4" ry="1.4" transform="rotate(-32 21.8 14.6)" fill="white" />
+    <path d="M44 44v-4q0-5 6-5h16q6 0 6 5v4Z" fill="var(--tv-back)" stroke="var(--tv-edge)" strokeWidth="2" />
+    <path d="M48 39q0-2 4-2h12" fill="none" stroke="var(--tv-rim)" strokeLinecap="round" />
+    <g fill="var(--tv-shell)" stroke="var(--tv-edge)" strokeWidth="1.4">
+      <circle cx="22" cy="13" r="3.5" />
+      <circle cx="87" cy="6" r="3.5" />
     </g>
-    {/* 右天线（更长、带一点搞怪小折角 + 品牌三道强调线） */}
-    <g className="ledger-antenna-right">
-      <path d="M51 43 65 24l11-12 3.5 2.5-10.5 12-13.5 18Z" fill="var(--ink)" />
-      <path d="M53.5 40 66 23.5 75.5 13.5" fill="none" stroke="white" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" opacity=".9" />
-      <circle cx="77" cy="11" r="7.5" fill="var(--ink)" />
-      <ellipse cx="74.4" cy="8.4" rx="2.7" ry="1.5" transform="rotate(-30 74.4 8.4)" fill="white" />
-      {/* 品牌 LOGO 同款三道电波强调线 */}
-      <path d="M89 16 97 5l4 2.5-9.5 10ZM92 22l14-6 2 4.5-15 3.5ZM92 28l13 1-1 4.5-12-3Z" fill="var(--ink)" />
-    </g>
-    {/* 搞怪电波小闪电（在双球之间跳动） */}
-    <path className="ledger-antenna-zap" d="M47 18 52 9l-1 6 5-2-6 10 1-6Z"
-      fill="#00e8ed" stroke="var(--ink)" strokeWidth="1.6" strokeLinejoin="round" />
-    {/* 复古半圆天线底座 */}
-    <path d="M32 48c3-11 29-11 32 0Z" fill="var(--ink)" />
-    <path d="M38 43.5q10-4.5 19-1" fill="none" stroke="#00e8ed" strokeWidth="2.2" strokeLinecap="round" />
   </svg>
 }
 
-function DeckFeet() {
-  return <svg className="ledger-tv-feet" viewBox="0 0 320 26" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    {/* 玫红漫画立体侧厚 + 墨黑描边（呼应品牌 LOGO 底脚） */}
-    <path d="M31 0h42l-5 20c-1 3-3 4.5-6.5 4.5H27c-3.5 0-5.5-2-4.5-5.5Z" fill="#ff2185" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
-    <path d="M251 0h42l8.5 19c1 3.5-1 5.5-4.5 5.5h-34.5c-3.5 0-5.5-1.5-6.5-4.5Z" fill="#ff2185" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
-    {/* 墨黑电视短腿主体 */}
-    <path d="M25 0h42l-6 17c-1 2.5-3 3.5-6 3.5H20.5c-3 0-5-2-4-4.5Z" fill="#111" />
-    <path d="M245 0h42l8.5 16c1 2.5-.5 4.5-4 4.5H257c-3 0-5-1-6-3.5Z" fill="#111" />
-    {/* 漫画白色硬切高光 */}
-    <path d="M26.5 9.5 23 16.5h11" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M254 9.5l3 7h10" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+function ScoreTV({ type }: { type: Bill['type'] }) {
+  return <svg className="ledger-score-tv" viewBox="0 0 44 36" fill="none" stroke="#090912" strokeWidth="2.5"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="m12 4 7 6 9-8" stroke="white" strokeWidth="4" />
+    <path d="m12 4 7 6 9-8M10 31l-1 3m23-3 1 3" />
+    <rect x="4" y="11" width="38" height="22" rx="5" fill="var(--panel-shadow)" />
+    <rect x="2" y="8" width="38" height="22" rx="5" fill="currentColor" />
+    <rect x="6" y="12" width="24" height="14" rx="4" fill="#fffef2" strokeWidth="2" />
+    {type === 'income' ? <path d="m11 19 2-2 2 2m6 0 2-2 2 2m-10 2q3 4 6 0" strokeWidth="1.9" />
+      : <>
+        <path d="M7 15h22l-2 5h-6l-3-4-3 4H9Z" fill="#090912" strokeWidth="1.5" />
+        <path d="m12 16-1 2m13-2-1 2" stroke="white" strokeWidth="1.5" />
+        <path d="m17 23 4-1" strokeWidth="1.9" />
+      </>}
+    <path d="M35 15v.5M35 21v.5" strokeWidth="3.5" />
+  </svg>
+}
+
+function DeckStand() {
+  return <svg className="ledger-tv-stand" viewBox="0 0 320 28" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path d="M29 21h56l20 4H17zm198 0h65l18 4h-86z" fill="#3d3222" opacity=".34" />
+    <g stroke="var(--tv-edge)" strokeWidth="2.5" strokeLinejoin="round">
+      <path d="M31 0h253l19 15v6q0 4-7 5h-56q-4 0-7-3l-8-7H97l-10 8q-2 2-6 2H27q-6 0-6-4v-3z"
+        fill="var(--tv-back)" vectorEffect="non-scaling-stroke" />
+      <path d="M26 0h253l17 15v5q0 4-6 4h-56q-3 0-6-3l-8-8H94l-10 8q-3 3-6 3H24q-6 0-6-4v-1z"
+        fill="var(--tv-shell)" vectorEffect="non-scaling-stroke" />
+    </g>
+    <path d="M28 8h251l12 9h-53l-12-7H89l-12 7H21z" fill="var(--tv-rim)" />
+    <path d="M25 17h50m165 0h49" fill="none" stroke="#c3c3b270" strokeWidth="1.4"
+      strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    <path d="M27 21h46l-2 3H28zm212 0h45l-1 3h-41z" fill="var(--tv-edge)" />
   </svg>
 }
 
@@ -107,11 +113,11 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
   const scores = summaryCards.map(card => {
     const [whole, fraction] = amountText(totals[card.type], 2, true).split('.')
     const cents = fraction === '00' ? '' : '.' + fraction
-    // 左右共用字号，按 Rubik 数字、逗号和小数的宽度分别预留空间。
+    // 两侧统一字号，按 Rubik 数字、逗号和 45% 大小的小数分别预留空间。
     const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
     return { ...card, whole, cents, width }
   })
-  const fit = Math.max(...scores.map(score => score.width + (score.cents ? 1 : 0)))
+  const fit = Math.max(...scores.map(score => score.width + (score.cents ? .9 : 0)))
   const integerWidth = Math.max(...scores.map(score => score.cents ? score.width : 0), 1)
   const screenDrag = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
   const swiped = useRef(false)
@@ -140,13 +146,15 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         </div>
       </P4HeroTitle>
       <section className="ledger-summary" aria-label={monthLabel(month) + '收支总览'}
-        data-sign={balanceSign} data-armed={pull?.armed}>
+
+        style={{ '--channel': Number(month.slice(5)) } as CSSProperties}>
         <div className="ledger-deck">
-          <DeckAntennas key={month} />
+          <DeckAntennas />
           <div className="ledger-screen"
             onPointerDown={event => {
               swiped.current = false
               screenDrag.current = event.isPrimary && event.button === 0
+                && !(event.target instanceof Element && event.target.closest('.ledger-broadcast'))
                 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
             }}
             onPointerMove={event => {
@@ -183,6 +191,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                   <span>今</span>
                 </button>}
               </div>
+              <span className="ledger-tuner" aria-hidden="true" />
               <div className="ledger-osd-meta" aria-hidden="true">
                 <span className="ledger-osd-ch">CH.{month.slice(5)}</span>
                 <span className="ledger-osd-bars" />
@@ -193,10 +202,14 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                 const refreshed = highlight?.totals.includes(type)
                 return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
                   aria-label={privacy ? label + '，查看图表' : `${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
-                  <span className="ledger-total-label">{label}</span>
+                  <span className="ledger-total-label">
+                    <ScoreTV type={type} />
+                    <span>{label}</span>
+                  </span>
                   <span className="ledger-reel" aria-hidden="true">
                     {privacy ? <span className="ledger-reel-value ledger-mask">••••</span> : <AnimatePresence initial={false}>
-                      <m.span className="ledger-reel-value" key={month} style={{ '--score-width': fit, '--integer-width': integerWidth } as CSSProperties}
+                      <m.span className="ledger-reel-value" key={month} data-long={fit > 6.5 || undefined}
+                        style={{ '--score-width': fit, '--integer-width': integerWidth } as CSSProperties}
                         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }}
                         transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
                         <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
@@ -207,13 +220,20 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                   </span>
                 </button>
               })}
-              <span className="ledger-screen-slash" aria-hidden="true" />
+              <svg className="ledger-screen-slash" viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path d="M31-4h13L24 39l17-6L7 104H3l11-49-14 6Z" fill="var(--yellow)" stroke="#080812" strokeWidth="5" />
+                <path d="m33 0-23 47 9-6L40 0ZM20 49l-9 35 21-41Z" fill="#fff8bb" />
+              </svg>
             </div>
             <div className="ledger-screen-foot">
-              <div className="ledger-gauge" data-empty={emptyGauge || undefined}
-                data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
-                {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
-                  transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
+              <div className="ledger-signal-slot">
+                <div className="ledger-gauge" data-empty={emptyGauge || undefined}
+                  data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
+                  {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
+                    transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
+                </div>
+                {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
+                  rows={reminders} daily={dailyPrompt} record={recordReminder} newBill={newBill} />}
               </div>
               <div className="ledger-balance" data-sign={balanceSign}>
                 <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
@@ -224,31 +244,22 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
             <span className="ledger-screen-scanlines" aria-hidden="true" />
             <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
           </div>
-          <div className="ledger-tv-chin" aria-hidden="true">
-            <div className="ledger-tv-chin-left">
-              <i className="ledger-deck-dot" />
-              <span className="ledger-deck-vents"><i /><i /><i /><i /></span>
-            </div>
-            <span className="ledger-tv-brand">ZENPA</span>
-            <span className="ledger-deck-knobs" key={month}><i /><i /></span>
-          </div>
+
+          <nav className="ledger-shortcuts" aria-label="快捷入口">
+            {shortcuts.map(({ id, label }) =>
+              <button type="button" key={id} data-feature={id} onClick={event => shortcut(id, label, event.currentTarget)}
+                data-over={id === 'budgets' && overBudget || undefined}
+                aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
+                <span className="ledger-shortcut-inner">
+                  <FeatureIcon name={id} size={20} />
+                  <span>{label}</span>
+                </span>
+              </button>)}
+          </nav>
         </div>
-        <DeckFeet />
+        <DeckStand />
       </section>
-      <nav className="ledger-shortcuts" aria-label="快捷入口">
-        {shortcuts.map(({ id, label }) =>
-          <button type="button" key={id} data-feature={id} onClick={event => shortcut(id, label, event.currentTarget)}
-            data-over={id === 'budgets' && overBudget || undefined}
-            aria-label={id === 'budgets' && overBudget ? '预算，有超支' : undefined}>
-            <span className="ledger-shortcut-inner">
-              <FeatureIcon name={id} size={30} />
-              <span>{label}</span>
-            </span>
-          </button>)}
-      </nav>
     </header>
-    {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
-      rows={reminders} daily={dailyPrompt} record={recordReminder} newBill={newBill} />}
     {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
