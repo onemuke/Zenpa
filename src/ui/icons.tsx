@@ -47,6 +47,15 @@ import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, re
 import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
 
+// 与 SquaresFour(bold) 保持同粗细、同圆角：左上/右上/左下三格保留，右下格位改为斜放小铅笔避免角标遮挡。
+function CategoriesManageIcon({ size = 20, weight: _weight, ...props }: GlyphProps & { weight?: string }) {
+  return <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" {...props}>
+    <path d="M100,36H56A20,20,0,0,0,36,56v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,100,36ZM96,96H60V60H96ZM200,36H156a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,200,36Zm-4,60H160V60h36Zm-96,40H56a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V156A20,20,0,0,0,100,136Zm-4,60H60V160H96Z" />
+    <path d="M142,218 L150,186 L202,134 L226,158 L174,210 Z M150,186 L174,210 M178,158 L202,182"
+      fill="none" stroke="currentColor" strokeWidth="20" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
 const functions = {
   'arrow-left': ArrowLeftIcon,
   'arrow-down': ArrowDownIcon,
@@ -83,6 +92,7 @@ const functions = {
   'csv': FileCsvIcon,
   'database': DatabaseIcon,
   'categories': SquaresFourIcon,
+  'categories-manage': CategoriesManageIcon,
   'bookmark': BookmarkIcon,
   'bookmark-add': BookmarkSimpleIcon,
   'pin': PushPinIcon,

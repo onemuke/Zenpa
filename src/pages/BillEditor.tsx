@@ -344,10 +344,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       {sections.map(section => <section className="editor-category-section" key={section.type}>
         <h3 className="editor-section-title" data-type={section.type}>
           <span>{section.label}</span>
-          {!bill && <button type="button" aria-label={'管理' + section.label + '分类'} disabled={task.busy || imageTask.busy}
-            onClick={() => setPanel(section.type)}>
-            管理分类<Icon name="caret-right" size={13} />
-          </button>}
         </h3>
         <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
           {categories.filter(row => row.type === section.type).map(row => {
@@ -464,13 +460,20 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               title={savedTemplate ? '已存为模板 · ' + savedTemplate.name : '存为模板'} data-saved={!!savedTemplate}
               disabled={!!savedTemplate || task.busy || !category || !chosenAccount} onClick={saveTemplate}>
               <Icon name="bookmark-add" active={!!savedTemplate} size={22} />
-              <Icon className="editor-template-mark" name={savedTemplate ? 'check' : 'plus'} size={14} />
+              <Icon className="editor-tool-mark" name={savedTemplate ? 'check' : 'plus'} size={14} />
             </button>
             <button type="button" className="editor-tool danger-text" aria-label="删除账单"
               disabled={task.busy || imageTask.busy} onClick={() => setPanel('delete')}><Icon name="delete" size={22} /></button>
-          </div> : <button type="button" className="editor-tool" aria-label="模板" title="模板速记"
-            disabled={task.busy || imageTask.busy} onClick={() => setPanel('templates')}>
-            <Icon name="bookmark" size={22} /></button>}
+          </div> : <div className="editor-actions">
+            <button type="button" className="editor-tool" aria-label="管理分类" title="管理分类"
+              disabled={task.busy || imageTask.busy} onClick={() => setPanel(type)}>
+              <Icon name="categories-manage" size={22} />
+            </button>
+            <button type="button" className="editor-tool" aria-label="模板" title="模板速记"
+              disabled={task.busy || imageTask.busy} onClick={() => setPanel('templates')}>
+              <Icon name="bookmark" size={22} />
+            </button>
+          </div>}
         </header>
         {categoryGrid}
         <AnimatePresence initial={false}>{category && <m.section ref={panelRef} className="editor-amount-panel" key="amount-panel"
