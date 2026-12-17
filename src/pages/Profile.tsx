@@ -1,4 +1,5 @@
 import { MonthlyReminderEditor } from '../ui/MonthlyReminderEditor'
+import { DateField } from '../ui/DatePicker'
 import { ExchangeRates } from '../ui/ExchangeRates'
 import { Wordmark } from '../ui/Startup'
 import television from '../assets/zenpa-tv.webp'
@@ -365,12 +366,11 @@ function Reminders({ data, today, back, notify }: { data: Snapshot; today: strin
             })
           }} />
       </label>
-      {reminder.enabledSince !== null && <label className="setting-toggle reminder-time"><strong>提醒时间</strong>
-        <input type="time" value={reminder.time} disabled={task.busy} onChange={event => {
-          const time = event.currentTarget.value
+      {reminder.enabledSince !== null && <div className="setting-toggle reminder-time"><strong>提醒时间</strong>
+        <DateField mode="time" title="提醒时间" value={reminder.time} disabled={task.busy} onChange={time => {
           if (validReminderTime(time)) void task.run(() => repository.saveReminder({ time }))
         }} />
-      </label>}
+      </div>}
     </section>
     <MonthlyReminders data={data} today={today} notify={notify} />
   </>

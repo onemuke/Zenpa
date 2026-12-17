@@ -53,7 +53,7 @@ export function MonthlyReminderEditor({ item, data, today, close, notify }: {
             setCategoryId('')
           }} /></div>
           <label className="field">每月日期<DateField mode="day" title="每月日期" value={String(day)} onChange={value => setDay(Number(value))} /></label>
-          <label className="field">提醒时间<input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
+          <label className="field">提醒时间<DateField mode="time" title="提醒时间" value={time} onChange={setTime} /></label>
           <label className="field full-field">分类<Select value={category?.id ?? ''} onChange={event => setCategoryId(event.currentTarget.value)}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled && ' · 已停用'}</option>)}
           </Select></label>

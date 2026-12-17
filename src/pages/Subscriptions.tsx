@@ -1,5 +1,6 @@
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
+import { OptionField } from '../ui/OptionPicker'
 import { useCoverEditor, coverStyle } from '../ui/CoverEditor'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties, PointerEvent, ReactNode } from 'react'
@@ -13,7 +14,7 @@ import { resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { ExchangeRates } from '../ui/ExchangeRates'
-import { currencies, periodLabels, periods, statusLabels, statuses } from '../data/model'
+import { currencies, currencyLabels, periodLabels, periods, statusLabels, statuses } from '../data/model'
 import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
 import {
   annualizeSubscriptionFen, attentionNeeded, contractKind, countdown, remainingPeriods, monthSubscriptionEvents, monthSubscriptionSummary,
@@ -803,9 +804,9 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
               <input ref={amountInput} required inputMode="decimal" placeholder="0" value={amount}
                 onChange={event => setAmount(event.currentTarget.value)} />
             </label>
-            <Select aria-label="币种" value={currency} onChange={event => setCurrency(event.currentTarget.value as Currency)}>
-              {currencies.map(code => <option key={code}>{code}</option>)}
-            </Select>
+            <OptionField title="选择币种" aria-label="币种" columns={2} value={currency}
+              options={currencies.map(code => ({ value: code, label: code, hint: currencyLabels[code] }))}
+              onChange={next => setCurrency(next as Currency)} />
           </div>
 
           {currency !== 'CNY' && <button type="button" className="contract-rate" onClick={() => setFxOpen(true)}>

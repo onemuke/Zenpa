@@ -46,6 +46,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
+import { OptionField } from './OptionPicker'
 
 // 与 SquaresFour(bold) 保持同粗细、同圆角：左上/右上/左下三格保留，右下格位改为斜放小铅笔避免角标遮挡。
 function CategoriesManageIcon({ size = 20, weight: _weight, ...props }: GlyphProps & { weight?: string }) {
@@ -177,13 +178,9 @@ export function IconPicker({ value, onChange, color, tabs }: { tabs?: boolean; v
           <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
             {key === 'all' ? '全部' : iconGroups[key]}
           </button>)}
-      </div> : <label className="select-field icon-group-select">
-        <select value={group} aria-label="图标分组" onChange={event => setGroup(event.currentTarget.value as IconGroup | 'all')}>
-          <option value="all">全部</option>
-          {(Object.keys(iconGroups) as IconGroup[]).map(group => <option key={group} value={group}>{iconGroups[group]}</option>)}
-        </select>
-        <Icon name="caret-down" size={15} />
-      </label>}
+      </div> : <OptionField title="图标分组" aria-label="图标分组" className="icon-group-select" columns={2} value={group}
+        options={[{ value: 'all', label: '全部' }, ...(Object.keys(iconGroups) as IconGroup[]).map(key => ({ value: key, label: iconGroups[key] }))]}
+        onChange={next => setGroup(next as IconGroup | 'all')} />}
     </div>
     {choices.length ? <div className="icon-picker" role="group" aria-label="可选图标">
       {choices.map(id => {

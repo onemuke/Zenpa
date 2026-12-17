@@ -18,8 +18,9 @@ function Wheel({ unit, value, min, max, years, month, change }: {
   const { reduced } = useAnimationPreference()
   const index = years ? years.findIndex(year => Number(year) === value) : value - min
   const count = years?.length ?? max - min + 1
-  // 完整月份可跨过首尾。停稳后回到中间一组，年份保持独立。
-  const loop = unit === '月' && count === 12
+  // 月份与时间滚轮可跨首尾循环，停稳后回到中间一组，年份保持独立。
+  const padded = unit === '时' || unit === '分'
+  const loop = (unit === '月' && count === 12) || (unit === '时' && count === 24) || (unit === '分' && count === 60)
   const center = loop ? count * 3 : 0
   const length = count + center * 2
   const numberAt = (i: number) => years ? Number(years[i]) : i % count + min
@@ -51,7 +52,7 @@ function Wheel({ unit, value, min, max, years, month, change }: {
   }
   return <div className="date-wheel" ref={ref} role="spinbutton" tabIndex={0}
     aria-label={unit} aria-valuenow={value} aria-valuemin={numberAt(0)} aria-valuemax={numberAt(count - 1)}
-    aria-valuetext={value + unit + (month ? ' 周' + '日一二三四五六'[weekday(value)] : '')}
+    aria-valuetext={(padded ? pad(value) : value) + unit + (month ? ' 周' + '日一二三四五六'[weekday(value)] : '')}
     onScroll={event => {
       if (!alignedCount.current) return
       const next = clamp(Math.round(event.currentTarget.scrollTop / rowHeight), 0, length - 1)
@@ -80,7 +81,7 @@ function Wheel({ unit, value, min, max, years, month, change }: {
         const week = weekday(n)
         return <div key={i} className="wheel-row" data-selected={i % count === index || undefined} onClick={() => moveTo(i)}>
           <div className="wheel-label">
-            <b>{n}</b><span>{unit}</span>
+            <b>{padded ? pad(n) : n}</b><span>{unit}</span>
             {month && <small data-weekend={week === 0 || week === 6 || undefined}>周{'日一二三四五六'[week]}</small>}
           </div>
         </div>
@@ -91,14 +92,15 @@ function Wheel({ unit, value, min, max, years, month, change }: {
 
 type PickerProps = {
   title: string; value: string; onChange: (value: string) => void
-  mode?: 'date' | 'month' | 'year' | 'day'; min?: string; max?: string; years?: string[]
-  future?: boolean; clearable?: boolean
+  mode?: 'date' | 'month' | 'year' | 'day' | 'time'; min?: string; max?: string; years?: string[]
+  future?: boolean; clearable?: boolean; disabled?: boolean
 }
 
 export function DateSheet({ title, value, onChange, close, mode = 'date', min = '0001-01-01', max = '9999-12-31',
   future, clearable, years }: PickerProps & { close: () => void }) {
   const today = localDate()
   const [draft, setDraft] = useState(() => {
+    if (mode === 'time') return /^\d{2}:\d{2}$/.test(value) ? value : '09:00'
     if (mode !== 'date') return value
     const date = value || today
     return date < min ? min : date > max ? max : date
@@ -119,6 +121,7 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
     scheduleHighlight()
   }
   const [y, m, d] = draft.split('-').map(Number)
+  const [hour = 9, minute = 0] = mode === 'time' ? draft.split(':').map(Number) : []
   // 连续滑过短月份时保留原来选的日号。
   const preferredDay = useRef(d)
   const month = draft.slice(0, 7)
@@ -136,8 +139,9 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
   }
   const shortcuts = mode === 'month'
     ? ['上月', '本月', '下月'].map((label, i) => ({ label, key: shiftMonth(today.slice(0, 7), i - 1) }))
-    : mode === 'date' ? (future ? ['今天', '明天', '后天'] : ['今天', '昨天', '前天'])
-      .map((label, i) => ({ label, key: shiftDate(today, future ? i : -i) })) : []
+    : mode === 'time' ? ['09:00', '12:00', '21:00'].map(key => ({ label: key, key }))
+      : mode === 'date' ? (future ? ['今天', '明天', '后天'] : ['今天', '昨天', '前天'])
+        .map((label, i) => ({ label, key: shiftDate(today, future ? i : -i) })) : []
   return createPortal(<Sheet title={title} compact close={close} confirm={() => commit(draft)}>
     <div className="sheet-scroll date-picker">
       {!!shortcuts.length && <div className="date-shortcuts">
@@ -148,7 +152,7 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
         onTouchStart={() => { touching.current = true }} onTouchEnd={release} onTouchCancel={release}
         onScrollCapture={scheduleHighlight} data-single={years?.length === 1 || (mode === 'date' && min === max) || undefined}
         style={{ '--row': rowHeight + 'px' } as React.CSSProperties}>
-        {mode !== 'day' && <Wheel unit="年" min={minY} max={maxY} years={years} value={y}
+        {mode !== 'day' && mode !== 'time' && <Wheel unit="年" min={minY} max={maxY} years={years} value={y}
           change={n => mode === 'year' ? setDraft(String(n).padStart(4, '0')) : setMonth(n, m)} />}
         {(mode === 'date' || mode === 'month') && <Wheel unit="月" value={m}
           min={y === minY ? minM : 1} max={y === maxY ? maxM : 12} change={n => setMonth(y, n)} />}
@@ -159,6 +163,10 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
             setDraft(month + '-' + pad(n))
           }} />}
         {mode === 'day' && <Wheel unit="日" value={Number(draft)} min={1} max={31} change={n => setDraft(String(n))} />}
+        {mode === 'time' && <>
+          <Wheel unit="时" value={hour} min={0} max={23} change={n => setDraft(pad(n) + ':' + pad(minute))} />
+          <Wheel unit="分" value={minute} min={0} max={59} change={n => setDraft(pad(hour) + ':' + pad(n))} />
+        </>}
       </div>
       {clearable && value && <button className="date-clear" type="button" onClick={() => commit('')}>清空日期</button>}
     </div>
@@ -167,10 +175,13 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
 
 export function DateField(props: PickerProps) {
   const [open, setOpen] = useState(false)
-  const { mode, title, value } = props
-  const label = mode === 'year' ? Number(value) + '年' : mode === 'day' ? '每月 ' + value + ' 日' : value.replaceAll('-', '/') || '选择日期'
+  const { mode, title, value, disabled } = props
+  const label = mode === 'year' ? Number(value) + '年'
+    : mode === 'day' ? '每月 ' + value + ' 日'
+      : mode === 'time' ? value || '选择时间'
+        : value.replaceAll('-', '/') || '选择日期'
   return <>
-    <button className="date-field" type="button" aria-label={title + '，' + label} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button className="date-field" type="button" disabled={disabled} aria-label={title + '，' + label} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       {label}<Icon name={mode ? 'caret-down' : 'calendar'} size={16} />
     </button>
     <DialogPresence>{open && <DateSheet {...props} close={() => setOpen(false)} />}</DialogPresence>

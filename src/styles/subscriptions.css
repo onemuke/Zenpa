@@ -584,10 +584,9 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 }
 
 .subscription-filters { display: grid; gap: 8px; }
-.subscription-filters .search-field, .subscription-filters select {
+.subscription-filters .search-field, .subscription-filters .option-field {
   border: var(--outline); border-radius: 0; box-shadow: var(--hard-shadow);
 }
-.subscription-filters select { min-height: 44px; }
 .subscription-filter-chips {
   display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;
 }
@@ -606,7 +605,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 .subscription-match-count {
   font-size: .8rem; font-weight: 850; color: var(--ink);
 }
-.subscription-filter-meta .select-field { min-width: 122px; }
+.subscription-filter-meta .option-field { width: auto; min-width: 122px; }
 
 .subscription-form, .subscription-appearance { font-variant-numeric: tabular-nums; }
 .subscription-form .sheet-scroll, .subscription-appearance { background: #fffdf5; }
@@ -658,10 +657,9 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 }
 .subscription-field-heading small { color: var(--muted); font-size: .74rem; font-weight: 750; }
 .subscription-amount-field { display: grid; align-items: end; gap: 6px; grid-template-columns: minmax(0, 1fr) 86px; }
-.subscription-amount-field select { width: 100%; min-height: 44px; }
-[data-profile-section] .sheet :is(.field > :is(input, .date-field), .select-field select),
-.subscription-form .field > :is(input, .date-field), .subscription-form .select-field select,
-.subscription-appearance :is(.icon-preview, .search-field, .select-field select) {
+[data-profile-section] .sheet .field > :is(input, .date-field),
+.subscription-form .field > :is(input, .date-field),
+.subscription-appearance :is(.icon-preview, .search-field) {
   border: var(--outline); border-radius: 0; background: white;
 }
 .subscription-periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }

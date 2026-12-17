@@ -59,11 +59,10 @@
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 9px; align-items: start; }
 .full-field { grid-column: 1 / -1; }
 .field { display: grid; gap: 4px; min-width: 0; font-size: .875rem; font-weight: 620; }
-.field > :is(input, .date-field), .field > .select-field select {
+.field > :is(input, .date-field) {
   width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: #fafaf7; color: var(--ink);
   padding: 8px; font-size: 1rem; font-weight: 450;
 }
-.field > .select-field select { padding-right: 28px; }
 .field > input::placeholder, .search-field input::placeholder { color: #727368; }
 .form-error { color: #912b24; background: #fff0ed; border-radius: 10px; padding: 9px 10px; font-size: .875rem; overflow-wrap: anywhere; }
 .confirm-body { display: grid; gap: 10px; padding-block: 18px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -159,3 +158,63 @@
   .date-wheels { --pad: var(--row); }
 }
 .date-wheels[data-single] { --pad: 12px; }
+
+.option-field {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+  border: var(--outline); border-radius: 0; background: var(--surface); color: var(--ink);
+  font-size: .95rem; font-weight: 760; text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.option-field-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option-field svg { flex: none; color: var(--ink); }
+.option-field[data-placeholder] .option-field-value { color: var(--muted); font-weight: 550; }
+.option-field:disabled { opacity: .52; cursor: not-allowed; }
+.option-field:is(:active, [data-pressing]):not(:disabled) {
+  background: var(--yellow-soft); translate: 1px 1px; transition: none;
+}
+.option-sheet-body {
+  background: var(--p4-dots) 0 0 / 7px 7px, var(--soft);
+  padding-top: 14px;
+  padding-bottom: max(18px, var(--safe-bottom));
+}
+.option-list {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+  padding: 2px 3px 4px 1px;
+}
+.option-list[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.option-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; min-height: 50px; padding: 9px 12px;
+  border: var(--outline); border-radius: 0; background: var(--surface); color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink); text-align: left;
+}
+.option-copy { display: grid; gap: 1px; min-width: 0; }
+.option-label {
+  font-size: .95rem; font-weight: 820; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.option-hint {
+  font-size: .75rem; font-weight: 650; line-height: 1.25; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.option-check {
+  display: inline-grid; place-items: center; flex: none;
+  width: 24px; height: 24px; transform: skewX(-8deg);
+  background: var(--yellow); color: var(--ink);
+}
+.option-check svg { transform: skewX(8deg); }
+.option-item[aria-selected="true"] {
+  background: var(--ink); color: var(--yellow);
+  box-shadow: 3px 3px 0 var(--yellow), 3px 3px 0 2px var(--ink);
+}
+.option-item[aria-selected="true"] .option-hint { color: var(--yellow-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .option-item:hover:not(:disabled):not([aria-selected="true"]) { background: var(--yellow-soft); }
+}
+.option-item:is(:active, [data-pressing]):not(:disabled) {
+  translate: 2px 2px; box-shadow: none; background: var(--yellow); color: var(--ink); transition: none;
+}
+.option-item:is(:active, [data-pressing]):not(:disabled) .option-hint { color: var(--ink); }
+.option-item:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }

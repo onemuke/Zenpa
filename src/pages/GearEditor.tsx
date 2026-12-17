@@ -1,3 +1,4 @@
+import { triggerFeedback } from '../native/feedback'
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
@@ -126,6 +127,12 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
       if (amount === null || (sold && syncSale && !amount)) {
         throw new Error(syncSale ? '同步收入时，出售价须大于 0' : '请输入有效的出售价')
       }
+      if (!purchaseBill && !draft && !item && !partsOnly && syncPurchase && !(purchaseCategory?.id ?? purchaseCategoryId)) {
+        throw new Error('请选择支出分类')
+      }
+      if (sold && !saleBill && !pickedSale && syncSale && !(saleCategory?.id ?? saleCategoryId)) {
+        throw new Error('请选择收入分类')
+      }
       const gear: GearInput = {
         name, kind, priceFen, purchaseDate: fixedPurchase?.date ?? purchaseDate, status, note, imageId, coverCrop, icon, color,
         parentId: kind === 'hardware' ? parent?.id ?? (group || undefined) : undefined,
@@ -206,12 +213,16 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             </div>
             {imageTask.busy && <p role="status" className="gear-image-progress">正在处理图片…</p>}
             {duplicate && <small role="status">已持有「{duplicate.name}」{duplicate.platform && ' · ' + duplicate.platform}</small>}
-            {kind === 'game' && <>
-              <label className="field">平台<input value={platform} maxLength={30} list="gear-platforms"
+            {kind === 'game' && <div className="gear-platform-field">
+              <label className="field">平台<input value={platform} maxLength={30} placeholder="输入或选择平台"
                 onChange={e => setPlatform(e.target.value)} /></label>
-              <datalist id="gear-platforms">{['Switch', 'Switch 2', 'PS5', 'PS4', 'Xbox'].map(value =>
-                <option key={value} value={value} />)}</datalist>
-            </>}
+              <div className="gear-platform-chips" role="group" aria-label="常用平台">
+                {['Switch', 'Switch 2', 'PS5', 'PS4', 'Xbox'].map(value => (
+                  <button key={value} type="button" aria-pressed={platform.trim() === value}
+                    onClick={() => { triggerFeedback('select'); setPlatform(value) }}>{value}</button>
+                ))}
+              </div>
+            </div>}
             {!draft && !purchaseBill && kind === 'computer' && <SwitchTabs label="电脑录入方式"
               options={{ whole: '整机购入', parts: '配件组装' }} value={partsOnly ? 'parts' : 'whole'}
               onChange={mode => { setPartsOnly(mode === 'parts'); if (mode === 'parts') setSyncPurchase(false) }} />}

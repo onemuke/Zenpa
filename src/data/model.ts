@@ -26,6 +26,10 @@ export const statusLabels: Record<SubscriptionStatus, string> = {
 }
 export const currencies = ['CNY', 'USD', 'HKD', 'EUR', 'JPY', 'GBP', 'TWD', 'SGD', 'CAD', 'AUD', 'KRW', 'TRY'] as const
 export type Currency = typeof currencies[number]
+export const currencyLabels: Record<Currency, string> = {
+  CNY: '人民币', USD: '美元', HKD: '港币', EUR: '欧元', JPY: '日元', GBP: '英镑',
+  TWD: '新台币', SGD: '新加坡元', CAD: '加拿大元', AUD: '澳元', KRW: '韩元', TRY: '土耳其里拉',
+}
 
 export interface Bill {
   id: string

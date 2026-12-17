@@ -56,14 +56,7 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
   </header>
 }
 
-export function Select({ children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <span className="select-field">
-      <select {...props}>{children}</select>
-      <Icon name="caret-down" size={15} />
-    </span>
-  )
-}
+export { Select } from './OptionPicker'
 
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
