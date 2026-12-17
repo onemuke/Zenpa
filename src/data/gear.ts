@@ -4,6 +4,8 @@ import type { Bill, Category, GearItem, GearStatus, Snapshot } from './model'
 
 export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中', retired: '已淘汰', sold: '已出售' }
 
+export const specialGearKinds = new Set(['computer', 'hardware', 'game', 'vehicle'])
+
 const purchases = [
   ['device', 'digital', '数码'], ['game', 'gaming', '实体游戏'], ['vehicle', 'car', '养车'],
   ['home', 'home', '居住'], ['other', 'shopping', '杂物'],
@@ -65,13 +67,14 @@ export function gearMetrics(item: GearItem, today: string, parts: GearItem[] = [
       count++
     }
   }
-  const dailyFen = Math.sign(net) * Math.round(Math.abs(net) / days)
-  return { days, dailyFen, current, net, count }
+  const dailyFen = item.kind === 'vehicle' ? Math.round(running / days) : Math.sign(net) * Math.round(Math.abs(net) / days)
+  const monthlyRunning = Math.round(running / Math.max(1, days * 12 / 365))
+  return { days, dailyFen, monthlyRunning, current, net, count }
 }
 
-interface VehicleCosts {
+export interface VehicleCosts {
   total: number
-  groups: Map<string, { amount: number; bills: Bill[] }>
+  groups: Map<string, { icon?: string; bills: Bill[] }>
 }
 
 export function vehicleCosts(data: Snapshot, today: string) {
@@ -79,22 +82,30 @@ export function vehicleCosts(data: Snapshot, today: string) {
   const vehicles = data.gear.filter(row => row.kind === 'vehicle')
   const car = data.categories.find(row => gearKindForCategory(row, MAIN_BOOK_ID) === 'vehicle')
   if (!vehicles.length || !car) return costs
-  const items = new Map(car.items?.map(row => [row.id, row.name]))
+  const items = new Map(car.items?.map(row => [row.id, row]))
   for (const bill of data.bills) {
     if (bill.categoryId !== car.id || bill.type !== 'expense' || bill.date > today) continue
-    const name = items.get(bill.itemId ?? '')
+    const project = items.get(bill.itemId ?? '')
     // 成交总价已包含首付及贷款本金，只累计明确的用车项目。
-    if (!name || ['购车', '车贷'].includes(name) || bill.itemId === 'vehicle-purchase' || bill.itemId === 'vehicle-loan') continue
+    if (!project || ['购车', '车贷'].includes(project.name) || bill.itemId === 'vehicle-purchase' || bill.itemId === 'vehicle-loan') continue
     const matches = vehicles.filter(row => row.purchaseDate <= bill.date && (!row.endDate || row.endDate >= bill.date))
     if (matches.length !== 1 || matches[0].purchaseBillIds?.includes(bill.id)) continue
     const id = matches[0].id
     const cost: VehicleCosts = costs.get(id) ?? { total: 0, groups: new Map() }
-    const group = cost.groups.get(name) ?? { amount: 0, bills: [] }
+    const group = cost.groups.get(project.name) ?? { icon: project.icon, bills: [] }
     group.bills.push(bill)
-    group.amount += bill.amountFen
-    cost.groups.set(name, group)
+    cost.groups.set(project.name, group)
     cost.total += bill.amountFen
     costs.set(id, cost)
   }
   return costs
+}
+
+export function vehicleExpenses(costs?: VehicleCosts, month?: string) {
+  const groups = [...(costs?.groups ?? [])].map(([name, group]) => {
+    const bills = group.bills.filter(row => !month || row.date.startsWith(month))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+    return { name, icon: group.icon, bills, amount: bills.reduce((sum, row) => sum + row.amountFen, 0) }
+  }).filter(group => group.bills.length).sort((a, b) => b.amount - a.amount)
+  return { groups, total: groups.reduce((sum, group) => sum + group.amount, 0) }
 }

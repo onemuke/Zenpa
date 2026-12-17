@@ -5,7 +5,7 @@ import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { coverStyle } from '../ui/CoverEditor'
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCosts } from '../data/gear'
+import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCosts, vehicleExpenses, type VehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import type { Bill, GearCategory, GearItem, Snapshot } from '../data/model'
@@ -171,7 +171,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
     {cards.length ? cards.map(({ section, rows, past }) => <section key={section} className="gear-results">
       {(term || kind) && <h3 className="binder-heading">{views[section]} · {rows.length}</h3>}
       <ul className="gear-list" aria-label={views[section]}>
-        {rows.map(({ item, metrics: { days, dailyFen, current, net, count } }) => {
+        {rows.map(({ item, metrics: { days, dailyFen, monthlyRunning, current, net, count } }) => {
           const category = categories.find(row => row.id === item.kind) ?? categories[0]
           return <li key={item.id}><button className="gear-card" type="button" onClick={() => { setReturnTo(''); setSelected(item.id) }}>
             <span className="binder-tags">
@@ -183,14 +183,18 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
             <span className="gear-price" data-long={past || smallPrice(current).length > 8 || count > 0}>
               {past ? netCost(net, smallPrice) : (count ? '配置 ' : item.kind === 'vehicle' ? '投入 ' : '') + smallPrice(current)}
             </span>
-            <span className="gear-metrics"><span>{days} 天</span>{net >= 0 && <b>{smallPrice(dailyFen)}/天</b>}</span>
+            <span className="gear-metrics">
+              {item.endDate && <time dateTime={item.endDate}>{item.endDate.replaceAll('-', '.')}</time>}
+              <span>{days} 天</span>
+              {!past && (item.kind === 'vehicle' ? <b>{smallPrice(monthlyRunning)}/月</b> : net >= 0 && <b>{smallPrice(dailyFen)}/天</b>)}
+            </span>
           </button></li>
         })}
       </ul></section>) : <div className="gear-empty">
       <Empty icon={<RecordIcon name="sparkles" size={28} />} title={term || kind ? '没有符合条件的装备' : history ? '还没有历史装备' : '收藏柜还是空的'} />
     </div>}
     <DialogPresence>
-      {panel === 'categories' && <GearCategories key="categories" categories={categories} close={closePanel} />}
+      {panel === 'categories' && <GearCategories key="categories" gear={gear} categories={categories} close={closePanel} />}
       {panel === 'sort' && <Sheet key="sort" title="装备排序" close={closePanel} compact>
         <div className="sheet-scroll gear-sort">{options.map(([label, keys]) =>
           <div role="group" aria-label={label} key={label}><strong>{label}</strong>
@@ -200,7 +204,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
           </div>)}</div>
       </Sheet>}
     </DialogPresence>
-    <DialogPresence>{current && <GearDetail key={current.id} item={current} parts={groups.get(current.id) ?? []}
+    <DialogPresence>{current && <GearDetail key={current.id} item={current} costs={costs.get(current.id)} parts={groups.get(current.id) ?? []}
       parent={byId.get(current.parentId ?? '')} data={data} today={today} notify={notify} editBill={editBill}
       open={id => { setReturnTo(current.parentId ? '' : current.id); setSelected(id) }}
       restored={() => { setView('collection'); setFilter(''); closeSearch() }}
@@ -220,8 +224,8 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
   </div>
 }
 
-function GearDetail({ data, today, item, parts, parent, close, open, edit, notify, editBill, restored }: GearProps & {
-  restored: () => void; item: GearItem; parts: GearItem[]; parent?: GearItem; close: () => void; open: (id: string) => void; edit: (options: Edit) => void
+function GearDetail({ data, today, item, parts, parent, costs, close, open, edit, notify, editBill, restored }: GearProps & {
+  costs?: VehicleCosts; restored: () => void; item: GearItem; parts: GearItem[]; parent?: GearItem; close: () => void; open: (id: string) => void; edit: (options: Edit) => void
 }) {
   const { compactMoney: price, money, privacy } = useDisplayMoney()
   const repository = useRepository()
@@ -235,21 +239,17 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
   const active = !bundled && item.status === 'using'
   const [expense, setExpense] = useState('')
   const [monthOnly, setMonthOnly] = useState(false)
-  const [route, setRoute] = useState('')
-  const costs = useMemo(() => item.kind === 'vehicle' ? vehicleCosts(data, today).get(item.id) : undefined, [data, today, item])
-  const groups = [...(costs?.groups ?? [])].map(([name, group]) => {
-    const bills = group.bills.filter(row => !monthOnly || row.date.startsWith(today.slice(0, 7)))
-    const routes = new Map<string, number>()
-    if (name === '高速费') {
-      for (const row of bills) if (row.note) routes.set(row.note, (routes.get(row.note) ?? 0) + 1)
-    }
-    return { name, bills, routes, amount: bills.reduce((sum, row) => sum + row.amountFen, 0) }
-  }).filter(group => group.bills.length).sort((a, b) => b.amount - a.amount)
-  const { days, net, dailyFen, current, count } = gearMetrics(item, bundled ? parent.endDate ?? today : today, parts, costs?.total)
+  const vehicle = item.kind === 'vehicle'
+  const [showHistory, setShowHistory] = useState(false)
+  const installed = parts.filter(part => part.status === 'using').sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate))
+  const previous = parts.filter(part => part.status !== 'using').sort((a, b) => b.endDate!.localeCompare(a.endDate!))
+  const { groups, total } = useMemo(() => vehicleExpenses(costs, monthOnly ? today.slice(0, 7) : undefined), [costs, monthOnly, today])
+  const assembled = item.kind === 'computer' && !item.priceFen
+  const { days, net, dailyFen, monthlyRunning, current, count } = gearMetrics(item, bundled ? parent.endDate ?? today : today, parts, costs?.total)
   const purchases = data.bills.filter(row => item.purchaseBillIds?.includes(row.id)).sort((a, b) => a.date.localeCompare(b.date))
   const sale = data.bills.find(row => row.id === item.soldBillId)
   const links = sale ? [...purchases, sale] : purchases
-  const hasFacts = parts.length > 0 || item.kind === 'vehicle' || !!item.note
+  const hasFacts = parts.length > 0 || assembled || vehicle || !!item.note
   const restoreLabel = item.status === 'sold' ? '撤销出售' : '恢复持有'
   const parents = new Set(data.gear.map(row => row.parentId))
   const candidates = adding ? data.gear.filter(row => row.id !== item.id && row.status === 'using' && !row.parentId
@@ -262,11 +262,23 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
       notify(parentId ? '已加入组合' : '已移回收藏柜')
     })
   }
+  function partRow(part: GearItem) {
+    const mounted = part.status === 'using'
+    const label = mounted && !active ? '随整机' + gearStatusLabels[item.status] : gearStatusLabels[part.status]
+    return <button type="button" className="record-row" key={part.id} onClick={() => open(part.id)}>
+      <IconBadge appearance={part.icon ? part : categories.find(row => row.id === part.kind)} size={30} />
+      <span className="row-copy"><strong>{part.name}</strong>
+        <small>{(!mounted || !active) && label + ' · '}{mounted && !active ? item.endDate : part.endDate ?? part.purchaseDate}</small>
+      </span>
+      <b>{mounted ? price(part.priceFen) : netCost(part.priceFen - (part.soldFen ?? 0), price)}</b>
+      <Icon name="caret-right" size={15} />
+    </button>
+  }
   function record(label: string, date: string, amount?: number, bill?: Bill) {
     const income = label === '出售'
     const category = data.categories.find(row => row.id === bill?.categoryId)
     const note = bill?.note && bill.note !== item.name && bill.note !== item.name + '回血' ? bill.note : ''
-    const linkable = amount !== undefined && label !== '组装' && !bundled
+    const linkable = amount !== undefined && !bundled
     const interactive = !!bill || linkable
     const Row = interactive ? 'button' : 'div'
     return <Row key={bill?.id ?? label} className="record-row gear-record" data-type={income ? 'income' : 'expense'}
@@ -279,7 +291,7 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
     </Row>
   }
   return <>
-    <Sheet title={parent ? '配件详情' : '装备详情'} close={close} busy={task.busy}>
+    <Sheet title={parent ? '配件详情' : vehicle ? '车辆详情' : '装备详情'} close={close} busy={task.busy}>
       <div className="sheet-scroll gear-fields gear-detail">
         {parent && <button type="button" className="gear-parent" onClick={() => open(parent.id)}>
           <Icon name="arrow-left" size={17} />{parent.name}</button>}
@@ -287,63 +299,64 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
         <div className="gear-headline">
           <small>{category.name}{item.kind === 'game' && ' · ' + gameLabel(item)}{bundled && ' · 随整机' + gearStatusLabels[parent.status]}</small>
           <h3>{item.name}</h3>
-          <strong>{bundled ? price(item.priceFen) : netCost(net, price)}</strong>
-          <p>持有 {days} 天{!bundled && net >= 0 && ' · 日均 ' + money(dailyFen)}</p>
+          <strong>{bundled ? price(item.priceFen) : vehicle && active ? '累计投入 ' + price(current) : netCost(net, price)}</strong>
+          <p>持有 {days} 天{!vehicle && !bundled && net >= 0 && ' · 日均 ' + money(dailyFen)}</p>
         </div>
         {hasFacts && <div className="gear-facts">
-          {!!parts.length && <p><span>{active ? '当前配置' : '最终配置'} · {count} 件配件</span><b>{price(current)}</b></p>}
-          {item.kind === 'vehicle' && <>
-            {!!purchases.length && <p><span>成交价 · {item.purchaseDate}</span><b>{price(item.priceFen)}</b></p>}
+          {assembled && <p><span>组装日期</span><b>{item.purchaseDate}</b></p>}
+          {!!parts.length && <p><span>{active ? '当前配置价' : '最终配置价'}</span><b>{price(current)}</b></p>}
+          {vehicle && <>
+            <p><span>购车总价 · {item.purchaseDate}</span><b>{price(item.priceFen)}</b></p>
             <p><span>累计用车</span><b>{price(costs?.total ?? 0)}</b></p>
+            <p><span>月均用车</span><b>{price(monthlyRunning)}</b></p>
           </>}
           {item.note && <p>{item.note}</p>}
         </div>}
-        {costs && <section className="gear-facts vehicle-costs">
+        {vehicle && <section className="vehicle-costs">
           <div className="binder-section-heading">
-            <h4>用车明细</h4>
-            <div className="segmented">
-              {['全部', '本月'].map((name, index) => <button type="button" key={name} aria-pressed={monthOnly === !!index}
-                onClick={() => { setRoute(''); setMonthOnly(!!index) }}>{name}</button>)}
-            </div>
+            <h4 className="binder-heading">用车支出</h4>
+            <SwitchTabs label="用车时间" options={{ all: '全部', month: '本月' }} value={monthOnly ? 'month' : 'all'}
+              onChange={value => { setExpense(''); setMonthOnly(value === 'month') }} />
           </div>
-          {!groups.length && <p>本月没有用车支出</p>}
-          {groups.map(group => <div key={group.name}>
-            <button className="record-row" type="button" aria-expanded={expense === group.name}
-              onClick={() => { setRoute(''); setExpense(expense === group.name ? '' : group.name) }}>
-              <span className="row-copy"><strong>{group.name}</strong><small>{group.bills.length} 笔</small></span>
-              <b>{price(group.amount)}</b><Icon name={expense === group.name ? 'caret-down' : 'caret-right'} size={16} />
-            </button>
-            {expense === group.name && group.routes.size > 0 && <div className="item-chips">
-              {[...group.routes].map(([name, count]) => <button type="button" key={name} aria-pressed={route === name}
-                onClick={() => setRoute(route === name ? '' : name)}><span>{name} · {count} 次</span></button>)}
-            </div>}
-            {expense === group.name && group.bills.filter(row => !route || row.note === route).sort((a, b) => b.date.localeCompare(a.date)).map(row =>
-              <button className="record-row" type="button" key={row.id} onClick={() => editBill(row)}>
-                <span className="row-copy"><strong>{row.note || group.name}</strong><small>{row.date}</small></span>
-                <b>{price(row.amountFen)}</b><Icon name="caret-right" size={15} />
-              </button>)}
-          </div>)}
+          <div className="gear-rows">
+            {!groups.length && <p>{monthOnly ? '本月没有用车支出' : '还没有用车支出'}</p>}
+            {monthOnly && !!groups.length && <p>本月合计 <b>{price(total)}</b></p>}
+            {groups.map(group => <div key={group.name}>
+              <button className="record-row" type="button" aria-expanded={expense === group.name}
+                onClick={() => setExpense(expense === group.name ? '' : group.name)}>
+                <RecordIcon name={group.icon ?? 'car'} size={32} />
+                <span className="row-copy"><strong>{group.name}</strong><small>{group.bills.length} 笔</small></span>
+                <b>{price(group.amount)}</b><Icon name={expense === group.name ? 'caret-down' : 'caret-right'} size={16} />
+              </button>
+              {expense === group.name && group.bills.map(row =>
+                <button className="record-row" type="button" key={row.id} onClick={() => editBill(row)}>
+                  <span className="row-copy"><strong>{row.note || group.name}</strong><small>{row.date}</small></span>
+                  <b>{price(row.amountFen)}</b><Icon name="caret-right" size={15} />
+                </button>)}
+            </div>)}
+          </div>
         </section>}
-        {!parent && item.kind === 'computer' && (active || parts.length > 0) && <section>
+        {!parent && item.kind === 'computer' && (active || parts.length > 0) && <section className="gear-parts">
           <div className="binder-section-heading">
-            <h4 className="binder-heading">组合配件</h4>
+            <h4 className="binder-heading">{active ? '在用配件' : '随整机配件'} · {count}</h4>
             {active && <button className="binder-all" type="button" onClick={() => setAdding(true)}><Icon name="plus" size={16} />添加配件</button>}
           </div>
-          {[...parts].sort((a, b) => Number(b.status === 'using') - Number(a.status === 'using') || b.purchaseDate.localeCompare(a.purchaseDate)).map(part =>
-            <button type="button" className="record-row" key={part.id} onClick={() => open(part.id)}>
-              <IconBadge appearance={part.icon ? part : categories.find(row => row.id === part.kind)} />
-              <span className="row-copy"><strong>{part.name}</strong><small>{part.status === 'using' ? part.purchaseDate : gearStatusLabels[part.status] + ' · ' + netCost(part.priceFen - (part.soldFen ?? 0), price)}</small></span>
-              <b>{price(part.priceFen)}</b><Icon name="caret-right" size={15} />
-            </button>)}
+          {!!installed.length && <div className="gear-rows">{installed.map(partRow)}</div>}
+          {!!previous.length && <div className="gear-rows">
+            <button className="record-row" type="button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
+              <Icon name={showHistory ? 'caret-down' : 'caret-right'} size={16} /><strong>历史配件 · {previous.length}</strong>
+            </button>
+            {showHistory && previous.map(partRow)}
+          </div>}
         </section>}
-        <section className="gear-records">
+        {((!vehicle && !assembled) || purchases.length > 0 || item.endDate) && <section className="gear-records">
           <h4 className="binder-heading">收支记录</h4>
           <div className="ledger-days">
             {purchases.length ? purchases.map(bill => record('购入', bill.date, bill.amountFen, bill))
-              : record(parts.length ? item.priceFen ? '基础价' : '组装' : item.kind === 'vehicle' ? '成交价' : '购入', item.purchaseDate, item.priceFen)}
+              : !vehicle && !assembled && record(parts.length ? '基础价' : '购入', item.purchaseDate, item.priceFen)}
             {item.endDate && record(item.status === 'sold' ? '出售' : '淘汰', item.endDate, item.soldFen, sale)}
           </div>
-        </section>
+        </section>}
         {parent && active && <div className="gear-field-pair">
           <button className="secondary-button" type="button" disabled={task.busy} onClick={() => move(item)}>移出组合</button>
           <button className="secondary-button" type="button" onClick={() => edit({ parent, replace: item })}>更换配件</button>
@@ -361,6 +374,7 @@ function GearDetail({ data, today, item, parts, parent, close, open, edit, notif
         <div className="sheet-scroll gear-fields">
           {active ? <button className="secondary-button" onClick={() => { setMenu(undefined); edit({ item, action: 'retired' }) }}>淘汰装备</button>
             : parent && parent.status !== 'using' ? null : <button className="secondary-button" onClick={() => setMenu('restore')}>{restoreLabel}</button>}
+          {vehicle && !purchases.length && <button className="secondary-button" onClick={() => setMenu('purchase')}>关联购车账单</button>}
           {links.map(row => <button key={row.id} className="secondary-button" onClick={() => { setMenu(undefined); setUnlink(row) }}>
             解除{row.type === 'income' ? '出售' : '购入'}账单关联{purchases.length > 1 && ' · ' + row.date}</button>)}
           <button className="secondary-button danger-text" onClick={() => setMenu('delete')}>删除装备</button>

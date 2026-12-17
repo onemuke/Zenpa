@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { resolveIcon, type IconColor } from '../data/icon-catalog'
-import type { GearCategory } from '../data/model'
+import { specialGearKinds } from '../data/gear'
+import type { GearCategory, GearItem } from '../data/model'
 import { DialogPresence } from '../ui/animation'
-import { Confirm, Sheet, useAction } from '../ui/controls'
+import { Confirm, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, Icon, IconBadge } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 import { SortableList } from '../ui/SortableList'
 
-export function GearCategories({ categories, close }: { categories: GearCategory[]; close: () => void }) {
+export function GearCategories({ categories, gear, close }: { categories: GearCategory[]; gear: GearItem[]; close: () => void }) {
   const repository = useRepository()
+  const counts = new Map<string, number>()
+  for (const row of gear) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
   const [item, setItem] = useState<GearCategory>()
   const task = useAction()
   return <>
@@ -23,6 +26,7 @@ export function GearCategories({ categories, close }: { categories: GearCategory
         }}>
           {row => <button type="button" className="record-row" onClick={() => setItem(row)}>
             <IconBadge appearance={row} /><span className="row-copy"><strong>{row.name}</strong></span>
+            <small>{counts.get(row.id) ?? 0} 件</small>
           </button>}
         </SortableList>
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
@@ -30,15 +34,16 @@ export function GearCategories({ categories, close }: { categories: GearCategory
       <footer className="sheet-footer"><button type="button" className="primary-button"
         onClick={() => setItem({ id: '', name: '', icon: 'sparkles' })}><Icon name="plus" />新增分类</button></footer>
     </Sheet>
-    <DialogPresence>{item && <EditCategory key="edit" item={item} categories={categories} close={() => setItem(undefined)} />}</DialogPresence>
+    <DialogPresence>{item && <EditCategory key="edit" item={item} count={counts.get(item.id) ?? 0} categories={categories} close={() => setItem(undefined)} />}</DialogPresence>
   </>
 }
 
-function EditCategory({ item, categories, close }: { item: GearCategory; categories: GearCategory[]; close: () => void }) {
+function EditCategory({ item, count, categories, close }: { item: GearCategory; count: number; categories: GearCategory[]; close: () => void }) {
   const repository = useRepository()
   const [name, setName] = useState(item.name)
   const [icon, setIcon] = useState(resolveIcon(item).id)
   const [color, setColor] = useState<IconColor | undefined>(item.color)
+  const [transferTo, setTransferTo] = useState('')
   const [confirm, setConfirm] = useState(false)
   const task = useAction()
   return <>
@@ -57,14 +62,20 @@ function EditCategory({ item, categories, close }: { item: GearCategory; categor
         </div>
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
         <footer className="sheet-footer">
-          {item.id && <button className="icon-button danger-text" type="button" aria-label="删除装备分类" onClick={() => setConfirm(true)}><Icon name="delete" /></button>}
+          {item.id && !specialGearKinds.has(item.id) && <button className="icon-button danger-text" type="button" aria-label="删除装备分类" onClick={() => setConfirm(true)}><Icon name="delete" /></button>}
           <button type="submit" className="primary-button" disabled={task.busy}>保存分类</button>
         </footer>
       </form>
     </Sheet>
-    <DialogPresence>{confirm && <Confirm key="delete" title={'删除「' + item.name + '」？'} description="该分类将从收藏柜移除。"
-      actionLabel="删除分类" close={() => setConfirm(false)} action={async () => {
-        await repository.saveGearCategories(categories.filter(row => row.id !== item.id))
+    <DialogPresence>{confirm && <Confirm key="delete" title={'删除「' + item.name + '」？'} description={count ?
+        <label className="field gear-transfer">{count} 件装备转入
+          <Select aria-label="转入分类" value={transferTo} onChange={event => setTransferTo(event.target.value)}>
+            <option value="" disabled>选择分类</option>
+            {categories.filter(row => row.id !== item.id).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </Select>
+        </label> : '该分类将从收藏柜移除。'}
+      actionLabel={count ? '转移并删除分类' : '删除分类'} close={() => setConfirm(false)} action={async () => {
+        await repository.saveGearCategories(categories.filter(row => row.id !== item.id), count ? transferTo : undefined)
         close()
       }} />}</DialogPresence>
   </>

@@ -7,7 +7,7 @@ import { billFingerprint } from './bill-undo'
 import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
-import { gearBillCategory, gearKindForCategory } from './gear'
+import { gearBillCategory, gearKindForCategory, specialGearKinds } from './gear'
 import { orderQuickCategories, orderTemplates, resaleCategory, type EntryLink } from './quick-entry'
 import { remainingPeriods, subscriptionAppearance } from './subscriptions'
 import { defaultReminder, validReminderTime } from './reminders'
@@ -542,7 +542,7 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function saveGearCategories(rows: GearCategory[]) {
+  async function saveGearCategories(rows: GearCategory[], transferTo?: string) {
     const gearCategories = rows.map(row => {
       const name = checkName(row.name)
       const preset = defaultGearCategories.find(category => category.name === name)
@@ -553,7 +553,16 @@ export function repositoryForBook(bookId: string) {
     if (new Set(gearCategories.map(row => searchKey(row.name))).size !== rows.length) throw new Error('此分类已存在')
     await db.transaction('rw', db.books, db.gear, async () => {
       const ids = new Set(gearCategories.map(row => row.id))
-      if (await inBook(db.gear).filter(row => !ids.has(row.kind)).first()) throw new Error('请先将该分类中的装备移到其他分类')
+      const book = await db.books.get(bookId)
+      if (!book) throw new Error('找不到当前账本')
+      const removed = (book.gearCategories ?? defaultGearCategories).filter(row => !ids.has(row.id))
+      if (removed.some(row => specialGearKinds.has(row.id))) throw new Error('请保留装备专用分类')
+      if (transferTo) {
+        if (removed.length !== 1 || !ids.has(transferTo)) throw new Error('请重新选择转入分类')
+        await inBook(db.gear).filter(row => row.kind === removed[0].id).modify({ kind: transferTo })
+      } else if (removed.length && await inBook(db.gear).filter(row => !ids.has(row.kind)).first()) {
+        throw new Error('请选择装备转入的分类')
+      }
       await db.books.update(bookId, { gearCategories })
     })
   }

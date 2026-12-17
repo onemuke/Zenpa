@@ -1,6 +1,6 @@
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
-import { useCoverEditor } from '../ui/CoverEditor'
+import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, parseAmount } from '../data/format'
 import { gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
@@ -8,6 +8,7 @@ import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, type Bill, type GearInput, type GearItem, type Snapshot } from '../data/model'
+import { SwitchTabs } from '../ui/p4'
 import { DialogPresence } from '../ui/animation'
 import { Empty, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
@@ -29,7 +30,8 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [platform, setPlatform] = useState(seed?.platform ?? '')
   const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
   const status = action ?? item?.status ?? 'using'
-  const [pickingIcon, setPickingIcon] = useState(false)
+  const [photoMenu, setPhotoMenu] = useState(false)
+  const [iconDraft, setIconDraft] = useState<Pick<GearInput, 'icon' | 'color'>>()
   const [pickingBill, setPickingBill] = useState<'purchase' | 'sale'>()
   const [pickedSale, setPickedSale] = useState<Bill>()
   const [pickedBill, setPickedBill] = useState<Bill | undefined>(bill)
@@ -37,7 +39,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [color, setColor] = useState(seed?.color)
   const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
   const parts = item ? data.gear.filter(row => row.parentId === item.id) : []
-  const [partsOnly, setPartsOnly] = useState(parts.length > 0 && item?.priceFen === 0)
+  const [partsOnly, setPartsOnly] = useState(item?.kind === 'computer' && item.priceFen === 0 && !item.purchaseBillIds?.length)
   const bundle = item && parts.length ? gearMetrics(item, today, parts) : undefined
   const bundled = bundle?.count ?? 0
   const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
@@ -84,10 +86,18 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
     void imageTask.run(async () => adjust(await (draft?.pickBlob ?? pickBlob)(file)))
   }
 
+  function applyIcon(next: Pick<GearInput, 'icon' | 'color'>) {
+    setIcon(next.icon)
+    setColor(next.color)
+    replaceImage(undefined)
+    imageTask.clearError()
+    setIconDraft(undefined)
+  }
+
   function pickImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
-    if (file) attachImage(file)
+    if (file) { setPhotoMenu(false); attachImage(file) }
   }
 
   function save() {
@@ -162,38 +172,43 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
                 setPickedBill(undefined)
               }}><Icon name="close" /></button>}
             </div>}
-            <label className="field">{replace ? '新配件名称' : '名称'}<input value={name} required maxLength={200} autoComplete="off"
-              onChange={event => setName(event.currentTarget.value)} /></label>
+            <div className="gear-identity">
+              <button type="button" aria-label="装备封面" className="gear-cover" data-dragging={dragging} disabled={busy} onClick={() => setPhotoMenu(true)}>
+                {imageId ? <StoredImage className="binder-cover" style={coverStyle(coverCrop)} imageId={imageId} alt="装备照片" />
+                  : <RecordIcon name={resolveIcon(appearance).id} size={60} />}
+                <Icon name="camera" size={22} />
+              </button>
+              <input aria-label={replace ? '新配件名称' : '名称'} placeholder={replace ? '新配件名称' : '装备名称'}
+                value={name} required maxLength={200} autoComplete="off" onChange={event => setName(event.target.value)} />
+              <Select aria-label="装备分类" disabled={!!parent || !!item?.parentId || !!parts.length} value={kind} onChange={event => {
+                setKind(event.target.value)
+                setPartsOnly(false)
+              }}>
+                {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </Select>
+            </div>
+            {imageTask.busy && <p role="status" className="gear-image-progress">正在处理图片…</p>}
             {duplicate && <small role="status">已持有「{duplicate.name}」{duplicate.platform && ' · ' + duplicate.platform}</small>}
-            <label className="field">分类<Select aria-label="装备分类" disabled={!!parent || !!item?.parentId} value={kind} onChange={event => {
-              setKind(event.target.value)
-              if (event.target.value !== 'computer') setPartsOnly(false)
-            }}>
-              {categories.map(row => <option key={row.id} value={row.id} disabled={row.id !== 'computer' && !!parts.length}>{row.name}</option>)}
-            </Select></label>
             {kind === 'game' && <>
               <label className="field">平台<input value={platform} maxLength={30} list="gear-platforms"
                 onChange={e => setPlatform(e.target.value)} /></label>
               <datalist id="gear-platforms">{['Switch', 'Switch 2', 'PS5', 'PS4', 'Xbox'].map(value =>
                 <option key={value} value={value} />)}</datalist>
             </>}
-            {fixedPurchase ? !canPickFromBills && linkedRecord(fixedPurchase) : <div className="gear-field-pair">
-              <label className="field">{parts.length ? '基础价' : kind === 'vehicle' ? '成交总价' : '购入价'}
-                <input value={partsOnly ? '0' : price} required disabled={partsOnly} inputMode="decimal" placeholder="¥ 0.00" maxLength={11}
-                  onChange={event => setPrice(event.currentTarget.value)} /></label>
+            {!draft && !purchaseBill && kind === 'computer' && <SwitchTabs label="电脑录入方式"
+              options={{ whole: '整机购入', parts: '配件组装' }} value={partsOnly ? 'parts' : 'whole'}
+              onChange={mode => { setPartsOnly(mode === 'parts'); if (mode === 'parts') setSyncPurchase(false) }} />}
+            {fixedPurchase ? !canPickFromBills && linkedRecord(fixedPurchase) : <div className={partsOnly ? undefined : 'gear-field-pair'}>
+              {!partsOnly && <label className="field">{parts.length ? '基础价' : kind === 'vehicle' ? '购车总价' : '购入价'}
+                <input value={price} required inputMode="decimal" placeholder="¥ 0.00" maxLength={11}
+                  onChange={event => setPrice(event.currentTarget.value)} /></label>}
               <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<DateField title={replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'} value={purchaseDate} max={today} onChange={setPurchaseDate} /></label>
             </div>}
-            {!!groups.length && kind === 'hardware' && !parent && <label className="field">所属装备
-              <Select aria-label="所属装备" value={group} onChange={event => setGroup(event.target.value)}>
+            {!!groups.length && kind === 'hardware' && !parent && <label className="field">所属电脑
+              <Select aria-label="所属电脑" value={group} onChange={event => setGroup(event.target.value)}>
                 <option value="">独立装备</option>
                 {groups.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select>
-            </label>}
-            {!draft && !parent && !purchaseBill && kind === 'computer' && (!item || !!parts.length) && <label className="gear-sync">
-              <input type="checkbox" checked={partsOnly} onChange={event => {
-                setPartsOnly(event.target.checked)
-                if (event.target.checked) setSyncPurchase(false)
-              }} />价格由配件累加
             </label>}
             {item && bundle && !!parts.length && <strong>
               配置合计 {money(bundle.current - item.priceFen + (fixedPurchase?.amountFen ?? (partsOnly ? 0 : parseAmount(price) ?? 0)))}
@@ -230,28 +245,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               </label>}
             </>}
             {preview && <strong>{preview.net < 0 ? '净赚 ' : '净花费 '}{compactMoney(Math.abs(preview.net))}
-              {' · '}{preview.days} 天{preview.net >= 0 && ' · 日均 ' + money(preview.dailyFen)}</strong>}
+              {' · '}{preview.days} 天{kind !== 'vehicle' && preview.net >= 0 && ' · 日均 ' + money(preview.dailyFen)}</strong>}
           </div>}
-          {!action && <>
-            <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.currentTarget.value)} /></label>
-            <div className="gear-photo-field" data-dragging={dragging} role="group" aria-label="装备照片">
-              {imageId ? <button type="button" className="gear-photo-preview" aria-label="调整封面" onClick={() => adjust(imageId)}>
-                <StoredImage imageId={imageId} alt="装备照片" /><Icon name="edit" size={14} />
-              </button>
-                : <button type="button" aria-label="更换装备图标" className="gear-icon" onClick={() => setPickingIcon(true)}>
-                  <IconBadge appearance={appearance} size={30} /><Icon name="edit" size={14} />
-                </button>}
-              <label className="secondary-button upload-field"><Icon name="upload" size={18} />{imageId ? '换图' : '选图'}
-                <input type="file" aria-label={imageId ? '换图' : '选图'} accept="image/*" disabled={busy} onChange={pickImage} />
-              </label>
-              <label className="secondary-button upload-field"><RecordIcon name="camera" size={18} />拍照
-                <input type="file" aria-label="拍照" accept="image/*" capture="environment" disabled={busy} onChange={pickImage} />
-              </label>
-              {imageId && <button type="button" className="icon-button danger-text" aria-label="删除照片" disabled={busy}
-                onClick={() => { replaceImage(undefined); imageTask.clearError() }}><Icon name="delete" size={19} /></button>}
-            </div>
-            {imageTask.busy && <p role="status" className="gear-image-progress">正在处理图片…</p>}
-          </>}
+          {!action && <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.target.value)} /></label>}
         </div>
         {(task.error || imageTask.error) && <p className="form-error gear-form-error" role="alert">{task.error || imageTask.error}</p>}
         <footer className="sheet-footer">
@@ -284,18 +280,39 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         setPartsOnly(false)
         setPickingBill(undefined)
       }} />}</DialogPresence>
-    <DialogPresence>{pickingIcon && <Sheet key="icon" title="装备图标" close={() => setPickingIcon(false)}>
-      <div className="sheet-scroll gear-fields">
-        <AppearancePicker value={resolveIcon(appearance).id} color={appearance?.color}
-          onIcon={setIcon} onColor={tone => { setIcon(resolveIcon(appearance).id); setColor(tone) }} />
-      </div>
-      <footer className="sheet-footer">
-        <button className="secondary-button" type="button" onClick={() => {
-          setIcon(undefined); setColor(undefined); setPickingIcon(false)
-        }}>跟随分类</button>
-        <button className="primary-button" type="button" onClick={() => setPickingIcon(false)}>完成</button>
-      </footer>
-    </Sheet>}</DialogPresence>
+    <DialogPresence>
+      {photoMenu && <Sheet key="cover" title="装备封面" compact close={() => setPhotoMenu(false)}>
+        <div className="sheet-scroll gear-fields">
+          <div className="gear-field-pair">
+            <label className="secondary-button upload-field"><Icon name="image" />相册
+              <input type="file" aria-label="相册" accept="image/*" onChange={pickImage} />
+            </label>
+            <label className="secondary-button upload-field"><RecordIcon name="camera" />拍照
+              <input type="file" aria-label="拍照" accept="image/*" capture="environment" onChange={pickImage} />
+            </label>
+          </div>
+          {imageId && <button type="button" className="secondary-button" onClick={() => {
+            setPhotoMenu(false); adjust(imageId)
+          }}>调整构图</button>}
+          <button type="button" className="secondary-button" onClick={() => {
+            setPhotoMenu(false); setIconDraft({ icon: resolveIcon(appearance).id, color: appearance?.color })
+          }}><IconBadge appearance={appearance} size={26} />选择图标</button>
+          {imageId && <button type="button" className="secondary-button danger-text" onClick={() => {
+            replaceImage(undefined); imageTask.clearError(); setPhotoMenu(false)
+          }}>移除照片</button>}
+        </div>
+      </Sheet>}
+      {iconDraft && <Sheet key="icon" title="装备图标" close={() => setIconDraft(undefined)}>
+        <div className="sheet-scroll gear-fields">
+          <AppearancePicker value={resolveIcon(iconDraft).id} color={iconDraft.color}
+            onIcon={icon => setIconDraft({ ...iconDraft, icon })} onColor={color => setIconDraft({ ...iconDraft, color })} />
+        </div>
+        <footer className="sheet-footer">
+          <button className="secondary-button" type="button" onClick={() => applyIcon({})}>跟随分类</button>
+          <button className="primary-button" type="button" onClick={() => applyIcon(iconDraft)}>完成</button>
+        </footer>
+      </Sheet>}
+    </DialogPresence>
   </>
 }
 

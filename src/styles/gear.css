@@ -124,7 +124,7 @@
 }
 .gear-form, .gear-fields { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .gear-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; background: #fffdf5; }
-.gear-fields .field > :is(input, .date-field), .gear-fields .field select { border: var(--outline); border-radius: var(--radius); background: var(--surface); }
+.gear-fields .field > :is(input, .date-field), .gear-fields .field select, .gear-transfer .select-field select { border: var(--outline); border-radius: var(--radius); background: var(--surface); }
 .gear-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .gear-sync, .gear-linked {
   display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 650;
@@ -134,25 +134,32 @@
 span.gear-linked { min-height: 28px; color: var(--green); }
 button.gear-linked { justify-content: space-between; text-align: left; }
 .gear-sale { display: grid; gap: 4px; padding: 9px; border: var(--outline); border-radius: var(--radius); background: var(--yellow-soft); }
-.gear-icon {
-  display: grid; place-items: center; position: relative; width: 48px; height: 48px;
-  padding: 0; background: var(--yellow-soft); border: var(--outline);
+.gear-identity {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 44px 44px; gap: 8px 12px;
 }
-.gear-icon > svg { position: absolute; right: -2px; bottom: -2px; background: var(--yellow); }
-.gear-photo-field {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 7px;
-  border: 1px dashed var(--ink); border-radius: var(--radius);
+.gear-identity > input, .gear-identity select {
+  min-width: 0; width: 100%; height: 44px; padding: 0 10px; font-size: 1rem; font-weight: 650;
+  border: var(--outline); border-radius: var(--radius); background: white;
 }
-.gear-photo-field[data-dragging="true"] { background: var(--yellow); }
-.gear-photo-field .upload-field { padding-inline: 7px; }
-.gear-photo-preview { position: relative; width: 46px; height: 46px; padding: 0; border: var(--outline); background: #fff9df; }
-.gear-photo-preview img { width: 100%; height: 100%; object-fit: contain; }
-.gear-photo-preview svg { position: absolute; right: 0; bottom: 0; background: var(--yellow); }
+.gear-identity select { padding-right: 32px; text-overflow: ellipsis; }
+.gear-cover {
+  position: relative; grid-row: span 2; display: grid; place-items: center; padding: 0; overflow: hidden;
+  border: var(--outline); border-radius: 3px; box-shadow: 2px 3px var(--ink);
+  background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow-soft);
+}
+.gear-cover[data-dragging="true"] { outline: 4px solid var(--yellow); }
+.gear-cover > svg { position: absolute; bottom: 0; right: 0; background: var(--yellow); padding: 2px; }
+.gear-form .switch-tabs { margin: 2px 4px; width: auto; }
 .gear-image-progress { color: var(--muted); font-size: .875rem; }
 .gear-form-error { margin: 0 clamp(15px, 4vw, 24px) 6px; }
 
-.vehicle-costs .segmented { width: auto; }
-.vehicle-costs .segmented button { min-width: 54px; min-height: 44px; }
-.vehicle-costs .record-row { padding: 6px 8px; min-height: 44px; }
-.vehicle-costs .record-row[aria-expanded="true"] { background: var(--yellow); }
-.vehicle-costs .record-row + .record-row { padding-left: 18px; background: var(--surface); }
+.gear-parts, .vehicle-costs { display: grid; gap: 10px; padding: 2px; min-width: 0; }
+.gear-rows { border: var(--outline); background: white; box-shadow: 2px 3px var(--ink); }
+.gear-rows .record-row { min-height: 50px; padding: 6px 9px; gap: 7px; }
+.gear-rows .record-row b { max-width: 52%; text-align: right; text-wrap: balance; }
+.gear-rows > div + div, .gear-rows .record-row + .record-row { border-top: 1px dashed #1115; }
+.gear-rows .record-row[aria-expanded="true"] { background: var(--yellow); }
+.gear-rows > p { display: flex; justify-content: space-between; padding: 12px; font-size: .9rem; }
+.vehicle-costs .segmented { width: 126px; }
+.vehicle-costs .segmented button { padding-inline: 4px; }
+.vehicle-costs .record-row + .record-row { padding-left: 22px; background: #fff9df; }
