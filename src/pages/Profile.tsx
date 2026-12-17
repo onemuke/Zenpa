@@ -7,11 +7,11 @@ import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from
 import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
 import { Categories } from './Categories'
-import { createZip, readZip, type BackupFiles } from '../data/archive'
+import { createZip, readZip } from '../data/archive'
 import { createCsv } from '../data/backup'
 import { budgetPace, budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
-import { compareReminders, defaultMonthlyTime, validReminderTime } from '../data/reminders'
-import { compactMoney, localDate } from '../data/format'
+import { compareReminders, defaultMonthlyTime, nextReminderDate, validReminderTime } from '../data/reminders'
+import { compactMoney, localDate, shortDate } from '../data/format'
 import { imageRepository, workspaceRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
 import type { MonthlyReminder, Snapshot } from '../data/model'
@@ -120,7 +120,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
   const repository = useRepository()
   const backup = useSyncExternalStore(observeAutoBackup, getAutoBackupState)
   const autoTask = useAction()
-  const [restore, setRestore] = useState<BackupFiles | null>(null)
+  const [restore, setRestore] = useState<Awaited<ReturnType<typeof readZip>> | null>(null)
   const [clearConfirm, setClearConfirm] = useState(false)
   const [autoFiles, setAutoFiles] = useState<AutoBackupFile[]>([])
   const [operation, setOperation] = useState('')
@@ -201,9 +201,9 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
         <h2 className="manage-label">自动备份</h2>
         <div className="auto-backup">
           <div className="row-copy">
-            <strong>Documents/Zenpa/</strong>
-            <small>{backup.at ? '上次备份 ' + new Date(backup.at).toLocaleString('zh-CN') : '尚未备份'}
-              {backup.failed && ' · 待重试'}</small>
+            <strong>{backup.failed ? '备份待重试' : backup.at ? '上次备份' : '尚未备份'}</strong>
+            {backup.at && <span>{new Date(backup.at).toLocaleString('zh-CN')}</span>}
+            <small>Documents/Zenpa/</small>
           </div>
           <button type="button" className="secondary-button" disabled={autoTask.busy}
             onClick={() => void autoTask.run(async () => {
@@ -230,21 +230,27 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
           <span>本地数据占用</span>
           <span>{data.bills.length} 笔 · {storage.count} 图 · {storageMb < 0.1 ? '< 0.1' : storageMb.toFixed(1)} MB</span>
         </div>
+      </section>
+      {task.busy && <p className="quiet-row" role="status">{operation}</p>}
+      {task.error && <p className="form-error" role="alert">{task.error}</p>}
+      <section className="backup-danger">
         <button type="button" className="secondary-button danger-text backup-clear-button" disabled={task.busy}
           onClick={() => setClearConfirm(true)}>
           <Icon name="delete" size={17} />清空全部记录
         </button>
       </section>
-      {task.busy && <p className="quiet-row" role="status">{operation}</p>}
-      {task.error && <p className="form-error" role="alert">{task.error}</p>}
       <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
-        description={'此设备上的本地数据将被备份替换。备份包含 '
-          + restore.data.books.reduce((sum, book) => sum + book.data.bills.length, 0) + ' 笔账单。'}
+        description={<span className="restore-compare">
+          <span>当前账单 <b>{data.bills.length} 笔</b></span>
+          <span>备份账单 <b>{restore.data.books.reduce((sum, book) => sum + book.data.bills.length, 0)} 笔</b></span>
+          <span>备份时间 <b>{new Date(restore.exportedAt).toLocaleString('zh-CN')}</b></span>
+          <strong>恢复后将替换此设备上的全部账本数据。</strong>
+        </span>}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
         action={async () => { await workspaceRepository.restoreWorkspace(restore.data, restore.images); notify('账本已恢复') }} />}</DialogPresence>
       <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空全部记录？"
-        description={`将清空 ${data.bills.length} 笔账单以及契约、装备、预算和模板（保留分类与设置），建议先保存一份备份。`}
-        actionLabel="确认清空" close={() => setClearConfirm(false)}
+        description={`将删除 ${data.bills.length} 笔账单、转账、契约、装备、预算、模板和关联图片。保留账户、分类、提醒及其处理状态和其他设置。`}
+        actionLabel="清空全部记录" close={() => setClearConfirm(false)}
         action={async () => { await repository.clearBookData(); notify('全部记录已清空') }} />}</DialogPresence>
     </>
   )
@@ -317,7 +323,7 @@ function Settings({ data, back, notify }: { data: Snapshot; back: () => void; no
             onChange={event => { setHaptics(event.currentTarget.checked); setHapticsEnabled(event.currentTarget.checked) }} />
         </label>}
       </section>
-      <DialogPresence>{fxOpen && <ExchangeRates close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
+      <DialogPresence>{fxOpen && <ExchangeRates subscriptions={data.subscriptions} close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
     </>
   )
 }
@@ -390,12 +396,17 @@ function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: stri
     {schedules.length > 0 && <ul className="monthly-settings-list">
       {schedules.map(row => {
         const category = data.categories.find(item => item.id === row.categoryId)
+        const next = nextReminderDate(row, today)
+        const showDate = row.enabled && (Number(next.slice(8)) !== row.dayOfMonth || (row.startMonth && row.startMonth > today.slice(0, 7)))
         return <li key={row.id}>
           <button type="button" className="monthly-settings-edit" aria-label={`编辑${row.title}`} disabled={task.busy} onClick={() => setEditing(row)}>
             <CategoryBadge category={category} className="record-icon" size={20} />
             <span className="row-copy">
               <strong>{row.title}</strong>
-              <small>每月 {row.dayOfMonth} 日 {row.time ?? defaultMonthlyTime}{row.amountFen !== undefined && ` · ${privacy ? '••••' : compactMoney(row.amountFen)}`}</small>
+              <small>{row.type === 'income' ? '收入' : '支出'}{row.amountFen !== undefined &&
+                ' ' + (row.type === 'income' ? '+' : '−') + (privacy ? '••••' : compactMoney(row.amountFen))}
+                {' · 每月 '}{row.dayOfMonth} 日 {row.time ?? defaultMonthlyTime}</small>
+              {showDate && <small>下次 {next.slice(0, 4) !== today.slice(0, 4) && next.slice(0, 4) + '年'}{shortDate(next)}</small>}
             </span>
             <Icon name="caret-right" size={15} />
           </button>

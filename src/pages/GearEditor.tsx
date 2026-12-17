@@ -83,7 +83,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
     return <label className="field">{income ? '收入分类' : '支出分类'}
       <Select required value={income ? saleCategoryId : purchaseCategoryId} onChange={event => setValue(event.target.value)}>
         <option value="">请选择分类</option>
-        {data.categories.filter(row => row.type === type).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        {data.categories.filter(row => !row.disabled && row.type === type).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </Select>
     </label>
   }

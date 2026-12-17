@@ -125,7 +125,8 @@ export type EntryLink =
 
 export function usableTemplate(data: Snapshot, row: Template) {
   return data.accounts.some(account => account.id === row.accountId && !account.disabled)
-    && data.categories.some(category => category.id === row.categoryId && category.type === row.type)
+    && data.categories.some(category => category.id === row.categoryId && category.type === row.type
+      && !category.disabled && !itemOf(category, row.itemId)?.disabled)
 }
 
 export function entryTemplates(data: Snapshot) {

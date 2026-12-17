@@ -159,3 +159,7 @@
   min-height: 44px; border: none; background: transparent; color: var(--yellow); font-size: .87rem;
   font-weight: 900; text-align: right; padding-right: 14px;
 }
+
+.calendar-reminder button.calendar-skip:not(.calendar-edit) { margin: 0; color: var(--ink); background: transparent; min-width: 44px; }
+.calendar-edit .row-copy small { white-space: normal; }
+.reminder-start { font-size: .85rem; font-variant-numeric: tabular-nums; }

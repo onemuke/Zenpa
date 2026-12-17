@@ -526,7 +526,7 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
   saved: (item: Subscription) => void
 }) {
   const repository = useRepository()
-  const categories = data.categories.filter(row => row.type === 'expense')
+  const categories = data.categories.filter(row => row.type === 'expense' && (!row.disabled || row.id === item?.categoryId))
   const defaultCategoryId = categories.find(row => row.id === 'services')?.id ?? categories[0]?.id ?? ''
   const [name, setName] = useState(item?.name ?? '')
   const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
@@ -560,6 +560,7 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
   const cnyFen = parsedAmount ? toCnyFen(parsedAmount, currency) : 0
   const reminderLabel = reminder === 0 ? '当天提醒' : `提前${reminder}天`
   const category = categories.find(row => row.id === categoryId)
+  const projects = category?.items?.filter(row => !row.disabled || row.id === item?.itemId) ?? []
   const categoryName = category?.name
   const optionsSummary = [
     categoryName,
@@ -609,7 +610,7 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
       setCategory(matchedCategory.id)
       const project = preset.categoryHint === 'car' ? 'vehicle-loan' : preset.group === 'ai' ? 'ai-0'
         : preset.group === 'game' ? preset.period === '30d' ? 'digital-game-2' : 'digital-game-4' : ''
-      setItemId(matchedCategory.items?.find(row => row.id === project)?.id)
+      setItemId(matchedCategory.items?.find(row => row.id === project && !row.disabled)?.id)
     }
     if (preset.amountMinor !== undefined) {
       setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)).replace(/\.00$/, ''))
@@ -732,12 +733,12 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
                 {reminderChoices.map(days => <option key={days} value={days}>{days === 0 ? '当天提醒' : `提前 ${days} 天`}</option>)}
               </Select></label>
               <label className="field">支出分类<Select value={categoryId} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
-                {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+                {categories.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled && ' · 已停用'}</option>)}
               </Select></label>
-              {!!category?.items?.length && <label className="field">项目<Select value={itemId ?? ''}
+              {!!projects.length && <label className="field">项目<Select value={itemId ?? ''}
                 onChange={event => setItemId(event.currentTarget.value || undefined)}>
                 <option value="">不选项目</option>
-                {category.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+                {projects.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled && ' · 已停用'}</option>)}
               </Select></label>}
               <label className="field">开始日期<DateField title="开始日期" value={startedAt} max={today} clearable onChange={setStartedAt} /></label>
               {isMonthly && <label className="field">指定下次日期<DateField title="指定下次日期" value={nextRenewalDate} future
@@ -756,7 +757,7 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
         </button></footer>
       </form>
     </Sheet>
-    <DialogPresence>{fxOpen && <ExchangeRates currency={currency} close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
+    <DialogPresence>{fxOpen && <ExchangeRates subscriptions={data.subscriptions} currency={currency} close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
     <DialogPresence>{pickingAppearance && <Sheet key="subscription-appearance" title="卡面与图标" busy={imageTask.busy}
       close={() => setPickingAppearance(false)}>
       <div className="sheet-scroll subscription-appearance" onPaste={event => {

@@ -157,7 +157,7 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
 
   const rows: CategoryBreakdown[] = [...ranking]
   const names = new Set(ranking.map(row => row.name))
-  const common = orderQuickCategories(categories.filter(row => row.type === type), [...history])
+  const common = orderQuickCategories(categories.filter(row => row.type === type && !row.disabled), [...history])
   for (const category of common) {
     if (rows.length === 5) break
     if (names.has(category.name)) continue

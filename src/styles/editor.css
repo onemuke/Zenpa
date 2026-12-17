@@ -102,21 +102,28 @@
   to { translate: var(--spark-x, -28px) var(--spark-y, -7px); rotate: 60deg; }
 }
 .editor-section-title {
-  --section-accent: var(--ink);
-  display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; padding-left: 2px;
-  font-size: .82rem; font-weight: 900;
+  display: flex; align-items: center; justify-content: space-between; height: 44px; margin: 2px 0 4px; padding-inline: 3px;
+  font-size: .85rem; font-weight: 900;
 }
-.editor-section-title[data-type="income"] { --section-accent: var(--editor-income); }
+.editor-section-title button, .editor-section-title > span {
+  position: relative; isolation: isolate; display: flex; align-items: center; height: 44px;
+  padding: 0; border: 0; background: transparent;
+}
+.editor-section-title button {
+  padding-inline: 10px 7px; gap: 2px; font-size: .76rem; font-weight: 750;
+}
+.editor-section-title button::before, .editor-section-title span::before {
+  content: ""; position: absolute; z-index: -1; inset: 8px 0; transform: skewX(-9deg);
+  border: 2px solid var(--ink); background: white; box-shadow: 2px 2px var(--ink);
+}
 .editor-section-title span {
-  display: block; transform: skewX(-10deg); padding: 2px 11px; border: 2px solid var(--ink);
-  background: var(--ink); color: var(--yellow); box-shadow: 2px 2px var(--ink);
+  padding-inline: 12px; color: var(--yellow);
 }
-.editor-section-title[data-type="income"] span { background: var(--section-accent); color: white; }
-.editor-section-title::after {
-  content: ""; flex: 1; height: 8px; transform: skewX(-21deg);
-  background: repeating-linear-gradient(128deg, var(--section-accent) 0 5px, transparent 5px 9px) left / 45px 100% no-repeat,
-    linear-gradient(var(--section-accent), var(--section-accent)) right / calc(100% - 50px) 2px no-repeat;
-}
+.editor-section-title span::before { background: var(--ink); }
+.editor-section-title[data-type="income"] span { color: white; }
+.editor-section-title[data-type="income"] span::before { background: var(--editor-income); }
+.editor-section-title button:is(:active, [data-pressing]):not(:disabled) { translate: var(--press-offset); }
+.editor-section-title button:is(:active, [data-pressing]):not(:disabled)::before { box-shadow: none; background: var(--yellow-soft); }
 .editor-template-list {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
   padding: 6px 4px 7px 2px; font-variant-numeric: tabular-nums;
@@ -540,9 +547,4 @@
 }
 .entry-items button[aria-pressed="true"] {
   --chip-bg: var(--ink); color: var(--yellow);
-}
-
-.editor-section-title button {
-  order: 1; display: flex; align-items: center; gap: 2px; min-height: 44px; margin-block: -8px;
-  border: 0; background: transparent; color: var(--ink); font-size: .8rem; font-weight: 750;
 }

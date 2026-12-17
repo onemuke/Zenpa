@@ -13,5 +13,5 @@ export function billDateLabel(date: string) {
 export function BillDateSheet({ date, selectDate, close }: {
   date: string; selectDate: (date: string) => void; close: () => void
 }) {
-  return <DateSheet title="账单日期" value={date} onChange={selectDate} close={close} />
+  return <DateSheet title="账单日期" max={localDate()} value={date} onChange={selectDate} close={close} />
 }

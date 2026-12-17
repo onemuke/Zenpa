@@ -53,7 +53,7 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
     <section className="budget-list" aria-label="分类预算">
       <div className="binder-section-heading">
         <h2 className="binder-heading">分类预算</h2>
-        {categories.length > categoryBudgets.length && <button className="icon-button budget-add" type="button"
+        {categories.some(row => !row.disabled && !rows.some(budget => budget.categoryId === row.id)) && <button className="icon-button budget-add" type="button"
           aria-label="新增分类预算" onClick={() => setEditing('category')}><Icon name="plus" size={22} /></button>}
       </div>
       {categoryBudgets.length ? categoryBudgets.map(({ category, budget, usage }) =>
@@ -110,7 +110,7 @@ function BudgetEditor({ data, month, mode, close, notify }: {
   const task = useAction()
   const active = budgetsForMonth(data.budgets, month)
   const name = (data.categories.find(row => row.id === categoryId)?.name ?? '总') + '预算'
-  const options = data.categories.filter(row => row.type === 'expense'
+  const options = data.categories.filter(row => !row.disabled && row.type === 'expense'
     && !active.some(budget => budget.categoryId === row.id))
   return <>
     <Sheet title={budget ? '编辑' + name : mode === 'total' ? '设置月度总预算' : '设置分类预算'} close={close} compact busy={task.busy}>

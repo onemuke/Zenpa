@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { createBackup, readBackup } from './backup'
+import { createBackup, parseBackup } from './backup'
 import { imageHash, referencedImages } from './image'
 import type { WorkspaceBackup } from './model'
 
@@ -20,15 +20,15 @@ export async function createZip({ data, images }: BackupFiles) {
   return new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' })
 }
 
-export async function readBackupFiles(json: string, read: (path: string) => Promise<Blob>): Promise<BackupFiles> {
-  const data = readBackup(json)
+export async function readBackupFiles(json: string, read: (path: string) => Promise<Blob>): Promise<BackupFiles & { exportedAt: string }> {
+  const { data, exportedAt } = parseBackup(json)
   const images = new Map<string, Blob>()
   for (const id of referencedImages(data)) {
     const blob = await read(imagePath(id))
     if (await imageHash(blob) !== id) throw new Error('备份图片已损坏')
     images.set(id, blob)
   }
-  return { data, images }
+  return { data, images, exportedAt }
 }
 
 export async function readZip(file: Blob) {

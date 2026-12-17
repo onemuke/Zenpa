@@ -1,4 +1,4 @@
-import { daysInMonth, localDate } from './format'
+import { daysInMonth, localDate, shiftMonth } from './format'
 import type { Bill, MonthlyReminder, ReminderSettings } from './model'
 
 export const defaultMonthlyTime = '09:30'
@@ -36,12 +36,32 @@ export function monthlyReminderDate(month: string, dayOfMonth: number) {
   return month + '-' + String(day).padStart(2, '0')
 }
 
-export function dueMonthlyReminders(settings: ReminderSettings, now: Date) {
+export type DueReminder = MonthlyReminder & { dueDate: string }
+
+export function pendingMonth(row: MonthlyReminder, month: string) {
+  return row.enabled && (!row.startMonth || month >= row.startMonth) && (!row.handledMonth || month > row.handledMonth)
+}
+
+// 新一期到点前，上一期仍可按原日期补记。
+export function dueReminderDate(row: MonthlyReminder, now: Date) {
   const today = localDate(now)
   const month = today.slice(0, 7)
-  const current = today + 'T' + localTime(now)
-  return (settings.schedules ?? [])
-    .filter(row => row.enabled && row.handledMonth !== month
-      && current >= monthlyReminderDate(month, row.dayOfMonth) + 'T' + (row.time ?? defaultMonthlyTime))
-    .sort(compareReminders)
+  const due = monthlyReminderDate(month, row.dayOfMonth) + 'T' + (row.time ?? defaultMonthlyTime)
+  const period = today + 'T' + localTime(now) >= due ? month : shiftMonth(month, -1)
+  return pendingMonth(row, period) ? monthlyReminderDate(period, row.dayOfMonth) : undefined
+}
+
+export function dueMonthlyReminders(settings: ReminderSettings, now: Date): DueReminder[] {
+  return (settings.schedules ?? []).flatMap(row => {
+    const dueDate = dueReminderDate(row, now)
+    return dueDate ? [{ ...row, dueDate }] : []
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.time ?? defaultMonthlyTime).localeCompare(b.time ?? defaultMonthlyTime))
+}
+
+export function nextReminderDate(row: MonthlyReminder, today: string) {
+  let month = today.slice(0, 7)
+  if (row.startMonth && row.startMonth > month) month = row.startMonth
+  if (row.handledMonth && row.handledMonth >= month) month = shiftMonth(row.handledMonth, 1)
+  if (monthlyReminderDate(month, row.dayOfMonth) < today) month = shiftMonth(month, 1)
+  return monthlyReminderDate(month, row.dayOfMonth)
 }

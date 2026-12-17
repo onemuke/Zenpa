@@ -5,10 +5,11 @@ import type { ChangeEvent, KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
+import { dueReminderDate, pendingMonth } from '../data/reminders'
 import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
-import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
+import { MAIN_BOOK_ID, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, entryWholeDigits, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
@@ -70,7 +71,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
   const isService = (row: Category) => row.id === prefix + 'services'
   const isSale = (row: Category) => row.id === prefix + 'resale'
-  const categories = data.categories
+  const categories = useMemo(() => data.categories.filter(row => !row.disabled || row.id === bill?.categoryId), [data.categories, bill])
   const category = categories.find(row => row.id === categoryId)
   const type = category?.type ?? bill?.type ?? preset?.type ?? 'expense'
   const availableAccounts = useMemo(() => data.accounts.filter(row => !row.disabled || row.id === bill?.accountId),
@@ -96,9 +97,13 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const changed = bill && (itemId !== bill.itemId || type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
     || imageId !== bill.imageId || excludeBudget !== !!bill.excludeBudget)
-  const project = itemOf(category, itemId)
+  const projects = category?.items?.filter(row => !row.disabled || row.id === bill?.itemId) ?? []
+  const project = projects.find(row => row.id === itemId)
   useEffect(() => {
-    if (itemId && !project) setItemId(undefined)
+    if (itemId && !project) {
+      setItemId(undefined)
+      setTemplateId(undefined)
+    }
   }, [itemId, project])
   const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
   const gearKind = rawGearKind === 'vehicle' && !collected && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
@@ -113,8 +118,11 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const month = date.slice(0, 7)
   const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
   const showExcludeBudget = type === 'expense' && (excludeBudget || monthBudgets.length > 0 && ((amount ?? 0) >= 20_000 || !!bill))
-  const schedules = (data.settings.reminder.schedules ?? []).filter(row => row.enabled && row.categoryId === selectedId
-    && row.handledMonth !== month && month === today.slice(0, 7))
+  const schedules = (data.settings.reminder.schedules ?? []).filter(row => {
+    if (row.categoryId !== selectedId || !pendingMonth(row, month)) return false
+    const due = dueReminderDate(row, new Date())
+    return due ? due.startsWith(month) : month === today.slice(0, 7)
+  })
   const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today, itemId) : [], [data.bills, selectedId, today, bill, itemId])
   const remaining = useMemo(() => {
     if (type !== 'expense' || !selectedId || bill) return
@@ -134,7 +142,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const hasQuickAmounts = !!(category && !noteFocused && !bill && !link && quickAmounts.length > 0)
   const hasTabs = !!(category && !noteFocused && (showExcludeBudget || (balance !== undefined && !bill)
     || (!bill && (link || gearChoice || showContracts || isSale(category) || schedules.length > 0))))
-  const linkLabel = link?.type === 'schedule' ? '本月 · ' + link.schedule.title
+  const linkLabel = link?.type === 'schedule' ? (month === today.slice(0, 7) ? '本月' : month) + ' · ' + link.schedule.title
     : link?.type === 'purchase' ? '入库 · ' + link.gear.name
     : link?.type === 'sale' ? '出售 · ' + link.gear.name
     : link?.type === 'renew' ? '扣款 · ' + link.subscription.name + ' · ' + link.subscription.nextRenewalDate
@@ -334,9 +342,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         busy={task.busy || imageTask.busy} select={selectTemplate} />}
       {!selectedId && task.error && <p className="form-error" role="alert">{task.error}</p>}
       {sections.map(section => <section className="editor-category-section" key={section.type}>
-        <h3 className="editor-section-title" data-type={section.type}><span>{section.label}</span>
+        <h3 className="editor-section-title" data-type={section.type}>
+          <span>{section.label}</span>
           {!bill && <button type="button" aria-label={'管理' + section.label + '分类'} disabled={task.busy || imageTask.busy}
-            onClick={() => setPanel(section.type)}>管理分类<Icon name="caret-right" size={14} /></button>}
+            onClick={() => setPanel(section.type)}>
+            管理分类<Icon name="caret-right" size={13} />
+          </button>}
         </h3>
         <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
           {categories.filter(row => row.type === section.type).map(row => {
@@ -521,8 +532,8 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
               </div>
             </div>
           </div>
-          {!!category.items?.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
-            {category.items.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
+          {!!projects.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
+            {projects.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
               ref={itemId === item.id ? revealProject : undefined}
               onClick={() => {
                 triggerFeedback('select')

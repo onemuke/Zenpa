@@ -3,7 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import type { LocalNotificationSchema } from '@capacitor/local-notifications'
 import { localDate, shiftDate, shiftMonth } from '../data/format'
 import type { Snapshot } from '../data/model'
-import { defaultMonthlyTime, monthlyReminderDate } from '../data/reminders'
+import { defaultMonthlyTime, monthlyReminderDate, nextReminderDate } from '../data/reminders'
 
 const range = 100_000_000
 type PlannedNotification = LocalNotificationSchema & { nextMonth?: Date }
@@ -38,7 +38,6 @@ function notificationId(group: number, key: string, used: Set<number>) {
 
 export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions' | 'bills'>, bookId: string, now: Date | string) {
   const today = typeof now === 'string' ? now : localDate(now)
-  const month = today.slice(0, 7)
   const reminder = data.settings.reminder
   const used = new Set<number>()
   const plan: PlannedNotification[] = []
@@ -58,9 +57,8 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
   for (const reminderRow of [...(reminder.schedules ?? [])].sort((a, b) => a.id.localeCompare(b.id))) {
     if (!reminderRow.enabled) continue
     const time = reminderRow.time ?? defaultMonthlyTime
-    const nextMonthDay = monthlyReminderDate(shiftMonth(month, 1), reminderRow.dayOfMonth)
-    let day = monthlyReminderDate(month, reminderRow.dayOfMonth)
-    if (day < today || reminderRow.handledMonth === month) day = nextMonthDay
+    const day = nextReminderDate(reminderRow, today)
+    const nextMonthDay = monthlyReminderDate(shiftMonth(day.slice(0, 7), 1), reminderRow.dayOfMonth)
     plan.push({
       id: notificationId(2, bookId + ':' + reminderRow.id, used),
       title: '固定收支提醒', body: '今天记得记录「' + reminderRow.title + '」',

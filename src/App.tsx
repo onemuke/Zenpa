@@ -12,9 +12,9 @@ import gearSticker from './assets/nav/gear.svg'
 import profileSticker from './assets/nav/profile.svg'
 import { localDate } from './data/format'
 import { entryFrom, entryTemplates, usableTemplate } from './data/quick-entry'
-import { dailyReminder, dueMonthlyReminders, monthlyReminderDate } from './data/reminders'
+import { dailyReminder, dueMonthlyReminders, type DueReminder } from './data/reminders'
 import type { BillUndoInfo } from './data/bill-undo'
-import type { Bill, MonthlyReminder, Snapshot, Template, Workspace } from './data/model'
+import type { Bill, Snapshot, Template, Workspace } from './data/model'
 import { repositoryForBook, workspaceRepository } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
@@ -30,7 +30,7 @@ import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Ledger } from './pages/Ledger'
 import type { ProfileSection } from './pages/Profile'
-import { errorText, useAction, useEventCallback } from './ui/controls'
+import { Confirm, errorText, useAction, useEventCallback } from './ui/controls'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
 const GlobalSearch = lazy(() => import('./ui/GlobalSearch').then(module => ({ default: module.GlobalSearch })))
@@ -139,6 +139,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const [sweep, setSweep] = useState<{ id: number; tabs: boolean; launch?: Launch }>()
   const [month, setMonth] = useState(() => localDate().slice(0, 7))
   const [profileBudgetMonth, setProfileBudgetMonth] = useState<string>()
+  const [skipping, setSkipping] = useState<DueReminder>()
   const [editor, setEditor] = useState<(EditorSelection & { session: number }) | null>(null)
   const [quickEdit, setQuickEdit] = useState<Bill>()
   const [templateOpen, setTemplateOpen] = useState(false)
@@ -488,16 +489,16 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
 
   const editBill = useCallback((bill: Bill) => openEditor({ bill }), [openEditor])
   const openLedger = useCallback(() => navigate('ledger'), [navigate])
-  const recordReminder = useCallback(({ id, dayOfMonth, type, categoryId, accountId, amountFen, note }: MonthlyReminder) => openEditor({
-    preset: { scheduleId: id, date: monthlyReminderDate(today.slice(0, 7), dayOfMonth), type, categoryId, accountId, amountFen, note },
-  }), [openEditor, today])
+  const recordReminder = useCallback(({ id, dueDate, type, categoryId, accountId, amountFen, note, title }: DueReminder) => openEditor({
+    preset: { scheduleId: id, date: dueDate, type, categoryId, accountId, amountFen, note: note || title },
+  }), [openEditor])
   const showReminders = page === 'ledger' && !startupActive
   const ledger = useMemo(() => data && (
     <Ledger key={ledgerSession} data={data} month={month} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
       chart={type => { setChart({ type, month }); navigate('statistics') }} highlight={highlight}
       actions={ledgerActions}
-      reminders={monthlyReminders} recordReminder={recordReminder}
+      reminders={monthlyReminders} recordReminder={recordReminder} skipReminder={setSkipping}
       dailyPrompt={reminder} reminderBook={showReminders ? book.id : undefined}
       shortcut={(target, label, button) => {
         const { left, top, width, height } = button.getBoundingClientRect()
@@ -543,7 +544,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                   notify={notify} recorded={recorded} />}
                 {page === 'statements' && <Statements bills={data.bills} today={today} month={month} back={openLedger}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
-                {page === 'calendar' && <Calendar notify={notify} data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder}
+                {page === 'calendar' && <Calendar due={monthlyReminders} notify={notify} data={data} month={month} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder} skipReminder={setSkipping}
                   onMonth={browseMonth} back={openLedger} actions={ledgerActions} editBill={editBill} />}
                 {page === 'budgets' && <Budgets data={data} today={today} month={profileBudgetMonth ?? month}
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
@@ -597,6 +598,12 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
         </m.button>
         {tab(2)}{tab(3)}
       </nav>}
+      <DialogPresence>{skipping && <Confirm title={'跳过「' + skipping.title + '」？'}
+        description={'跳过 ' + skipping.dueDate + ' 这一次，下期照常提醒。'}
+        actionLabel="跳过本次" close={() => setSkipping(undefined)} action={async () => {
+          if (!await repository.markMonthlyReminderHandled(skipping.id, skipping.dueDate.slice(0, 7))) throw new Error('这期提醒已变更')
+          notify('已跳过本次提醒')
+        }} />}</DialogPresence>
       <DialogPresence settlement={highlight?.settlement}>{data && templateOpen && <EntryTemplateSheet templates={templates} data={data}
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>

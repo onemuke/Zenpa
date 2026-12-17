@@ -73,6 +73,7 @@
   display: grid; place-items: center; width: 44px; height: 44px; flex: none; background: transparent; border: 0;
 }
 .sort-grip { touch-action: none; cursor: grab; }
+.category-list .sort-grip:disabled { opacity: 1; }
 .sort-grip span { width: 16px; height: 24px; background: radial-gradient(circle, #555 2px, transparent 2.4px) 0 0 / 8px 8px; }
 .template-pin[aria-pressed=true] { background: var(--yellow); border: var(--outline); transform: skewX(-5deg); }
 .app-shell[data-page="profile"][data-profile-section] :is(.card, .secondary-button) {
@@ -202,3 +203,9 @@
 .setting-toggle small { font-weight: 500; }
 .template-mode button { display: flex; justify-content: center; align-items: center; gap: 5px; }
 .category-items .record-row:has(> span:only-child) { padding-left: 43px; }
+
+.record-row small.disabled-mark { flex: none; margin-left: auto; padding: 3px 6px; background: var(--ink); color: white; font-size: .76rem; font-weight: 800; }
+.project-usage { display: grid; gap: 10px; padding-block: 9px; border-top: 1px dashed var(--ink); font-size: .88rem; }
+.project-transfer { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px; }
+.project-transfer select { width: 100%; min-height: 44px; border: var(--outline); border-radius: 0; background: white; }
+.transfer-preview { margin-top: 10px; font-size: .84rem; font-weight: 750; overflow-wrap: anywhere; }

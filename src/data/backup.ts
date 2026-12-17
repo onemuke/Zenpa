@@ -30,11 +30,15 @@ function timestamp(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString() === value
 }
 
+function validEnabledState(row: Record<string, unknown>) {
+  return row.disabled === undefined || typeof row.disabled === 'boolean'
+}
+
 function isCategory(row: unknown): row is Category {
-  return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row)
+  return object(row) && nonempty(row.id) && nonempty(row.name) && validAppearance(row) && validEnabledState(row)
     && member(billTypes, row.type) && integer(row.order, 0, Number.MAX_SAFE_INTEGER)
     && (row.items === undefined || (row.type === 'expense' && Array.isArray(row.items)
-      && row.items.every(item => object(item) && nonempty(item.id) && nonempty(item.name) && validAppearance(item))
+      && row.items.every(item => object(item) && nonempty(item.id) && nonempty(item.name) && validAppearance(item) && validEnabledState(item))
       && new Set(row.items.map(item => item.id)).size === row.items.length
       && new Set(row.items.map(item => item.name.trim())).size === row.items.length))
 }
@@ -138,6 +142,7 @@ function isMonthlyReminder(row: unknown): row is MonthlyReminder {
     && member(billTypes, row.type) && nonempty(row.categoryId) && typeof row.enabled === 'boolean'
     && (row.accountId === undefined || nonempty(row.accountId)) && (row.amountFen === undefined || amount(row.amountFen))
     && (row.note === undefined || typeof row.note === 'string')
+    && (row.startMonth === undefined || (typeof row.startMonth === 'string' && validDate(row.startMonth + '-01')))
     && (row.handledMonth === undefined || (typeof row.handledMonth === 'string' && validDate(row.handledMonth + '-01')))
 }
 
@@ -157,6 +162,10 @@ export function createBackup(data: WorkspaceBackup) {
 }
 
 export function readBackup(json: string): WorkspaceBackup {
+  return parseBackup(json).data
+}
+
+export function parseBackup(json: string) {
   let file: unknown
   try { file = JSON.parse(json.replace(/^\uFEFF/, '')) } catch { throw new Error('请选择有效的钱波备份文件') }
   if (!object(file) || file.format !== 'zenpa-backup') throw new Error('请选择钱波导出的备份文件')
@@ -182,7 +191,7 @@ export function readBackup(json: string): WorkspaceBackup {
   }
   const defaultBookId = file.data.defaultBookId
   if (defaultBookId !== undefined && !books.some(book => book.id === defaultBookId)) throw new Error('备份中的默认账本无效')
-  return { activeBookId, defaultBookId: typeof defaultBookId === 'string' ? defaultBookId : undefined, books }
+  return { exportedAt: file.exportedAt, data: { activeBookId, defaultBookId: typeof defaultBookId === 'string' ? defaultBookId : undefined, books } }
 }
 
 function readSnapshotData(data: Record<string, unknown>): Snapshot {
@@ -227,7 +236,7 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
     reminder = { time: row.time, enabledSince: row.enabledSince,
       dailyDismissedOn: row.dailyDismissedOn, missedDismissedOn: row.missedDismissedOn, ...(schedules ? { schedules } : {}) }
   }
-  if (!billTypes.every(type => categories.some(category => category.type === type))) {
+  if (!billTypes.every(type => categories.some(category => category.type === type && !category.disabled))) {
     throw new Error('备份需要至少一个收入分类和一个支出分类')
   }
 

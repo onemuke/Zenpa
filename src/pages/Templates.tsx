@@ -28,7 +28,7 @@ export function Templates({ data, back, notify, backLabel }: {
     for (const bill of data.bills) {
       if (bill.date < cutoff || bill.date > today || bill.amountFen > maxEntryAmountFen || bill.subscriptionId) continue
       const cat = cats.get(bill.categoryId)
-      if (!cat) continue
+      if (!cat || cat.disabled || itemOf(cat, bill.itemId)?.disabled) continue
       const note = bill.note.trim()
       const key = `${bill.type}:${bill.categoryId}:${bill.itemId ?? ""}:${bill.amountFen}:${note}`
       if (existing.has(key)) continue
@@ -94,7 +94,7 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
               <button type="button" className="record-row" onClick={() => edit(row)}>
                 <IconBadge appearance={{ icon: templateIcon(row, category) }} />
                 <span className="row-copy"><strong>{row.name}</strong>
-                  <small>{[billTypeLabels[row.type], category?.name, itemOf(category, row.itemId)?.name].filter(Boolean).join(' · ')}</small>
+                  <small>{(category?.disabled || itemOf(category, row.itemId)?.disabled) && '已停用 · '}{[billTypeLabels[row.type], category?.name, itemOf(category, row.itemId)?.name].filter(Boolean).join(' · ')}</small>
                 </span>
                 <strong className={'row-money ' + row.type}>
                   <Icon name={row.fixedAmount ? 'lightning' : 'edit'} size={16} active={row.fixedAmount} />
@@ -147,8 +147,9 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const [icon, setIcon] = useState(item?.icon)
   const [confirm, setConfirm] = useState(false)
   const task = useAction()
-  const categories = data.categories.filter(row => row.type === type)
+  const categories = data.categories.filter(row => row.type === type && (!row.disabled || row.id === item?.categoryId))
   const currentCategory = categories.find(row => row.id === category) ?? categories[0]
+  const projects = currentCategory?.items?.filter(row => !row.disabled || row.id === item?.itemId) ?? []
   const symbol = itemOf(currentCategory, itemId)?.icon ?? currentCategory?.icon
   const accountId = item?.accountId ?? data.settings.defaultAccountId
 
@@ -175,13 +176,13 @@ function TemplateEditor({ data, item, draft, close, notify }: {
           <div className="full-field">
             <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={value => { setType(value); setItemId(undefined) }} />
           </div>
-          <label className={currentCategory?.items?.length ? 'field' : 'field full-field'}>分类<Select value={currentCategory?.id ?? ''} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
-            {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          <label className={projects.length ? 'field' : 'field full-field'}>分类<Select value={currentCategory?.id ?? ''} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
+            {categories.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled && ' · 已停用'}</option>)}
           </Select></label>
-          {!!currentCategory?.items?.length && <label className="field">项目<Select value={itemId ?? ''}
+          {!!projects.length && <label className="field">项目<Select value={itemId ?? ''}
             onChange={event => setItemId(event.currentTarget.value || undefined)}>
             <option value="">不选项目</option>
-            {currentCategory.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            {projects.map(row => <option key={row.id} value={row.id}>{row.name}{row.disabled && ' · 已停用'}</option>)}
           </Select></label>}
           <label className="field full-field">预设金额<input inputMode="decimal" placeholder={fixedAmount ? '请输入金额' : '选填'} required={fixedAmount} value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>

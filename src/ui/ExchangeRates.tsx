@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { defaultCnyRates, getCnyRates, saveCnyRates } from '../data/format'
-import { currencies, type Currency } from '../data/model'
+import { currencies, type Currency, type Subscription } from '../data/model'
 import { Sheet } from './controls'
 
 const names = {
@@ -12,11 +12,13 @@ function fields(rates: Record<Currency, number>) {
   return Object.fromEntries(foreign.map(code => [code, String(rates[code])]))
 }
 
-export function ExchangeRates({ currency, close, notify }: {
-  currency?: Currency; close: () => void; notify: (message: string) => void
+export function ExchangeRates({ currency, subscriptions, close, notify }: {
+  subscriptions: Subscription[]; currency?: Currency; close: () => void; notify: (message: string) => void
 }) {
   const [draft, setDraft] = useState(() => fields(getCnyRates()))
-  const codes = currency && currency !== 'CNY' ? [currency, ...foreign.filter(code => code !== currency)] : foreign
+  const used = new Set(subscriptions.map(row => row.currency))
+  const priority = (code: Currency) => code === currency ? 2 : Number(used.has(code))
+  const codes = [...foreign].sort((a, b) => priority(b) - priority(a))
   return <Sheet title="外币汇率" close={close} compact>
     <form className="sheet-form" onSubmit={event => {
       event.preventDefault()

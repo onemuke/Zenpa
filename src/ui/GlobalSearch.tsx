@@ -154,7 +154,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
         busy={task.busy} close={() => setBatchPanel(undefined)}>
         <div className="sheet-scroll quick-bill-edit">
           <div className="editor-category-grid">
-            {data.categories.filter(row => row.type === singleType).map(row => <button type="button" key={row.id}
+            {data.categories.filter(row => !row.disabled && row.type === singleType).map(row => <button type="button" key={row.id}
               disabled={task.busy} onClick={() => void task.run(async () => {
                 const change = await repository.changeBillCategory(selectedBillIds, row.id)
                 triggerFeedback('success')

@@ -86,6 +86,7 @@ export interface GearItem extends IconAppearance {
 export type GearInput = Omit<GearItem, 'id' | 'createdAt' | 'purchaseBillIds' | 'soldBillId'>
 
 export interface CategoryItem {
+  disabled?: boolean
   id: string
   name: string
   icon?: string
@@ -96,6 +97,7 @@ export function itemOf(category: Category | undefined, itemId?: string) {
 }
 
 export interface Category extends IconAppearance {
+  disabled?: boolean
   items?: CategoryItem[]
   id: string
   name: string
@@ -205,6 +207,7 @@ export interface MonthlyReminder {
   amountFen?: number
   note?: string
   enabled: boolean
+  startMonth?: string
   handledMonth?: string
 }
 

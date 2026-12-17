@@ -95,11 +95,11 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
         <span className="bill-day-date">{monthDay} <small>{weekday}</small></span>
       </h3>
       <div className="bill-day-totals">
-        {!bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
+        {date <= today && !bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
         {day.income > 0n && <span><b>收入</b> {privacy ? '••••' : compactMoney(day.income)}</span>}
         {day.expense > 0n && <span><b>支出</b> {privacy ? '••••' : compactMoney(day.expense)}</span>}
       </div>
-      {bills.length > 0 && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
+      {date <= today && bills.length > 0 && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
         onClick={() => actions.add(date)}><Icon name="plus" size={18} /></button>}
     </header>
     {!!bills.length && <div className="bill-day-rows">

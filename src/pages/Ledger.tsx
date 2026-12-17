@@ -3,8 +3,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProper
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, compactMoney, shiftMonth, monthLabel, summarize } from '../data/format'
-import type { Bill, MonthlyReminder, Snapshot } from '../data/model'
-import type { dailyReminder } from '../data/reminders'
+import type { Bill, Snapshot } from '../data/model'
+import type { dailyReminder, DueReminder } from '../data/reminders'
 import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { Sunshine } from './Sunshine'
@@ -81,12 +81,12 @@ function DeckStand() {
   </svg>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, dailyPrompt, reminderBook, actions, chart, highlight }: {
+export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, reminderBook, actions, chart, highlight }: {
   data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
-  search: () => void; reminders: MonthlyReminder[]; recordReminder: (row: MonthlyReminder) => void
+  search: () => void; reminders: DueReminder[]; skipReminder: (row: DueReminder) => void; recordReminder: (row: DueReminder) => void
   dailyPrompt: ReturnType<typeof dailyReminder>
   reminderBook?: string
 }) {
@@ -233,7 +233,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                     transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
                 </div>
                 {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
-                  rows={reminders} daily={dailyPrompt} record={recordReminder} newBill={newBill} />}
+                  rows={reminders} daily={dailyPrompt} record={recordReminder} skip={skipReminder} newBill={newBill} />}
               </div>
               <div className="ledger-balance" data-sign={balanceSign}>
                 <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>

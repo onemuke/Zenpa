@@ -19,7 +19,7 @@ export function gearKindForCategory(category: Category | undefined, bookId: stri
 
 export function gearBillCategory(categories: Category[], bookId: string, kind: string, type: 'expense' | 'income') {
   const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
-  const find = (id: string) => categories.find(row => row.type === type && row.id === prefix + id)
+  const find = (id: string) => categories.find(row => !row.disabled && row.type === type && row.id === prefix + id)
   if (type === 'income') return find('resale') ?? find('income-other')
   const target = ['computer', 'hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
   return find(purchases.find(([key]) => key === target)?.[1] ?? 'expense-other') ?? find('expense-other')

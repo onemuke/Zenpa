@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { compactMoney, shortDate } from '../data/format'
-import type { MonthlyReminder } from '../data/model'
-import { monthlyReminderDate, type dailyReminder } from '../data/reminders'
+import { type DueReminder, type dailyReminder } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
 import { Icon } from './icons'
 
-type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: MonthlyReminder }
+type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: DueReminder }
 
 function readDisplay(key: string, today: string) {
   try {
@@ -15,9 +14,9 @@ function readDisplay(key: string, today: string) {
   return { seen: [] as string[], collapsed: false }
 }
 
-export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
-  book: string; today: string; rows: MonthlyReminder[]; daily: ReturnType<typeof dailyReminder>
-  record: (row: MonthlyReminder) => void; newBill: (date: string) => void
+export function ReminderStrip({ book, today, rows, daily, record, skip, newBill }: {
+  book: string; today: string; rows: DueReminder[]; daily: ReturnType<typeof dailyReminder>
+  skip: (row: DueReminder) => void; record: (row: DueReminder) => void; newBill: (date: string) => void
 }) {
   const privacy = usePrivacyMode()
   const key = 'zenpa-reminder-display-' + book
@@ -26,8 +25,8 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
   const drag = useRef<{ id: number; x: number; y: number }>(null)
   const swiped = useRef(false)
   const messages: Message[] = rows.map(row => ({
-    id: row.id, title: row.title, date: monthlyReminderDate(today.slice(0, 7), row.dayOfMonth),
-    action: '记一笔', open: () => record(row), schedule: row,
+    id: row.id + row.dueDate, title: row.title, date: row.dueDate,
+    action: row.dueDate < today ? '补记' : '记一笔', open: () => record(row), schedule: row,
   }))
   if (daily?.dueToday) messages.push({ id: 'daily', title: '今天还没有记账', date: today, action: '记今天', open: () => newBill(today) })
   const missed = daily?.missedDate
@@ -53,6 +52,7 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
 
   if (!message) return null
   const amount = message.schedule?.amountFen
+  const dateLabel = message.date === today ? '今天' : shortDate(message.date)
   return <section className="ledger-broadcast" aria-label="记账提醒" data-folded={display.collapsed || undefined}>
     {!display.collapsed && <>
       <button type="button" className="broadcast-record"
@@ -75,14 +75,17 @@ export function ReminderStrip({ book, today, rows, daily, record, newBill }: {
         onClick={event => { if (!event.detail || !swiped.current) message.open() }}>
         <span className="broadcast-copy" aria-live="polite" aria-atomic="true">
           <strong className="broadcast-headline">{message.title}</strong>
-          <small>{message.date === today ? '今天' : shortDate(message.date)}
-            {amount !== undefined && (' · 待记 ' + (privacy ? '••••' : compactMoney(amount)))}</small>
+          <small>{amount === undefined ? dateLabel :
+            (message.schedule?.type === 'income' ? '+' : '−') + (privacy ? '••••' : compactMoney(amount))}</small>
         </span>
         <span className="broadcast-cue">
-          <span className="broadcast-tag" aria-hidden="true">NEWS</span>
+          {amount === undefined ? <span className="broadcast-tag" aria-hidden="true">NEWS</span>
+            : <span className="broadcast-date">{dateLabel}</span>}
           <span className="broadcast-action">{message.action}<Icon name="caret-right" size={12} /></span>
         </span>
       </button>
+      {message.schedule && <button type="button" className="broadcast-skip" aria-label={'跳过本次' + message.title}
+        onClick={() => message.schedule && skip(message.schedule)}>跳过</button>}
       {count > 1 && <button type="button" className="broadcast-next" aria-label={`下一条提醒，当前第${index + 1}条，共${count}条`}
         onClick={() => cycle(1)}>{index + 1}/{count}<Icon name="caret-right" size={12} /></button>}
     </>}
