@@ -220,6 +220,7 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
         key={row.key} points={radarAreas[index]} onClick={() => open(row)} />)}
     </svg>
     {rows.map((row, index) => {
+      if (!row.name) return null
       const amount = privacy || row.amountFen ? money(row.amountFen) : '¥0'
       const share = shareLabel(row, total)
       const label = <>

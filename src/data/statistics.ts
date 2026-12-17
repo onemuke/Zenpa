@@ -1,5 +1,4 @@
 import { daysBetween, daysInMonth, money, monthLabel, shiftDate, shiftMonth, shortDate } from './format'
-import { defaultCategories } from './model'
 import type { Bill, BillType, Category } from './model'
 import { orderQuickCategories } from './quick-entry'
 
@@ -150,7 +149,7 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
     const remainder = ranking.slice(4)
     const amountFen = remainder.reduce((sum, row) => sum + row.amountFen, 0n)
     return [...ranking.slice(0, 4), {
-      key: 'remaining', name: '其他', amountFen, bills: remainder.flatMap(row => row.bills),
+      key: 'remaining', name: ranking.slice(0, 4).some(row => row.name === '其他') ? '其余分类' : '其他', amountFen, bills: remainder.flatMap(row => row.bills),
       percentage: percentageOf(amountFen, totalFen),
     }]
   }
@@ -159,7 +158,7 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
   const rows: CategoryBreakdown[] = [...ranking]
   const names = new Set(ranking.map(row => row.name))
   const common = orderQuickCategories(categories.filter(row => row.type === type), [...history])
-  for (const category of [...common, ...defaultCategories.filter(row => row.type === type)]) {
+  for (const category of common) {
     if (rows.length === 5) break
     if (names.has(category.name)) continue
     names.add(category.name)
@@ -167,6 +166,7 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
       key: 'empty:' + rows.length, name: category.name, category, amountFen: 0n, bills: [], percentage: 0,
     })
   }
+  while (rows.length < 5) rows.push({ key: 'empty:' + rows.length, name: '', amountFen: 0n, bills: [], percentage: 0 })
   return rows
 }
 

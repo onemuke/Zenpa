@@ -37,10 +37,6 @@ function isCategory(row: unknown): row is Category {
       && row.items.every(item => object(item) && nonempty(item.id) && nonempty(item.name) && validAppearance(item))
       && new Set(row.items.map(item => item.id)).size === row.items.length
       && new Set(row.items.map(item => item.name.trim())).size === row.items.length))
-    && (row.quickPinned === undefined || typeof row.quickPinned === 'boolean')
-    && (row.quickHidden === undefined || typeof row.quickHidden === 'boolean')
-    && !(row.quickPinned && row.quickHidden)
-    && (row.quickOrder === undefined || integer(row.quickOrder, 0, Number.MAX_SAFE_INTEGER))
 }
 
 function isAccount(row: unknown): row is Account {

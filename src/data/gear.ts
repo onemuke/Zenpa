@@ -7,28 +7,22 @@ export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中'
 export const specialGearKinds = new Set(['computer', 'hardware', 'game', 'vehicle'])
 
 const purchases = [
-  ['device', 'digital', '数码'], ['game', 'gaming', '实体游戏'], ['vehicle', 'car', '养车'],
-  ['home', 'home', '居住'], ['other', 'shopping', '杂物'],
+  ['device', 'digital'], ['game', 'gaming'], ['vehicle', 'car'],
+  ['home', 'home'], ['other', 'shopping'],
 ]
-
-function matches(category: Category, bookId: string, id: string, name: string) {
-  return category.id === (bookId === MAIN_BOOK_ID ? id : bookId + '-' + id) || category.name === name
-}
 
 export function gearKindForCategory(category: Category | undefined, bookId: string) {
   if (category?.type !== 'expense') return
-  return purchases.find(([, id, name]) => matches(category, bookId, id, name))?.[0]
+  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
+  return purchases.find(([, id]) => category.id === prefix + id)?.[0]
 }
 
 export function gearBillCategory(categories: Category[], bookId: string, kind: string, type: 'expense' | 'income') {
-  if (type === 'income') {
-    const resale = categories.find(row => row.type === type && matches(row, bookId, 'resale', '二手出售'))
-    if (resale) return resale
-  }
+  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
+  const find = (id: string) => categories.find(row => row.type === type && row.id === prefix + id)
+  if (type === 'income') return find('resale') ?? find('income-other')
   const target = ['computer', 'hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
-  const [, id, name] = type === 'income' ? ['', 'income-other', '其他']
-    : purchases.find(([key]) => key === target) ?? ['', 'expense-other', '其他']
-  return categories.find(row => row.type === type && matches(row, bookId, id, name))
+  return find(purchases.find(([key]) => key === target)?.[1] ?? 'expense-other') ?? find('expense-other')
 }
 
 export function gearTotals(items: GearItem[], costs = new Map<string, VehicleCosts>()) {
@@ -87,7 +81,7 @@ export function vehicleCosts(data: Snapshot, today: string) {
     if (bill.categoryId !== car.id || bill.type !== 'expense' || bill.date > today) continue
     const project = items.get(bill.itemId ?? '')
     // 成交总价已包含首付及贷款本金，只累计明确的用车项目。
-    if (!project || ['购车', '车贷'].includes(project.name) || bill.itemId === 'vehicle-purchase' || bill.itemId === 'vehicle-loan') continue
+    if (!project || bill.itemId === 'vehicle-purchase' || bill.itemId === 'vehicle-loan') continue
     const matches = vehicles.filter(row => row.purchaseDate <= bill.date && (!row.endDate || row.endDate >= bill.date))
     if (matches.length !== 1 || matches[0].purchaseBillIds?.includes(bill.id)) continue
     const id = matches[0].id

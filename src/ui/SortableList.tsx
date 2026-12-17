@@ -37,16 +37,18 @@ export function SortableList<T extends { id: string; name: string }>({ items, bu
     if (!handle && (event.target as Element).closest('.template-pin')) return
     const target = (event.target as Element).closest('button') ?? row
     target.setPointerCapture(event.pointerId)
+    const scroller = row.closest<HTMLElement>('.sheet-scroll')
+    const scrollTop = () => scroller?.scrollTop ?? window.scrollY
     const state: Drag = {
       pointer: event.pointerId, from, to: from, start: event.clientY, y: event.clientY,
-      scroll: window.scrollY, timer: 0, frame: 0, active: false, update,
+      scroll: scrollTop(), timer: 0, frame: 0, active: false, update,
     }
     drag.current = state
     let positions: number[]
     let rowHeight: number
     let height: number
     function update() {
-      const delta = state.y - state.start + window.scrollY - state.scroll
+      const delta = state.y - state.start + scrollTop() - state.scroll
       const top = positions[from]
       const offset = Math.max(-top, Math.min(delta, positions[items.length] - height - top))
       let to = from
@@ -55,12 +57,14 @@ export function SortableList<T extends { id: string; name: string }>({ items, bu
       state.to = to
       const slot = to > from ? positions[to + 1] - height : positions[to]
       setPreview({ from, to, offset, height, slot, rowHeight })
-      const edge = state.y < 72 ? -1 : state.y > window.innerHeight - 72 ? 1 : 0
+      const bounds = scroller?.getBoundingClientRect()
+      const edge = state.y < (bounds?.top ?? 0) + 48 ? -1 : state.y > (bounds?.bottom ?? window.innerHeight) - 48 ? 1 : 0
       cancelAnimationFrame(state.frame)
       if (edge) state.frame = requestAnimationFrame(() => {
-        const before = window.scrollY
-        window.scrollBy(0, edge * 7)
-        if (before !== window.scrollY) update()
+        const before = scrollTop()
+        if (scroller) scroller.scrollTop += edge * 7
+        else window.scrollBy(0, edge * 7)
+        if (before !== scrollTop()) update()
       })
     }
     function lift() {

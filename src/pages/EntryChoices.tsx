@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react'
 import { gearGroups, gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { periodLabels, periods, type Period, type Snapshot, type Template } from '../data/model'
-import type { EntryLink } from '../data/quick-entry'
+import { templateIcon, type EntryLink } from '../data/quick-entry'
 import { upcomingTickets } from '../data/subscriptions'
 import { Empty, Sheet } from '../ui/controls'
-import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
+import { Icon, IconBadge } from '../ui/icons'
 import { Templates } from './Templates'
 
 type TemplateChoices = {
@@ -51,10 +51,10 @@ export function EntryTemplates({ templates, data, select, busy }: TemplateChoice
       const instant = !!(row.fixedAmount && row.amountFen)
       const amount = row.amountFen ? privacy ? '••••' : (row.type === 'income' ? '+' : '−') + money(row.amountFen).replace(/\.00$/, '') : '填金额'
       return <button type="button" key={row.id} title={row.name} data-type={row.type}
-        aria-label={row.name + '，' + amount + (instant ? '，直接记账' : '，编辑金额')}
+        aria-label={row.name + '，' + amount + (instant ? '，一键入账' : '，确认后入账')}
         disabled={busy} onClick={() => select(row)}>
-        {row.icon ? <IconBadge appearance={row} className="editor-template-icon" size={25} />
-          : <CategoryBadge category={data.categories.find(item => item.id === row.categoryId)} className="editor-template-icon" size={25} />}
+        <IconBadge appearance={{ icon: templateIcon(row, data.categories.find(item => item.id === row.categoryId)) }}
+          className="editor-template-icon" size={25} />
         <strong>{row.name}</strong>
         <span className="editor-template-price">
           <b style={{ fontSize: `clamp(.68rem, ${138 / amount.length}cqi, 1rem)` }}>{amount}</b>

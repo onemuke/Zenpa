@@ -1,6 +1,6 @@
-import { localDate, MAX_AMOUNT, parseAmount } from './format'
+import { localDate, MAX_AMOUNT, money, parseAmount } from './format'
 import { searchKey } from './global-search'
-import { MAIN_BOOK_ID, defaultCategories } from './model'
+import { itemOf } from './model'
 import type { Bill, BillInput, BillType, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
 
 export function entryNoteHistory(templates: Template[], bills: Bill[], query: {
@@ -101,10 +101,7 @@ export function orderQuickCategories(categories: Category[], bills: Bill[]) {
   return [...categories].sort((a, b) => {
     const first = usage.get(a.id)
     const second = usage.get(b.id)
-    return Number(!!a.quickHidden) - Number(!!b.quickHidden)
-      || Number(!!b.quickPinned) - Number(!!a.quickPinned)
-      || (a.quickOrder ?? Number.MAX_SAFE_INTEGER) - (b.quickOrder ?? Number.MAX_SAFE_INTEGER)
-      || (second?.count ?? 0) - (first?.count ?? 0)
+    return (second?.count ?? 0) - (first?.count ?? 0)
       || (second?.latest ?? '').localeCompare(first?.latest ?? '')
       || a.order - b.order
       || a.name.localeCompare(b.name, 'zh-CN')
@@ -135,9 +132,13 @@ export function entryTemplates(data: Snapshot) {
   return orderTemplates(data.templates.filter(row => usableTemplate(data, row)), data.bills)
 }
 
-export function resaleCategory(bookId: string) {
-  const row = defaultCategories.find(category => category.id === 'resale')!
-  return { ...row, id: bookId === MAIN_BOOK_ID ? row.id : bookId + '-' + row.id }
+export const templateLimit = 6
+export const entryWholeDigits = 5
+export const maxEntryAmountFen = 10 ** (entryWholeDigits + 2) - 1
+export const entryAmountLimit = '单笔金额最高 ' + money(maxEntryAmountFen)
+
+export function templateIcon(template: Template, category?: Category) {
+  return template.icon ?? itemOf(category, template.itemId)?.icon ?? category?.icon
 }
 
 export function commonAmounts(bills: Bill[], categoryId: string, today: string, itemId?: string) {

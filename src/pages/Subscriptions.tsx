@@ -527,7 +527,7 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
 }) {
   const repository = useRepository()
   const categories = data.categories.filter(row => row.type === 'expense')
-  const defaultCategoryId = categories.find(row => row.name === '订阅服务')?.id ?? categories[0]?.id ?? ''
+  const defaultCategoryId = categories.find(row => row.id === 'services')?.id ?? categories[0]?.id ?? ''
   const [name, setName] = useState(item?.name ?? '')
   const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
@@ -603,14 +603,13 @@ function SubscriptionEditor({ item, data, today, close, saved, notify }: {
     setCurrency(preset.currency)
     setPeriod(preset.period)
     if (!manualRenewal) setRenewal(defaultNextRenewal(today, preset.period))
-    const matchedCategory = preset.categoryHint
-      ? categories.find(row => row.name === preset.categoryHint)
-      : categories.find(row => row.name === '订阅服务')
+    const matchedCategory = categories.find(row => row.id === (preset.categoryHint ?? 'services'))
+      ?? categories.find(row => row.id === 'services') ?? categories[0]
     if (matchedCategory) {
       setCategory(matchedCategory.id)
-      const project = preset.name === '车贷' ? '车贷' : preset.group === 'ai' ? '会员'
-        : preset.group === 'game' ? preset.period === '30d' ? '月卡' : '游戏会员' : ''
-      setItemId(matchedCategory.items?.find(row => row.name === project)?.id)
+      const project = preset.categoryHint === 'car' ? 'vehicle-loan' : preset.group === 'ai' ? 'ai-0'
+        : preset.group === 'game' ? preset.period === '30d' ? 'digital-game-2' : 'digital-game-4' : ''
+      setItemId(matchedCategory.items?.find(row => row.id === project)?.id)
     }
     if (preset.amountMinor !== undefined) {
       setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)).replace(/\.00$/, ''))

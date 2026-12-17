@@ -3,7 +3,7 @@ import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, parseAmount } from '../data/format'
-import { gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
+import { gearBillCategory, gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
@@ -55,6 +55,10 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   }, 'gear')
   const [syncPurchase, setSyncPurchase] = useState(false)
   const [syncSale, setSyncSale] = useState(false)
+  const [saleCategoryId, setSaleCategoryId] = useState('')
+  const [purchaseCategoryId, setPurchaseCategoryId] = useState('')
+  const saleCategory = gearBillCategory(data.categories, MAIN_BOOK_ID, kind, 'income')
+  const purchaseCategory = gearBillCategory(data.categories, MAIN_BOOK_ID, kind, 'expense')
   const [dragging, setDragging] = useState(false)
   const task = useAction()
   const imageTask = useAction()
@@ -72,6 +76,17 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
     : replace ? '更换配件' : parent ? '新增配件' : bill || draft ? '加入装备库' : '新增装备'
 
   const pickBlob = useImagePicker()
+
+  function syncCategory(type: 'income' | 'expense') {
+    const income = type === 'income'
+    const setValue = income ? setSaleCategoryId : setPurchaseCategoryId
+    return <label className="field">{income ? '收入分类' : '支出分类'}
+      <Select required value={income ? saleCategoryId : purchaseCategoryId} onChange={event => setValue(event.target.value)}>
+        <option value="">请选择分类</option>
+        {data.categories.filter(row => row.type === type).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </Select>
+    </label>
+  }
 
   function linkedRecord(row: Bill) {
     const label = row.type === 'income' ? '出售账单' : '购入账单'
@@ -124,6 +139,8 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         return
       }
       const result = await repository.saveGear(gear, {
+        saleCategoryId: saleCategory?.id ?? saleCategoryId,
+        purchaseCategoryId: purchaseCategory?.id ?? purchaseCategoryId,
         existingId: item?.id, billId: pickedSale?.id ?? pickedBill?.id, syncPurchase: syncPurchase && !pickedBill, syncSale: sold && syncSale && !saleBill,
         replace: replace && { id: replace.id, action: disposition, soldFen: amount },
       })
@@ -216,8 +233,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             {purchaseBill ? !fixedPurchase && <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
               : !draft && !item && !partsOnly && <label className="gear-sync">
                 <input type="checkbox" checked={syncPurchase} onChange={event => setSyncPurchase(event.target.checked)} />
-                同步记一笔支出
+                同步记一笔支出{purchaseCategory && ' · ' + purchaseCategory.name}
               </label>}
+            {!purchaseBill && !draft && !item && !partsOnly && syncPurchase && !purchaseCategory && syncCategory('expense')}
           </>}
           {replace && <label className="field">原配件 · {replace.name}
             <Select aria-label="原配件处理" value={disposition} onChange={e => setDisposition(e.target.value as typeof disposition)}>
@@ -241,8 +259,9 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
                 <DateField title={sold ? '出售日期' : '淘汰日期'} value={endDate} min={fixedPurchase?.date ?? purchaseDate} max={today} onChange={setEndDate} /></label>}
               {sold && <label className="gear-sync">
                 <input type="checkbox" checked={syncSale} onChange={event => setSyncSale(event.target.checked)} />
-                同步记一笔收入
+                同步记一笔收入{saleCategory && ' · ' + saleCategory.name}
               </label>}
+              {sold && syncSale && !saleCategory && syncCategory('income')}
             </>}
             {preview && <strong>{preview.net < 0 ? '净赚 ' : '净花费 '}{compactMoney(Math.abs(preview.net))}
               {' · '}{preview.days} 天{kind !== 'vehicle' && preview.net >= 0 && ' · 日均 ' + money(preview.dailyFen)}</strong>}
@@ -273,8 +292,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         setPurchaseDate(row.date)
         if (!imageId || imageId === pickedBill?.imageId) replaceImage(row.imageId)
         const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
-        const target = cat?.items?.find(item => item.id === row.itemId)?.name
-        const kind = matchedKind === 'device' && target === '电脑配件' ? 'hardware' : matchedKind
+        const kind = matchedKind === 'device' && row.itemId === 'digital-2' ? 'hardware' : matchedKind
         if (!parent && kind && categories.some(c => c.id === kind)) setKind(kind)
         setSyncPurchase(false)
         setPartsOnly(false)
@@ -331,7 +349,7 @@ export function GearBillPicker({ data, today, sale = false, pick, close }: {
         if (row.type !== (sale ? 'income' : 'expense') || row.subscriptionId || collectedIds.has(row.id) || row.date > today) return false
         const cat = byCat.get(row.categoryId)
         const target = gearKindForCategory(cat, MAIN_BOOK_ID)
-        if (!sale && (!target || (target === 'vehicle' && !cat?.items?.some(i => i.id === row.itemId && (i.id === 'vehicle-purchase' || i.name === '购车'))))) return false
+        if (!sale && (!target || (target === 'vehicle' && row.itemId !== 'vehicle-purchase'))) return false
         if (!term) return true
         return searchKey([row.date, row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
       })

@@ -146,7 +146,7 @@ export function CategoryBadge({ category, type, ...props }: {
   return <IconBadge appearance={category} fallback={categoryIconFallback(category?.type ?? type)} {...props} />
 }
 
-export function IconPicker({ value, onChange, color }: { value: string; onChange: (value: RecordIconId) => void; color?: IconColor }) {
+export function IconPicker({ value, onChange, color, tabs }: { tabs?: boolean; value: string; onChange: (value: RecordIconId) => void; color?: IconColor }) {
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState<IconGroup | 'all'>('all')
   const terms = search.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean)
@@ -162,19 +162,24 @@ export function IconPicker({ value, onChange, color }: { value: string; onChange
         <input type="search" aria-label="搜索图标" placeholder="搜索图标" value={search}
           onChange={event => setSearch(event.currentTarget.value)} />
       </label>
-      <label className="select-field icon-group-select">
+      {tabs ? <div className="icon-group-tabs" role="group" aria-label="图标分组">
+        {(['all', ...Object.keys(iconGroups)] as (IconGroup | 'all')[]).map(key =>
+          <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
+            {key === 'all' ? '全部' : iconGroups[key]}
+          </button>)}
+      </div> : <label className="select-field icon-group-select">
         <select value={group} aria-label="图标分组" onChange={event => setGroup(event.currentTarget.value as IconGroup | 'all')}>
           <option value="all">全部</option>
           {(Object.keys(iconGroups) as IconGroup[]).map(group => <option key={group} value={group}>{iconGroups[group]}</option>)}
         </select>
         <Icon name="caret-down" size={15} />
-      </label>
+      </label>}
     </div>
     {choices.length ? <div className="icon-picker" role="group" aria-label="可选图标">
       {choices.map(id => {
         const { label, palette } = resolveIcon({ icon: id, color: id === value ? color : undefined })
         return <button type="button" key={id} aria-label={label} title={label} aria-pressed={id === value}
-          style={{ color: palette.ink }} onClick={() => onChange(id)}>
+          style={tabs ? undefined : { color: palette.ink }} onClick={() => onChange(id)}>
           <RecordIcon name={id} size={22} active={id === value} />
           <small>{label}</small>
         </button>

@@ -1,3 +1,4 @@
+import { budgetsForMonth } from './budgets'
 import { referencedImages } from './image'
 import Dexie, { liveQuery } from 'dexie'
 import type { Table } from 'dexie'
@@ -8,7 +9,7 @@ import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
 import { gearBillCategory, gearKindForCategory, specialGearKinds } from './gear'
-import { orderQuickCategories, orderTemplates, resaleCategory, type EntryLink } from './quick-entry'
+import { entryAmountLimit, maxEntryAmountFen, orderTemplates, templateLimit, type EntryLink } from './quick-entry'
 import { remainingPeriods, subscriptionAppearance } from './subscriptions'
 import { defaultReminder, validReminderTime } from './reminders'
 import type {
@@ -19,7 +20,7 @@ import { defaultHome, isHomePreferences } from './home-preferences'
 import type { HomePreferences } from './home-preferences'
 import { searchKey } from './global-search'
 import type { SearchBill } from './global-search'
-import { localDate, MAX_AMOUNT, nextRenewal, validDate } from './format'
+import { localDate, MAX_AMOUNT, nextRenewal, shiftMonth, validDate } from './format'
 
 interface SettingsRow {
   id: 'app'
@@ -185,6 +186,11 @@ async function readWorkspace(): Promise<Workspace> {
 
 function checkAmount(value: number) {
   if (!Number.isSafeInteger(value) || value < 1 || value > MAX_AMOUNT) throw new Error('请输入有效的金额')
+}
+
+function checkEntryAmount(amount: number) {
+  checkAmount(amount)
+  if (amount > maxEntryAmountFen) throw new Error(entryAmountLimit)
 }
 
 function checkName(value: string) {
@@ -432,7 +438,8 @@ export function repositoryForBook(bookId: string) {
 
   async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: string, monthlyReminder?: { id: string; month: string }) {
     const { amountFen, type, categoryId, accountId, date, note } = input
-    checkAmount(amountFen)
+    if (templateId || monthlyReminder) checkEntryAmount(amountFen)
+    else checkAmount(amountFen)
     if (!validDate(date)) throw new Error('请选择有效的账单日期')
 
     const stores = [...imageStores, db.categories, db.accounts, db.renewals, db.tags, db.templates,
@@ -448,9 +455,6 @@ export function repositoryForBook(bookId: string) {
         fields.tagIds = tagIds
       }
       if (!existing) {
-        if (type === 'income' && categoryId === resaleCategory(bookId).id && !await owned(db.categories, categoryId)) {
-          await db.categories.add(scoped(resaleCategory(bookId)))
-        }
         await checkReferences(categoryId, accountId, type, undefined, input.itemId)
         let link: BillUndoRecord['link']
         if (monthlyReminder) {
@@ -586,6 +590,7 @@ export function repositoryForBook(bookId: string) {
 
   async function saveGear(input: GearInput, options: {
     existingId?: string; billId?: string; unlinkId?: string; syncPurchase?: boolean; syncSale?: boolean
+    saleCategoryId?: string; purchaseCategoryId?: string
     replace?: { id: string; action: 'detach' | 'retired' | 'sold'; soldFen?: number }
   } = {}) {
     const name = checkName(input.name)
@@ -664,11 +669,13 @@ export function repositoryForBook(bookId: string) {
       await checkGearDates(item)
 
       async function recordGearBill(type: BillType, amountFen: number, date: string, title = name) {
-        const category = gearBillCategory(categories, bookId, kind, type)
-        if (!category) throw new Error(type === 'income' ? '请先添加「二手出售」收入分类' : '请先在分类管理中添加对应的支出分类')
+        const selected = type === 'income' ? options.saleCategoryId : options.purchaseCategoryId
+        const category = selected ? categories.find(row => row.type === type && row.id === selected)
+          : gearBillCategory(categories, bookId, kind, type)
+        if (!category) throw new Error(type === 'income' ? '请选择收入分类' : '请选择支出分类')
         const { bill } = await saveBillWithUndo({
           type, amountFen, date, categoryId: category.id, accountId: defaultAccountId,
-          itemId: type === 'expense' && kind === 'vehicle' ? category.items?.find(row => row.name === '购车')?.id : undefined,
+          itemId: type === 'expense' && kind === 'vehicle' ? category.items?.find(row => row.id === 'vehicle-purchase')?.id : undefined,
           note: type === 'expense' ? title : title + '回血',
         })
         return bill.id
@@ -709,7 +716,7 @@ export function repositoryForBook(bookId: string) {
     const items = input.items?.map(row => ({ id: checkName(row.id), name: checkName(row.name), icon: savedIcon(row).icon }))
     if (items?.length && (input.type !== 'expense' || new Set(items.map(row => row.id)).size !== items.length
       || new Set(items.map(row => row.name)).size !== items.length)) throw new Error('请检查项目名称是否重复')
-    await db.transaction('rw', [db.categories, db.books, db.bills, db.templates, db.subscriptions], async () => {
+    return db.transaction('rw', [db.categories, db.books, db.bills, db.templates, db.subscriptions], async () => {
       if (!await db.books.get(bookId)) throw new Error('找不到当前账本')
       const siblings = await inBook(db.categories).filter(row => row.type === input.type).toArray()
       if (siblings.some(row => row.id !== existingId && row.name === name)) throw new Error('此名称已存在')
@@ -726,9 +733,10 @@ export function repositoryForBook(bookId: string) {
           }
         }
         await db.categories.update(current.id, { name, ...appearance, items: items ?? current.items })
+        return current.id
       } else {
         const order = siblings.reduce((max, row) => Math.max(max, row.order), -1) + 1
-        await db.categories.add(scoped({ ...input, items, ...appearance, id: id(), name, order }))
+        return db.categories.add(scoped({ ...input, items, ...appearance, id: id(), name, order }))
       }
     })
   }
@@ -746,54 +754,28 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function setQuickCategory(categoryId: string, changes: { pinned?: boolean; hidden?: boolean }) {
-    await db.transaction('rw', db.categories, async () => {
-      const category = await owned(db.categories, categoryId)
-      if (!category) throw new Error('这个分类已删除')
-      if (changes.hidden !== undefined && !!category.quickHidden !== changes.hidden) {
-        await db.categories.update(categoryId, { quickHidden: changes.hidden, quickPinned: false, quickOrder: undefined })
-      } else if (changes.pinned !== undefined && !!category.quickPinned !== changes.pinned) {
-        await db.categories.update(categoryId, { quickPinned: changes.pinned, quickHidden: false, quickOrder: undefined })
-      }
-    })
-  }
-
-  async function moveQuickCategory(categoryId: string, step: -1 | 1) {
-    await db.transaction('rw', db.categories, db.bills, db.books, async () => {
-      const category = await owned(db.categories, categoryId)
-      if (!category || category.quickHidden) return
-      const book = await db.books.get(bookId)
-      const [categories, bills] = await Promise.all([
-        inBook(db.categories).filter(row => row.type === category.type && !row.quickHidden && !!row.quickPinned === !!category.quickPinned).toArray(),
-        book?.suggestionsEnabled === false ? [] : inBook(db.bills).toArray(),
-      ])
-      const rows = orderQuickCategories(categories, bills)
-      const index = rows.findIndex(row => row.id === categoryId)
-      const next = index + step
-      if (index < 0 || next < 0 || next >= rows.length) return
-      const moved = rows.splice(index, 1)[0]
-      rows.splice(next, 0, moved)
-      await db.categories.bulkPut(rows.map((row, quickOrder) => scoped({ ...row, quickOrder })))
-    })
-  }
-
   async function deleteCategory(category: Category) {
     await db.transaction('rw', [db.categories, db.bills, db.subscriptions, db.budgets, db.templates, db.books], async () => {
       const current = await owned(db.categories, category.id)
       if (!current) return
-      const [billCount, subscriptionCount, typeCount, budgetCount, templateCount, book] = await Promise.all([
+      const [billCount, subscriptionCount, typeCount, budgets, templateCount, book] = await Promise.all([
         db.bills.where('categoryId').equals(category.id).count(),
         db.subscriptions.where('categoryId').equals(category.id).count(),
         inBook(db.categories).filter(row => row.type === current.type).count(),
-        db.budgets.where('categoryId').equals(category.id).count(),
+        db.budgets.where('categoryId').equals(category.id).toArray(),
         db.templates.where('categoryId').equals(category.id).count(),
         db.books.get(bookId),
       ])
       if (billCount || subscriptionCount) throw new Error('请先将使用此分类的账单和契约改为其他分类')
       if (templateCount) throw new Error('请先修改使用此分类的模板')
-      if (budgetCount) throw new Error('请先删除使用此分类的预算')
+      const active = budgets.find(row => row.amountFen > 0)
+      // 单月覆盖可能暂时遮住持续预算，逐一检查各变更的下一月。
+      const month = active?.month ?? budgets.filter(row => row.month < '9999-12')
+        .map(row => shiftMonth(row.month, 1)).find(key => budgetsForMonth(budgets, key).length)
+      if (month) throw new Error('请先删除 ' + month + ' 的分类预算')
       if (book?.reminder?.schedules?.some(row => row.categoryId === category.id)) throw new Error('请先修改使用此分类的固定收支提醒')
       if (typeCount <= 1) throw new Error('收入和支出各需保留至少一个分类')
+      await db.budgets.bulkDelete(budgets.map(row => row.id))
       await db.categories.delete(category.id)
     })
   }
@@ -932,7 +914,7 @@ export function repositoryForBook(bookId: string) {
     const title = checkName(input.title)
     if (input.time !== undefined && !validReminderTime(input.time)) throw new Error('请选择有效的提醒时间')
     if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) throw new Error('请选择每月提醒日期')
-    if (amountFen !== undefined) checkAmount(amountFen)
+    if (amountFen !== undefined) checkEntryAmount(amountFen)
     const note = input.note?.trim() || undefined
 
     return db.transaction('rw', [db.books, db.categories, db.accounts], async () => {
@@ -1220,8 +1202,8 @@ export function repositoryForBook(bookId: string) {
   async function saveTemplate(input: TemplateInput, existingId?: string) {
     const name = checkName(input.name)
     const { accountId, categoryId, type, note, amountFen } = input
-    if (amountFen !== undefined) checkAmount(amountFen)
-    if (input.fixedAmount && amountFen === undefined) throw new Error('请填写固定金额')
+    if (amountFen !== undefined) checkEntryAmount(amountFen)
+    if (input.fixedAmount && amountFen === undefined) throw new Error('请填写一键入账金额')
     const appearance = savedIcon(input)
     return db.transaction('rw', db.templates, db.accounts, db.categories, db.tags, async () => {
       const current = existingId ? await owned(db.templates, existingId) : undefined
@@ -1240,11 +1222,22 @@ export function repositoryForBook(bookId: string) {
     })
   }
 
-  async function pinTemplate(templateId: string, pinned: boolean) {
+  async function pinTemplate(templateId: string, pinned: boolean, replaceId?: string) {
     await db.transaction('rw', db.templates, async () => {
       const template = await owned(db.templates, templateId)
       if (!template) throw new Error('这个模板已删除')
-      if (!!template.pinned !== pinned) await db.templates.update(templateId, { pinned, order: undefined })
+      if (!!template.pinned === pinned) return
+      let order: number | undefined
+      if (pinned) {
+        const pins = await inBook(db.templates).filter(row => !!row.pinned).toArray()
+        if (pins.length >= templateLimit) {
+          const replaced = pins.find(row => row.id === replaceId)
+          if (!replaced || pins.length > templateLimit) throw new Error('最多置顶 6 个模板，请先取消一个置顶')
+          order = replaced.order
+          await db.templates.update(replaced.id, { pinned: false, order: undefined })
+        }
+      }
+      await db.templates.update(templateId, { pinned, order })
     })
   }
 
@@ -1328,7 +1321,7 @@ export function repositoryForBook(bookId: string) {
     saveGear, deleteGear, saveGearCategories,
     saveBill: async (input: BillInput, existing?: Bill, templateId?: string) => (await saveBillWithUndo(input, existing, templateId)).bill,
     deleteBill: async (billId: string) => (await deleteBills([billId], false))?.count ?? 0,
-    saveCategory, moveCategory, setQuickCategory, moveQuickCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,
+    saveCategory, moveCategory, deleteCategory, saveAccount, deleteAccount, saveDefaultAccount, saveHome,
     saveSubscription, deleteSubscription, updateSubscription, skipRenewal, confirmRenewal,
   }
 }

@@ -4,12 +4,13 @@ import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
 import { useMemo, useState } from 'react'
 import { inputAmount, localDate, money, parseAmount } from '../data/format'
-import { orderTemplates } from '../data/quick-entry'
+import { maxEntryAmountFen, orderTemplates, templateIcon, templateLimit } from '../data/quick-entry'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { BillType, Snapshot, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
-import { Icon, IconBadge, CategoryBadge, IconPicker, RecordIcon } from '../ui/icons'
+import { NameWithIcon } from '../ui/NameWithIcon'
+import { Icon, IconBadge, CategoryBadge } from '../ui/icons'
 
 type TemplateDraft = { itemId?: string; name: string; type: BillType; categoryId: string; amountFen: number; note: string; count: number }
 
@@ -25,7 +26,7 @@ export function Templates({ data, back, notify, backLabel }: {
     const existing = new Set(data.templates.map(row => `${row.type}:${row.categoryId}:${row.itemId ?? ""}:${row.amountFen ?? ''}:${row.note.trim()}`))
     const groups = new Map<string, TemplateDraft>()
     for (const bill of data.bills) {
-      if (bill.date < cutoff || bill.subscriptionId) continue
+      if (bill.date < cutoff || bill.date > today || bill.amountFen > maxEntryAmountFen || bill.subscriptionId) continue
       const cat = cats.get(bill.categoryId)
       if (!cat) continue
       const note = bill.note.trim()
@@ -71,28 +72,42 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
   const { money } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
+  const [replacing, setReplacing] = useState<Template>()
   const templates = orderTemplates(data.templates, data.bills)
+  const pins = templates.filter(row => row.pinned)
   if (!templates.length) return <section className="card"><Empty icon={<Icon name="bookmark" />} title="还没有模板" /></section>
   return <>
     {[true, false].map(pinned => {
       const items = templates.filter(row => !!row.pinned === pinned)
       if (!items.length) return null
       return <section className="template-group" key={String(pinned)}>
-        <h2 className="binder-heading">{pinned ? '已置顶' : '常用模板'}</h2>
+        <h2 className="binder-heading">{pinned ? '已置顶' : '其他模板'}</h2>
+        <div className="pin-hint">
+          <Icon name={pinned ? 'pin' : 'bookmark'} size={16} />
+          {pinned ? `置顶模板优先显示在「记一笔」顶部，最多 ${templateLimit} 个` : '长按底部「记账」按钮即可查看全部模板'}
+        </div>
         <SortableList items={items} busy={task.busy}
           move={(row, distance) => void task.run(() => repository.moveTemplate(row.id, distance))}>
           {row => {
             const category = data.categories.find(item => item.id === row.categoryId)
             return <>
               <button type="button" className="record-row" onClick={() => edit(row)}>
-                {row.icon ? <IconBadge appearance={row} /> : <CategoryBadge category={category} type={row.type} />}
+                <IconBadge appearance={{ icon: templateIcon(row, category) }} />
                 <span className="row-copy"><strong>{row.name}</strong>
                   <small>{[billTypeLabels[row.type], category?.name, itemOf(category, row.itemId)?.name].filter(Boolean).join(' · ')}</small>
                 </span>
-                {row.amountFen !== undefined && <strong className={'row-money ' + row.type}>{money(row.amountFen)}</strong>}
+                <strong className={'row-money ' + row.type}>
+                  <Icon name={row.fixedAmount ? 'lightning' : 'edit'} size={16} active={row.fixedAmount} />
+                  <span className="sr-only">{row.fixedAmount ? '一键入账' : '确认后入账'}</span>
+                  {row.amountFen !== undefined ? money(row.amountFen).replace(/\.00$/, '') : '填金额'}
+                </strong>
               </button>
               <button type="button" className="template-pin" aria-label={(pinned ? '取消置顶' : '置顶') + row.name}
-                aria-pressed={pinned} disabled={task.busy} onClick={() => void task.run(() => repository.pinTemplate(row.id, !pinned))}>
+                aria-pressed={pinned} disabled={task.busy} onClick={() => {
+                  task.clearError()
+                  if (!pinned && pins.length === templateLimit) setReplacing(row)
+                  else void task.run(() => repository.pinTemplate(row.id, !pinned))
+                }}>
                 <Icon name="pin" active={pinned} size={19} />
               </button>
             </>
@@ -100,7 +115,20 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
         </SortableList>
       </section>
     })}
-    {task.error && <p className="form-error" role="alert">{task.error}</p>}
+    {!replacing && task.error && <p className="form-error" role="alert">{task.error}</p>}
+    <DialogPresence>{replacing && <Sheet key="replace" title={'置顶「' + replacing.name + '」'} close={() => setReplacing(undefined)} busy={task.busy} compact>
+      <div className="sheet-scroll replace-pin">
+        <strong>已置顶 {templateLimit} 个，选择要替换的模板</strong>
+        {pins.map(row => <button key={row.id} type="button" className="record-row" disabled={task.busy}
+          onClick={() => void task.run(async () => {
+            await repository.pinTemplate(replacing.id, true, row.id)
+            setReplacing(undefined)
+          })}>
+          <Icon name="pin" size={18} /><span className="row-copy">{row.name}</span><Icon name="caret-right" size={16} />
+        </button>)}
+        {task.error && <p className="form-error" role="alert">{task.error}</p>}
+      </div>
+    </Sheet>}</DialogPresence>
   </>
 }
 
@@ -114,14 +142,14 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const [itemId, setItemId] = useState(seed?.itemId)
   const [category, setCategory] = useState(seed?.categoryId ?? '')
   const [amount, setAmount] = useState(seed?.amountFen === undefined ? '' : inputAmount(seed.amountFen).replace(/\.00$/, ''))
-  const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? !!draft)
+  const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? false)
   const [note, setNote] = useState(seed?.note ?? '')
   const [icon, setIcon] = useState(item?.icon)
   const [confirm, setConfirm] = useState(false)
   const task = useAction()
   const categories = data.categories.filter(row => row.type === type)
   const currentCategory = categories.find(row => row.id === category) ?? categories[0]
-  const symbol = icon ?? itemOf(currentCategory, itemId)?.icon ?? currentCategory?.icon
+  const symbol = itemOf(currentCategory, itemId)?.icon ?? currentCategory?.icon
   const accountId = item?.accountId ?? data.settings.defaultAccountId
 
   return <>
@@ -134,35 +162,37 @@ function TemplateEditor({ data, item, draft, close, notify }: {
           if (!currentCategory) throw new Error('请选择分类')
           await repository.saveTemplate({
             name, type, categoryId: currentCategory.id, itemId, accountId, amountFen, fixedAmount, note: note.trim(),
-            icon: symbol,
+            icon,
           }, item?.id)
           close()
           notify('模板已保存')
         })
       }}>
         <div className="sheet-scroll field-grid">
-          <label className="field full-field">模板名称<input required maxLength={32} value={name}
-            onChange={event => setName(event.currentTarget.value)} /></label>
+          <NameWithIcon label="模板名称" name={name} setName={setName} maxLength={32}
+            icon={icon} fallback={symbol ?? 'more'} onIcon={setIcon}
+            reset={{ label: '跟随分类或项目', action: () => setIcon(undefined) }} />
           <div className="full-field">
             <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={value => { setType(value); setItemId(undefined) }} />
           </div>
-          <label className="field full-field">分类<Select value={currentCategory?.id ?? ''} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
+          <label className={currentCategory?.items?.length ? 'field' : 'field full-field'}>分类<Select value={currentCategory?.id ?? ''} onChange={event => { setCategory(event.currentTarget.value); setItemId(undefined) }}>
             {categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </Select></label>
-          {!!currentCategory?.items?.length && <label className="field full-field">项目<Select value={itemId ?? ''}
+          {!!currentCategory?.items?.length && <label className="field">项目<Select value={itemId ?? ''}
             onChange={event => setItemId(event.currentTarget.value || undefined)}>
             <option value="">不选项目</option>
             {currentCategory.items.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </Select></label>}
-          <label className="field">预设金额<input inputMode="decimal" placeholder="选填" required={fixedAmount} value={amount}
+          <label className="field full-field">预设金额<input inputMode="decimal" placeholder={fixedAmount ? '请输入金额' : '选填'} required={fixedAmount} value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
-          <label className="check-field template-fixed"><input type="checkbox" checked={fixedAmount}
-            onChange={event => setFixedAmount(event.currentTarget.checked)} />固定金额（点按即入账）</label>
+          <div className="field full-field template-mode">入账方式
+            <SwitchTabs label="入账方式" options={{
+              confirm: <><Icon name="edit" size={16} />确认后入账</>,
+              instant: <><Icon name="lightning" active size={16} />一键入账</>,
+            }}
+              value={fixedAmount ? 'instant' : 'confirm'} onChange={value => setFixedAmount(value === 'instant')} />
+          </div>
           <label className="field full-field">默认备注<input maxLength={200} value={note} onChange={event => setNote(event.currentTarget.value)} /></label>
-          <details className="full-field template-icons">
-            <summary><RecordIcon name={symbol ?? 'more'} size={24} />图标<Icon name="caret-down" size={16} /></summary>
-            <IconPicker value={symbol ?? ''} onChange={setIcon} />
-          </details>
           {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}
         </div>
         <footer className="sheet-footer">

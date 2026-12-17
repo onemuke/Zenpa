@@ -25,7 +25,7 @@ export function MonthlyReminderEditor({ item, data, today, close, notify }: {
   const [confirm, setConfirm] = useState(false)
   const categories = data.categories.filter(row => row.type === type)
   const category = categories.find(row => row.id === categoryId)
-    ?? (type === 'income' ? categories.find(row => row.name === '工资') : undefined) ?? categories[0]
+    ?? (type === 'income' ? categories.find(row => row.id === 'salary') : undefined) ?? categories[0]
 
   return <>
     <Sheet title={item ? '编辑提醒' : '新增提醒'} close={close} busy={task.busy} compact>

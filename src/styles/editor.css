@@ -158,7 +158,7 @@
   position: absolute; right: 3px; top: calc(50% + 1px); translate: 0 -50%; z-index: 1; color: var(--ink);
 }
 .sheet-heading .template-settings { margin-left: auto; background: var(--yellow); }
-.entry-template-settings {
+.sheet-scroll.entry-template-settings {
   display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1; gap: 14px; padding-top: 0;
   background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
 }
@@ -540,4 +540,9 @@
 }
 .entry-items button[aria-pressed="true"] {
   --chip-bg: var(--ink); color: var(--yellow);
+}
+
+.editor-section-title button {
+  order: 1; display: flex; align-items: center; gap: 2px; min-height: 44px; margin-block: -8px;
+  border: 0; background: transparent; color: var(--ink); font-size: .8rem; font-weight: 750;
 }

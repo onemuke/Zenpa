@@ -9,7 +9,7 @@ import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, itemOf, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
-import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, orderQuickCategories, resaleCategory, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
+import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, entryWholeDigits, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
 import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
@@ -19,11 +19,9 @@ import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { ContractChoices, EntryTemplates, EntryTemplateSheet, SaleChoices } from './EntryChoices'
+import { Categories } from './Categories'
 import { GearEditor } from './GearEditor'
 
-const entryWholeDigits = 5
-const maxEntryAmountFen = 10 ** (entryWholeDigits + 2) - 1
-const entryAmountLimit = '单笔金额最高 ' + money(maxEntryAmountFen)
 const categorySections = [
   { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
 ] as const
@@ -53,7 +51,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [noteFocused, setNoteFocused] = useState(false)
   const [imageId, setImageId] = useState(bill?.imageId)
   const [templateId, setTemplateId] = useState(preset?.templateId)
-  const [panel, setPanel] = useState<'date' | 'image-preview' | 'delete' | 'discard' | 'gear' | 'templates' | 'sale' | 'contract'>()
+  const [panel, setPanel] = useState<'date' | 'image-preview' | 'delete' | 'discard' | 'gear' | 'templates' | 'expense' | 'income' | 'sale' | 'contract'>()
   const [link, setLink] = useState<EntryLink | undefined>(() => {
     const schedule = data.settings.reminder.schedules?.find(row => row.id === preset?.scheduleId)
     return schedule && { type: 'schedule', schedule }
@@ -69,17 +67,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const imageTask = useAction()
   const { reduced } = useAnimationPreference()
 
-  const saleCategory = useMemo(() => resaleCategory(bookId), [bookId])
-  const serviceId = (bookId === MAIN_BOOK_ID ? '' : bookId + '-') + 'services'
-  const isService = (row: Category) => row.type === 'expense' && (row.id === serviceId || row.name === '订阅服务')
-  const isSale = (row: Category) => row.type === 'income' && (row.id === saleCategory.id || ['二手出售', '闲置物品', '游戏盘', '二手'].includes(row.name))
-  const categories = useMemo(() => {
-    const rows = orderQuickCategories(data.categories, [])
-    if (!rows.some(row => row.id === saleCategory.id || row.type === 'income' && row.name === saleCategory.name)) {
-      rows.push(saleCategory)
-    }
-    return rows
-  }, [data.categories, saleCategory])
+  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
+  const isService = (row: Category) => row.id === prefix + 'services'
+  const isSale = (row: Category) => row.id === prefix + 'resale'
+  const categories = data.categories
   const category = categories.find(row => row.id === categoryId)
   const type = category?.type ?? bill?.type ?? preset?.type ?? 'expense'
   const availableAccounts = useMemo(() => data.accounts.filter(row => !row.disabled || row.id === bill?.accountId),
@@ -98,7 +89,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
   const gearDirection = collected ? 'expense' : bill && data.gear.some(item => item.soldBillId === bill.id) ? 'income' : undefined
   const linkedGear = !!gearDirection || link?.type === 'purchase' || link?.type === 'sale'
-  const exceedsEntryLimit = !linkedGear && amount !== null && amount > maxEntryAmountFen && amount !== initialAmount
+  const exceedsEntryLimit = !linkedGear && amount !== null && amount > maxEntryAmountFen && amount !== bill?.amountFen
   const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
@@ -106,15 +97,18 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
     || imageId !== bill.imageId || excludeBudget !== !!bill.excludeBudget)
   const project = itemOf(category, itemId)
+  useEffect(() => {
+    if (itemId && !project) setItemId(undefined)
+  }, [itemId, project])
   const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
-  const gearKind = rawGearKind === 'vehicle' && !collected && project?.name !== '购车' && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
+  const gearKind = rawGearKind === 'vehicle' && !collected && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
   const selectedId = category?.id
   const purchaseKind = !bill && gearKindForCategory(category, bookId)
-  const gearChoice = purchaseKind === 'device' && project?.name === '电脑配件' ? 'hardware'
+  const gearChoice = purchaseKind === 'device' && itemId === 'digital-2' ? 'hardware'
     : purchaseKind !== 'vehicle' && purchaseKind
   const showContracts = category && !bill && category.type === 'expense' && (purchaseKind === 'vehicle'
-    ? project?.name === '车贷' || itemId === 'vehicle-loan'
-    : isService(category) || ['数字游戏', '学习', 'AI'].includes(category.name)
+    ? itemId === 'vehicle-loan'
+    : isService(category) || ['digital-game', 'education', 'ai'].some(id => category.id === prefix + id)
       || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId))
   const month = date.slice(0, 7)
   const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
@@ -241,7 +235,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       setItemId(undefined)
       setCategoryId(id)
       setLink(undefined)
-      if (!bill && (isService(row) || row.id === saleCategory.id || row.name === '二手出售' && isSale(row))) {
+      if (!bill && (isService(row) || isSale(row))) {
         setPanel(isService(row) ? 'contract' : 'sale')
         return
       }
@@ -336,11 +330,14 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const categoryGrid = useMemo(() => {
     const sections = gearDirection ? categorySections.filter(section => section.type === gearDirection) : bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
     return <div className="editor-category-scroll" ref={categoryList}>
-      {!!quickTemplates.length && <EntryTemplates templates={quickTemplates.slice(0, 6)} data={data}
+      {!!quickTemplates.length && <EntryTemplates templates={quickTemplates.slice(0, templateLimit)} data={data}
         busy={task.busy || imageTask.busy} select={selectTemplate} />}
       {!selectedId && task.error && <p className="form-error" role="alert">{task.error}</p>}
       {sections.map(section => <section className="editor-category-section" key={section.type}>
-        <h3 className="editor-section-title" data-type={section.type}><span>{section.label}</span></h3>
+        <h3 className="editor-section-title" data-type={section.type}><span>{section.label}</span>
+          {!bill && <button type="button" aria-label={'管理' + section.label + '分类'} disabled={task.busy || imageTask.busy}
+            onClick={() => setPanel(section.type)}>管理分类<Icon name="caret-right" size={14} /></button>}
+        </h3>
         <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
           {categories.filter(row => row.type === section.type).map(row => {
             const active = row.id === selectedId
@@ -355,7 +352,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         </div>
       </section>)}
     </div>
-  }, [bill?.source, gearDirection, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
+  }, [bill, gearDirection, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
 
   const pressKey = useEventCallback(press)
   function press(key: string) {
@@ -405,7 +402,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       }
       await repository.saveTemplate({
         name, type, categoryId: category.id, itemId, accountId: chosenAccount.id, amountFen: amount,
-        note: trimmed, icon: project?.icon, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
+        note: trimmed, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
       })
       setToast({ text: '已存为模板' })
     })
@@ -586,6 +583,21 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       </form>
     </Sheet>
     <DialogPresence settlement={settlement}>
+      {(panel === 'expense' || panel === 'income') && <Sheet key="categories" title="分类管理" fullHeight close={closePanel}>
+        <div className="sheet-scroll entry-template-settings" data-profile-section="categories">
+          <Categories data={data} initialType={panel} back={closePanel} notify={text => setToast({ text })}
+            created={id => {
+              setCategoryId(id)
+              setItemId(undefined)
+              setTemplateId(undefined)
+              setLink(undefined)
+              task.clearError()
+              closePanel()
+              focusAmount()
+            }} />
+          {toast && <div className="toast-anchor"><div className="toast" role="status">{toast.text}</div></div>}
+        </div>
+      </Sheet>}
       {panel === 'templates' && <EntryTemplateSheet key="templates" close={closePanel} templates={quickTemplates}
         data={data} busy={task.busy || imageTask.busy} select={saveQuickTemplate} />}
       {panel === 'sale' && <SaleChoices key="sale" data={data} today={today} select={selectLink} close={closePanel} direct={unlink} />}

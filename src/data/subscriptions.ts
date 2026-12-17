@@ -170,13 +170,13 @@ const presetServices: readonly (readonly [
   name: string, icon: RecordIconId, currency: Currency, period: Period, group: PresetCategoryGroup,
   amountMinor?: number, common?: boolean, categoryHint?: string,
 ])[] = [
-  ['明日方舟', 'game', 'CNY', '30d', 'game', 3000, true, '数字游戏'],
-  ['终末地', 'game', 'CNY', '30d', 'game', 3000, true, '数字游戏'],
-  ['游戏月卡', 'game', 'CNY', '30d', 'game', 3000, false, '数字游戏'],
-  ['游戏大月卡', 'game', 'CNY', '30d', 'game', 6800, false, '数字游戏'],
-  ['PlayStation Plus', 'brand-playstation', 'USD', 12, 'game', 7999, false, '数字游戏'],
-  ['Switch Online', 'brand-nintendo', 'USD', 12, 'game', 1999, false, '数字游戏'],
-  ['Steam', 'brand-steam', 'CNY', 1, 'game', undefined, false, '数字游戏'],
+  ['明日方舟', 'game', 'CNY', '30d', 'game', 3000, true, 'digital-game'],
+  ['终末地', 'game', 'CNY', '30d', 'game', 3000, true, 'digital-game'],
+  ['游戏月卡', 'game', 'CNY', '30d', 'game', 3000, false, 'digital-game'],
+  ['游戏大月卡', 'game', 'CNY', '30d', 'game', 6800, false, 'digital-game'],
+  ['PlayStation Plus', 'brand-playstation', 'USD', 12, 'game', 7999, false, 'digital-game'],
+  ['Switch Online', 'brand-nintendo', 'USD', 12, 'game', 1999, false, 'digital-game'],
+  ['Steam', 'brand-steam', 'CNY', 1, 'game', undefined, false, 'digital-game'],
   ['Claude', 'brand-claude', 'USD', 1, 'ai', 2000, true],
   ['ChatGPT', 'brand-chatgpt', 'USD', 1, 'ai', 2000, true],
   ['Google AI Pro', 'brand-gemini', 'USD', 1, 'ai', 1999],
@@ -190,19 +190,19 @@ const presetServices: readonly (readonly [
   ['YouTube', 'brand-youtube', 'USD', 1, 'media', 1399],
   ['Spotify', 'brand-spotify', 'USD', 1, 'media', 1199],
   ['Netflix', 'brand-netflix', 'USD', 1, 'media', 1549],
-  ['房贷', 'home', 'CNY', 1, 'life', undefined, true, '居住'],
-  ['车贷', 'car', 'CNY', 1, 'life', undefined, false, '养车'],
+  ['房贷', 'home', 'CNY', 1, 'life', undefined, true, 'home'],
+  ['车贷', 'car', 'CNY', 1, 'life', undefined, false, 'car'],
   ['消费分期', 'credit', 'CNY', 1, 'life'],
-  ['房租', 'home', 'CNY', 1, 'life', undefined, false, '居住'],
+  ['房租', 'home', 'CNY', 1, 'life', undefined, false, 'home'],
   ['宽带话费', 'phone', 'CNY', 1, 'life', 5900],
-  ['水电物业', 'zap', 'CNY', 1, 'life', undefined, false, '居住'],
+  ['水电物业', 'zap', 'CNY', 1, 'life', undefined, false, 'home'],
   ['健身房', 'dumbbell', 'CNY', 1, 'life'],
 ]
 
 export const subscriptionPresets: SubscriptionPreset[] = presetServices.map(
   ([name, icon, currency, period, group, amountMinor, common, categoryHint]) => ({
     name, icon, color: icon === 'phone' ? 'blue' as const : iconCatalog[icon][2],
-    currency, period, group, amountMinor, common, categoryHint: group === 'ai' ? 'AI' : categoryHint,
+    currency, period, group, amountMinor, common, categoryHint: group === 'ai' ? 'ai' : categoryHint,
   }),
 )
 

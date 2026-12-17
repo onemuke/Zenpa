@@ -12,7 +12,7 @@ export function LedgerBackButton({ back }: { back: () => void }) {
 }
 
 export function SwitchTabs<T extends string>({ label, options, value, onChange }: {
-  label: string; options: Record<T, string>; value: T; onChange: (key: T) => void
+  label: string; options: Record<T, ReactNode>; value: T; onChange: (key: T) => void
 }) {
   const { reduced } = useAnimationPreference()
   const id = useId()

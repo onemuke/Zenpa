@@ -6,27 +6,25 @@ import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
 import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
-import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
-import type { IconColor } from '../data/icon-catalog'
+import { Categories } from './Categories'
 import { createZip, readZip, type BackupFiles } from '../data/archive'
 import { createCsv } from '../data/backup'
 import { budgetPace, budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { compareReminders, defaultMonthlyTime, validReminderTime } from '../data/reminders'
 import { compactMoney, localDate } from '../data/format'
 import { imageRepository, workspaceRepository } from '../data/repository'
-import { APP_VERSION, billTypeLabels } from '../data/model'
-import type { BillType, Category, CategoryItem, MonthlyReminder, Snapshot } from '../data/model'
+import { APP_VERSION } from '../data/model'
+import type { MonthlyReminder, Snapshot } from '../data/model'
 import { getAutoBackupState, listAutoBackups, observeAutoBackup, readAutoBackupFile, writeAutoBackup, type AutoBackupFile } from '../native/auto-backup'
 import { exportBinaryFile, exportTextFile } from '../native/file-export'
 import { notificationsEnabled, notificationPermissionEvent, requestZenpaNotifications } from '../native/notifications'
 import { setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/preferences'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, Sheet, SubHeader, useAction } from '../ui/controls'
+import { Confirm, SubHeader, useAction } from '../ui/controls'
 import { Templates } from './Templates'
-import { AppearancePicker, CategoryBadge, Icon, IconPicker, RecordIcon } from '../ui/icons'
-import { P4HeroTitle, SwitchTabs } from '../ui/p4'
-import { SortableList } from '../ui/SortableList'
+import { CategoryBadge, Icon } from '../ui/icons'
+import { P4HeroTitle } from '../ui/p4'
 import { BudgetUsage } from './Budgets'
 
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
@@ -98,10 +96,11 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
 function MonthlyBudget({ data, today, open }: { data: Snapshot; today: string; open: () => void }) {
   const privacy = usePrivacyMode()
   const month = today.slice(0, 7)
-  const budget = budgetsForMonth(data.budgets, month).find(row => !row.categoryId)
+  const budgets = budgetsForMonth(data.budgets, month)
+  const budget = budgets.find(row => !row.categoryId)
   if (!budget) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
     <span className="record-icon"><Icon name="gauge" /></span>
-    <span className="row-copy"><strong>设置本月预算</strong></span>
+    <span className="row-copy"><strong>{budgets.length ? '本月分类预算 · ' + budgets.length + ' 项' : '设置本月预算'}</strong></span>
     <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
@@ -115,76 +114,6 @@ function MonthlyBudget({ data, today, open }: { data: Snapshot; today: string; o
     </span>
     <BudgetUsage usage={usage} />
   </button>
-}
-
-function Categories({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
-  const repository = useRepository()
-  const [type, setType] = useState<BillType>('expense')
-  const [editing, setEditing] = useState<Category | 'new' | null>(null)
-  const task = useAction()
-  const rows = data.categories.filter(row => row.type === type)
-  return (
-    <>
-      <SubHeader title="分类管理" back={back} action={<button type="button" aria-label="新增分类"
-        className="icon-button" onClick={() => setEditing('new')}><Icon name="plus" size={21} /></button>}>
-        <SwitchTabs label="收支类型" options={billTypeLabels} value={type} onChange={setType} />
-      </SubHeader>
-      <SortableList key={type} items={rows} busy={task.busy}
-        move={(row, distance) => void task.run(() => repository.moveCategory(row, distance))}>
-        {row => <button type="button" className="record-row" onClick={() => setEditing(row)}>
-          <CategoryBadge category={row} />
-          <span className="row-copy"><strong>{row.name}</strong>{!!row.items?.length && <small>{row.items.length} 个项目</small>}</span>
-        </button>}
-      </SortableList>
-      {task.error && <p className="form-error" role="alert">{task.error}</p>}
-      <DialogPresence>{editing && <CategoryEditor key="category" item={editing === 'new' ? undefined : editing} type={type} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
-    </>
-  )
-}
-
-function CategoryEditor({ item, type, close, notify }: { item?: Category; type: BillType; close: () => void; notify: (value: string) => void }) {
-  const repository = useRepository()
-  const [name, setName] = useState(item?.name ?? '')
-  const [icon, setIcon] = useState(() => resolveIcon(item, categoryIconFallback(type)).id)
-  const [color, setColor] = useState<IconColor | undefined>(item?.color)
-  const [items, setItems] = useState(item?.items ?? [])
-  const [draft, setDraft] = useState<CategoryItem>()
-  const [confirm, setConfirm] = useState(false)
-  const task = useAction()
-  return (
-    <>
-      <Sheet title={item ? '编辑分类' : '新增分类'} close={close} compact busy={task.busy}>
-        <form className="sheet-form" onSubmit={event => {
-          event.preventDefault()
-          void task.run(async () => { await repository.saveCategory({ name, icon, color, type, items: type === 'expense' ? items : undefined }, item?.id); close(); notify('分类已保存') })
-        }}>
-          <div className="sheet-scroll field-grid">
-            <label className="field full-field">名称<input required maxLength={24} value={name} onChange={event => setName(event.currentTarget.value)} /></label>
-            {type === 'expense' && <section className="full-field category-items">
-              <strong>常用项目</strong>
-              <div className="item-chips">
-                {items.map(row => <button type="button" key={row.id} onClick={() => setDraft(row)}>
-                  {row.icon && <RecordIcon name={row.icon} size={22} />}<span>{row.name}</span>
-                </button>)}
-                <button type="button" onClick={() => setDraft({ id: '', name: '' })}><Icon name="plus" size={16} />添加项目</button>
-              </div>
-            </section>}
-            <div className="full-field"><AppearancePicker value={icon} color={color} onIcon={setIcon} onColor={setColor} /></div>
-            {task.error && <p className="form-error full-field" role="alert">{task.error}</p>}
-          </div>
-          <footer className="sheet-footer">
-            {item && <button type="button" className="icon-button danger-text" aria-label="删除分类" disabled={task.busy}
-              onClick={() => setConfirm(true)}><Icon name="delete" size={20} /></button>}
-            <button className="primary-button" type="submit" disabled={task.busy}>{task.busy ? '保存中…' : '保存分类'}</button>
-          </footer>
-        </form>
-      </Sheet>
-      <DialogPresence>{draft && <ItemEditor key="item" draft={draft} items={items} close={() => setDraft(undefined)}
-        update={rows => { setItems(rows); setDraft(undefined) }} />}</DialogPresence>
-      <DialogPresence>{item && confirm && <Confirm key="category-delete" title={`删除「${item.name}」？`} description="该分类将从分类列表移除。"
-        actionLabel="删除分类" close={() => setConfirm(false)} action={async () => { await repository.deleteCategory(item); close(); notify('分类已删除') }} />}</DialogPresence>
-    </>
-  )
 }
 
 function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () => void; notify: (value: string) => void; importCsv: () => void }) {
@@ -351,7 +280,7 @@ function Settings({ data, back, notify }: { data: Snapshot; back: () => void; no
       <section className="card settings-card settings-group" aria-labelledby="entry-settings-title">
         <h2 id="entry-settings-title" className="manage-label">记账偏好</h2>
         <label className="setting-toggle">
-          <span><strong>推荐历史备注</strong></span>
+          <span><strong>推荐历史备注</strong><small>填写备注时，推荐同分类用过的内容</small></span>
           <input type="checkbox" role="switch" checked={data.settings.suggestionsEnabled} disabled={task.busy}
             onChange={event => {
               const enabled = event.currentTarget.checked
@@ -359,7 +288,7 @@ function Settings({ data, back, notify }: { data: Snapshot; back: () => void; no
             }} />
         </label>
         <button className="setting-toggle" type="button" onClick={() => setFxOpen(true)}>
-          <strong>外币汇率</strong><Icon name="caret-right" size={17} />
+          <span><strong>外币汇率</strong><small>用于外币契约的人民币折算</small></span><Icon name="caret-right" size={17} />
         </button>
       </section>
       <section className="card settings-card settings-group" aria-labelledby="display-title">
@@ -487,44 +416,4 @@ function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: stri
     <DialogPresence>{editing && <MonthlyReminderEditor key={editing === 'new' ? 'new' : editing.id}
       item={editing === 'new' ? undefined : editing} data={data} today={today} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
   </section>
-}
-
-function ItemEditor({ draft, items, close, update }: {
-  draft: CategoryItem; items: CategoryItem[]; close: () => void; update: (items: CategoryItem[]) => void
-}) {
-  const [name, setName] = useState(draft.name)
-  const [icon, setIcon] = useState(draft.icon)
-  const [confirm, setConfirm] = useState(false)
-  const duplicate = items.some(row => row.id !== draft.id && row.name === name.trim())
-  return <>
-    <Sheet title={draft.id ? '编辑项目' : '添加项目'} close={close} compact>
-      <form className="sheet-form" onSubmit={event => {
-        event.preventDefault()
-        if (!name.trim() || duplicate) return
-        const row = { ...draft, name: name.trim(), icon }
-        update(draft.id ? items.map(item => item.id === draft.id ? row : item)
-          : [...items, { ...row, id: crypto.getRandomValues(new Uint32Array(4)).join('-') }])
-      }}>
-        <div className="sheet-scroll field-grid">
-          <label className="field full-field">项目名称<input required maxLength={16} value={name}
-            onChange={event => setName(event.currentTarget.value)} /></label>
-          {duplicate && <p className="form-error full-field">项目名称已存在</p>}
-          <div className="full-field item-chips">
-            <button type="button" aria-pressed={!icon} onClick={() => setIcon(undefined)}>仅文字</button>
-            {icon && <button type="button" aria-pressed="true" onClick={() => setIcon(undefined)}>
-              <RecordIcon name={icon} size={24} />{resolveIcon({ icon }).label}<Icon name="close" size={16} />
-            </button>}
-          </div>
-          <div className="full-field"><IconPicker value={icon ?? ''} onChange={setIcon} /></div>
-        </div>
-        <footer className="sheet-footer">
-          {draft.id && <button type="button" className="icon-button danger-text" aria-label="删除项目"
-            onClick={() => setConfirm(true)}><Icon name="delete" size={20} /></button>}
-          <button type="submit" className="primary-button" disabled={!name.trim() || duplicate}>完成</button>
-        </footer>
-      </form>
-    </Sheet>
-    <DialogPresence>{confirm && <Confirm key="remove" title={'删除「' + draft.name + '」？'} description="保存分类后生效。"
-      actionLabel="删除项目" close={() => setConfirm(false)} action={async () => update(items.filter(row => row.id !== draft.id))} />}</DialogPresence>
-  </>
 }

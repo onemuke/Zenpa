@@ -58,13 +58,6 @@ button.setting-toggle { background: transparent; border: 0; border-top: 1px soli
   background: var(--yellow-soft); border: var(--outline); border-radius: 0; font-variant-numeric: tabular-nums;
 }
 
-.template-fixed { align-self: end; }
-.template-icons { background: white; border: var(--outline); padding: 0 9px; font-size: .875rem; }
-.template-icons summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
-.template-icons summary > svg:last-child { margin-left: auto; }
-.template-icons[open] summary > svg:last-child { rotate: 180deg; }
-.template-icons .icon-selection { padding-block: 4px; }
-
 .icon-badge { flex: none; display: inline-grid; place-items: center; vertical-align: middle; }
 .icon-badge svg { display: block; }
 .icon-badge[data-custom="true"] { background-color: #fffaf0; }

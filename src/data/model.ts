@@ -101,9 +101,6 @@ export interface Category extends IconAppearance {
   name: string
   type: BillType
   order: number
-  quickPinned?: boolean
-  quickHidden?: boolean
-  quickOrder?: number
 }
 
 export interface Account extends IconAppearance {
