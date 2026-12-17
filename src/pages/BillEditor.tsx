@@ -8,12 +8,13 @@ import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/form
 import { dueReminderDate, pendingMonth } from '../data/reminders'
 import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
-import { StoredImage, useImagePicker } from '../ui/StoredImage'
+import { useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
-import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
-import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
+import type { AmountAction } from '../ui/AmountKeys'
+import { BillAmountPanel, ExcludeBudgetTab } from '../ui/BillAmountPanel'
+import { BillDateSheet } from '../ui/BillDateSheet'
 import { DialogPresence, entryMotion, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
 import { Confirm, Sheet, useAction, useEventCallback } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
@@ -79,10 +80,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const quickTemplates = useMemo(() => bill ? [] : entryTemplates(data), [bill, data])
   const chosenAccount = availableAccounts.find(row => row.id === accountId)
     ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
-  const categoryLabel = useMemo(() => category && <div className="entry-category-label">
-    <CategoryBadge category={category} size={29} className="editor-category-icon" />
-    <strong>{category.name}</strong>
-  </div>, [category])
   const amount = evaluateAmountExpression(expression)
   const savedTemplate = bill && data.templates.find(row => row.type === type && row.categoryId === category?.id
     && row.itemId === itemId && row.accountId === chosenAccount?.id && row.note === note.trim()
@@ -91,7 +88,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const gearDirection = collected ? 'expense' : bill && data.gear.some(item => item.soldBillId === bill.id) ? 'income' : undefined
   const linkedGear = !!gearDirection || link?.type === 'purchase' || link?.type === 'sale'
   const exceedsEntryLimit = !linkedGear && amount !== null && amount > maxEntryAmountFen && amount !== bill?.amountFen
-  const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
   const changed = bill && (itemId !== bill.itemId || type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
@@ -480,114 +476,83 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           initial={reduced ? false : { y: '100%' }}
           animate={{ y: '0%' }} exit={{ y: '100%' }}
           transition={{ duration: reduced ? 0 : panelDuration }}>
-          {hasTabs && <div key={'tabs-' + category.id} className="editor-tabs" role="group" aria-label="记账附加项">
-            {!bill && (link ? <div className="editor-tab editor-tab-group" data-kind={link.type}>
-              {link.type === 'schedule' ? <span className="editor-tab-main"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
-                : <button type="button" className="editor-tab-main"
-                  onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
-                  <Icon name="check-circle" size={14} active /><span>{linkLabel}</span>
+          <BillAmountPanel
+            type={type}
+            category={category}
+            context={gearKind && !changed ? (collected ? <small>已加入装备库</small>
+              : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
+                onClick={() => setPanel('gear')}>加入装备库</button>) : undefined}
+            expression={expression}
+            amountAction={amountAction}
+            amountField={amountField}
+            autoFocusAmount={!!bill || !!preset}
+            onFocusAmount={focusAmount}
+            tabs={hasTabs && <div key={'tabs-' + category.id} className="editor-tabs" role="group" aria-label="记账附加项">
+              {!bill && (link ? <div className="editor-tab editor-tab-group" data-kind={link.type}>
+                {link.type === 'schedule' ? <span className="editor-tab-main"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
+                  : <button type="button" className="editor-tab-main"
+                    onClick={() => setPanel(link.type === 'sale' ? 'sale' : link.type === 'purchase' ? 'gear' : 'contract')}>
+                    <Icon name="check-circle" size={14} active /><span>{linkLabel}</span>
+                  </button>}
+                <button type="button" className="editor-tab-close" aria-label="取消关联" onClick={unlink}>
+                  <Icon name="close" size={13} />
+                </button>
+              </div> : <>
+                {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
+                  onClick={() => selectLink({ type: 'schedule', schedule })}>
+                  <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + displayMoney(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
+                </button>)}
+                {isSale(category) && <button type="button" className="editor-tab editor-tab-gear" onClick={() => setPanel('sale')}>
+                  <Icon name="game" size={14} /><span>选择出售装备</span>
                 </button>}
-              <button type="button" className="editor-tab-close" aria-label="取消关联" onClick={unlink}>
-                <Icon name="close" size={13} />
-              </button>
-            </div> : <>
-              {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
-                onClick={() => selectLink({ type: 'schedule', schedule })}>
-                <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + displayMoney(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
-              </button>)}
-              {isSale(category) && <button type="button" className="editor-tab editor-tab-gear" onClick={() => setPanel('sale')}>
-                <Icon name="game" size={14} /><span>选择出售装备</span>
-              </button>}
-              {gearChoice && <button type="button" className="editor-tab editor-tab-gear" disabled={imageTask.busy} onClick={() => setPanel('gear')}>
-                <Icon name={gearChoice === 'game' ? 'game' : 'plus'} size={14} /><span>加入装备库</span>
-              </button>}
-              {showContracts && <button type="button" className="editor-tab editor-tab-contract" onClick={() => setPanel('contract')}>
-                <Icon name="receipt" size={14} /><span>选择契约</span>
-              </button>}
-            </>)}
-            {showExcludeBudget && <button type="button" className="editor-tab editor-tab-budget" aria-pressed={excludeBudget}
-              aria-label={excludeBudget ? '已不计预算' : '不计预算'}
-              onClick={() => { triggerFeedback('select'); setExcludeBudget(value => !value) }}>
-              <Icon name={excludeBudget ? 'check-circle' : 'gauge'} active={excludeBudget} size={14} />
-              <span>不计预算</span>
-            </button>}
-            {balance !== undefined && !bill && <small className="editor-tab editor-tab-status" data-over={balance < 0n}>
-              <span>{balance < 0n ? '超预算' : '余'}</span>
-              <b>{displayMoney(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
-            </small>}
-          </div>}
-          <div className="editor-amount-row">
-            <div className="editor-context">
-              {(!gearKind || changed) && categoryLabel}
-              {gearKind && !changed && (collected ? <small>已加入装备库</small>
-                : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
-                  onClick={() => setPanel('gear')}>加入装备库</button>)}
-            </div>
-            <div className="editor-amount" data-empty={!expression || undefined} data-type={type} data-long={displayAmount.length > 7}>
-              <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>
-              <div className="editor-amount-field" onClick={focusAmount}>
-                <div className="editor-amount-display" aria-hidden="true">
-                  <AmountDigits value={displayAmount} feedback={amountAction} />
-                </div>
-                <input ref={amountField} aria-label="金额" inputMode="none" readOnly autoFocus={!!bill || !!preset}
-                  value={expression} placeholder="0.00" />
-              </div>
-            </div>
-          </div>
-          {!!projects.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
-            {projects.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
-              ref={itemId === item.id ? revealProject : undefined}
-              onClick={() => {
-                triggerFeedback('select')
-                if (purchaseKind === 'vehicle' && (link?.type === 'renew' || link?.type === 'subscribe')) setLink(undefined)
-                setItemId(itemId === item.id ? undefined : item.id)
-                setTemplateId(undefined)
-              }}>
-              {item.icon && <RecordIcon name={item.icon} size={22} />}<span>{item.name}</span>
-            </button>)}
-          </div>}
-          {hasQuickAmounts && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="常用金额">
-            {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
-              onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</button>)}
-          </div>}
-          <div className="editor-note-strip">
-            <Icon name="edit" size={19} />
-            <input ref={noteField} className="editor-note" aria-label="备注" placeholder="备注" value={note}
-              maxLength={200} autoComplete="off" enterKeyHint="done"
-              onFocus={() => setNoteFocused(true)} onBlur={() => setNoteFocused(false)}
-              onKeyDown={event => {
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                event.preventDefault()
-                event.currentTarget.blur()
-                focusAmount()
-              }}
-              onChange={event => setNote(event.currentTarget.value)} />
-            {imageId ? <button type="button" className="editor-image-button" disabled={imageTask.busy}
-              aria-label="查看图片备注" onClick={() => setPanel('image-preview')}>
-              <StoredImage imageId={imageId} alt="" />
-            </button> : <div className="editor-image-actions">
-              <label className="upload-field">
-                <Icon name="image" size={20} />
-                <input type="file" accept="image/*" aria-label="从相册选择图片"
-                  disabled={task.busy || imageTask.busy} onChange={pickImage} />
-              </label>
-              <label className="upload-field">
-                <Icon name="camera" size={20} />
-                <input type="file" accept="image/*" capture="environment" aria-label="拍照"
-                  disabled={task.busy || imageTask.busy} onChange={pickImage} />
-              </label>
+                {gearChoice && <button type="button" className="editor-tab editor-tab-gear" disabled={imageTask.busy} onClick={() => setPanel('gear')}>
+                  <Icon name={gearChoice === 'game' ? 'game' : 'plus'} size={14} /><span>加入装备库</span>
+                </button>}
+                {showContracts && <button type="button" className="editor-tab editor-tab-contract" onClick={() => setPanel('contract')}>
+                  <Icon name="receipt" size={14} /><span>选择契约</span>
+                </button>}
+              </>)}
+              {showExcludeBudget && <ExcludeBudgetTab active={excludeBudget} toggle={() => setExcludeBudget(value => !value)} />}
+              {balance !== undefined && !bill && <small className="editor-tab editor-tab-status" data-over={balance < 0n}>
+                <span>{balance < 0n ? '超预算' : '余'}</span>
+                <b>{displayMoney(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
+              </small>}
             </div>}
-          </div>
-          {hasSuggestions && <m.div className="editor-suggestions note-suggestions" role="group" aria-label="备注推荐"
-            initial={reduced ? false : { opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduced ? 0 : .15 }}>
-            {suggestions.map(text => <button type="button" key={text} title={text} tabIndex={-1}
-              onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}
-              onClick={() => setNote(text)}><span>{text}</span></button>)}
-          </m.div>}
-          {(task.error || imageTask.error) && <p className="form-error" role="alert">{task.error || imageTask.error}</p>}
-          <AmountKeys press={pressKey} busy={task.busy} date={billDateLabel(date)} calculate={needsCalculation}
-            canComplete={!imageTask.busy && !!expression} />
+            beforeNote={<>
+              {!!projects.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
+                {projects.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
+                  ref={itemId === item.id ? revealProject : undefined}
+                  onClick={() => {
+                    triggerFeedback('select')
+                    if (purchaseKind === 'vehicle' && (link?.type === 'renew' || link?.type === 'subscribe')) setLink(undefined)
+                    setItemId(itemId === item.id ? undefined : item.id)
+                    setTemplateId(undefined)
+                  }}>
+                  {item.icon && <RecordIcon name={item.icon} size={22} />}<span>{item.name}</span>
+                </button>)}
+              </div>}
+              {hasQuickAmounts && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="常用金额">
+                {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
+                  onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</button>)}
+              </div>}
+            </>}
+            note={note}
+            noteField={noteField}
+            onNoteChange={setNote}
+            onNoteFocusChange={setNoteFocused}
+            onNoteDone={focusAmount}
+            suggestions={suggestions}
+            imageId={imageId}
+            imageBusy={imageTask.busy}
+            onPickImage={pickImage}
+            onPreviewImage={() => setPanel('image-preview')}
+            error={task.error || imageTask.error}
+            date={date}
+            busy={task.busy}
+            needsCalculation={needsCalculation}
+            canComplete={!imageTask.busy && !!expression}
+            onPressKey={pressKey}
+          />
         </m.section>}</AnimatePresence>
         {!category && imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
         <AnimatePresence>{toast && <m.div className="toast editor-toast" {...(!reduced && feedbackMotion)}>

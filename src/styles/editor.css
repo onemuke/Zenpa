@@ -3,7 +3,8 @@
 }
 .sheet.full-sheet[data-keyboard] { --sheet-gap: 0px; }
 .full-sheet .sheet-surface { height: 100%; max-height: 100%; }
-.full-sheet .sheet-surface::before { content: none; }
+.full-sheet .sheet-surface::before, .headless-sheet .sheet-surface::before { content: none; }
+.sheet.headless-sheet { border: 0; box-shadow: none; background: transparent; overflow: visible; }
 .full-sheet { transform-origin: 50% 100%; }
 /* 释放模态锁后只保留退场画面，撤销按钮在画面上方。 */
 :root[data-reduced-motion="false"] .sheet[data-settlement] { display: block; pointer-events: none; z-index: 5; }
@@ -241,9 +242,11 @@
 :root[data-reduced-motion="true"] .editor-tab { animation: none; transition: none; }
 .editor-amount[data-long="true"] { font-size: clamp(1.1rem, 5.6vw, 1.65rem); }
 .editor-amount-panel {
+  --editor-income: #125237;
   position: relative; isolation: isolate; flex: none; min-width: 0; z-index: 1;
   padding: 9px clamp(12px, 4vw, 22px) max(10px, var(--safe-bottom));
   border-top: 3px solid var(--ink); background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
+  font-variant-numeric: tabular-nums;
 }
 .editor-amount-panel::after {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
@@ -353,8 +356,6 @@
 }
 .amount-digits { position: relative; }
 .amount-digits > span { display: inline-block; }
-.quick-bill-amount .amount-digits { display: inline-block; max-width: 100%; }
-.quick-bill-amount .amount-digits::after { color: var(--ink); right: 0; }
 .amount-digits[data-action="type"] > span { animation: digit-in 125ms ease-out; }
 .amount-digits[data-action="erase"] > span { animation: digit-return 105ms ease-out; }
 .amount-digits[data-action="erase"]::after {
@@ -515,14 +516,16 @@
 @media (min-width: 640px) {
   .statements-page { padding-inline: 22px; }
   .sheet.full-sheet { --sheet-gap: 32px; height: min(840px, calc(100dvh - var(--sheet-gap))); }
+  .sheet.headless-sheet { border: 0; box-shadow: none; }
+  .headless-sheet .editor-amount-panel { border: 2px solid var(--ink); border-top-width: 3px; box-shadow: 5px 5px 0 var(--ink); }
 }
 @media (max-width: 639px) {
   .bottom-nav { width: 100%; border-inline: 0; }
 }
 @media (max-height: 510px) {
-  .full-sheet:has(.editor-note:focus) .editor-keypad { display: none; }
+  :is(.full-sheet, .headless-sheet):has(.editor-note:focus) .editor-keypad { display: none; }
 }
-.full-sheet[data-keyboard] .editor-keypad { display: none; }
+:is(.full-sheet, .headless-sheet)[data-keyboard] .editor-keypad { display: none; }
 
 .item-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 3px 6px; }
 .item-chips button {

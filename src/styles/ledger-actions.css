@@ -139,16 +139,3 @@
 :root[data-reduced-motion="true"] .ledger-swipe-face,
 :root[data-reduced-motion="true"] .ledger-swipe-actions { transition: none; }
 .quick-bill-edit { display: grid; gap: 12px; background: var(--yellow-soft); }
-.quick-bill-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.quick-bill-identity strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quick-bill-identity small { flex: none; font-weight: 750; }
-.quick-bill-edit:has(.quick-bill-heading) { grid-template-columns: minmax(0, 1fr); }
-.quick-bill-heading {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: var(--outline);
-  padding-bottom: 5px;
-}
-.quick-bill-date { flex: none; padding-inline: 8px; border-radius: 0; white-space: nowrap; }
-.quick-bill-amount {
-  min-width: 0; padding: 4px 6px 4px 0; text-align: right; overflow-wrap: anywhere;
-  font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums;
-}

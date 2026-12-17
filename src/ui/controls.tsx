@@ -64,9 +64,9 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
 
 export const BillToastTarget = createContext<((node: HTMLDivElement | null) => void) | null>(null)
 
-export function Sheet({ title, close, confirm, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false }: {
+export function Sheet({ title, close, confirm, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false, headless = false }: {
   title: string; close: () => void; confirm?: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode
-  busy?: boolean; compact?: boolean; fullHeight?: boolean; variants?: Variants
+  busy?: boolean; compact?: boolean; fullHeight?: boolean; headless?: boolean; variants?: Variants
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headingId = useId()
@@ -103,7 +103,7 @@ export function Sheet({ title, close, confirm, onBack, children, headingAction, 
       focusFrame = requestAnimationFrame(() => {
         const field = document.activeElement
         if (field instanceof HTMLElement && element.contains(field) &&
-            field.matches('input:not([readonly]), textarea, [contenteditable="true"]') && field.closest('.sheet-scroll, .editor-form')) {
+            field.matches('input:not([readonly]), textarea, [contenteditable="true"]') && field.closest('.sheet-scroll, .editor-form, .editor-amount-panel')) {
           field.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }
       })
@@ -132,9 +132,12 @@ export function Sheet({ title, close, confirm, onBack, children, headingAction, 
     if (reduced || (!posting && !element?.open)) finishExit()
   }, [finishExit, present, posting, reduced])
 
+  const showHeading = !fullHeight && !headless
+  const className = ['sheet', fullHeight ? 'full-sheet' : compact ? 'compact-sheet' : '', headless ? 'headless-sheet' : ''].filter(Boolean).join(' ')
+
   return (
-    <m.dialog ref={dialog} className={fullHeight ? 'sheet full-sheet' : compact ? 'sheet compact-sheet' : 'sheet'}
-      aria-labelledby={fullHeight ? undefined : headingId} aria-label={fullHeight ? title : undefined} aria-modal="true"
+    <m.dialog ref={dialog} className={className}
+      aria-labelledby={showHeading ? headingId : undefined} aria-label={showHeading ? undefined : title} aria-modal="true"
       inert={!present} data-settlement={posting || undefined}
       data-sheet-state={present ? 'open' : 'closing'} variants={reduced ? sheetMotion : variants ?? (fullHeight ? editorMotion : sheetMotion)} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : posting === 'burst' && fullHeight ? 'posted' : 'closing'}
@@ -143,7 +146,7 @@ export function Sheet({ title, close, confirm, onBack, children, headingAction, 
       onCancel={event => { event.preventDefault(); if (present) back() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>
-        {!fullHeight && <header className={confirm ? 'sheet-heading date-heading' : 'sheet-heading'}>
+        {showHeading && <header className={confirm ? 'sheet-heading date-heading' : 'sheet-heading'}>
           {confirm && <button type="button" onClick={close}>取消</button>}
           <h2 id={headingId}>{title}</h2>
           {headingAction}
