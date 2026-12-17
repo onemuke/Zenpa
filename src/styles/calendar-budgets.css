@@ -110,7 +110,7 @@
 .calendar-totals small { font-size: 70%; line-height: 1; }
 .calendar-totals[data-balance="positive"] span:last-child strong { color: #63dd92; }
 .calendar-totals[data-balance="negative"] span:last-child strong { color: #ff8273; }
-.calendar-swipe { touch-action: pan-y pinch-zoom; }
+.calendar-swipe { touch-action: pan-y; }
 :is(.calendar-swipe, .sun-calendar) .subscription-calendar-week small:nth-last-child(-n+2) { background: none; color: var(--yellow); }
 .calendar-page .subscription-calendar-grid { grid-auto-rows: clamp(55px, 15.8cqi, 74px); }
 .calendar-page .subscription-calendar-grid button {

@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
@@ -58,6 +59,13 @@ public class MainActivity extends BridgeActivity {
 
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(getColor(R.color.zenpa_yellow));
+        webView.setHapticFeedbackEnabled(false);
+        webView.setSoundEffectsEnabled(false);
+        WebSettings settings = webView.getSettings();
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setTextZoom(100);
+        disableForceDark(settings);
         View container = (View) webView.getParent();
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         container.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -76,6 +84,15 @@ public class MainActivity extends BridgeActivity {
                 .build();
         });
         ViewCompat.requestApplyInsets(container);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void disableForceDark(WebSettings settings) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            settings.setAlgorithmicDarkeningAllowed(false);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            settings.setForceDark(WebSettings.FORCE_DARK_OFF);
+        }
     }
 
     private void syncInsets(WebView webView) {

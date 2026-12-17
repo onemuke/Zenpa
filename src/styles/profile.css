@@ -157,7 +157,10 @@
   min-height: 48px; padding: 4px 9px; gap: 10px; font-weight: 850;
 }
 .profile-links .profile-entry:nth-child(even) { background: #fff5cc; }
-.profile-links .profile-entry:is(:hover, :active, [data-pressing]) { background: var(--yellow-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .profile-links .profile-entry:hover { background: var(--yellow-soft); }
+}
+.profile-links .profile-entry:is(:active, [data-pressing]) { background: var(--yellow-soft); }
 .profile-entry .record-icon {
   width: 31px; height: 31px; rotate: -4deg; border-radius: 0;
   border: var(--outline); box-shadow: 2px 2px var(--ink); background: var(--yellow); color: var(--ink);

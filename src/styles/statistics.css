@@ -252,8 +252,10 @@ button.stats-radar-label:focus-visible { outline: 2px solid var(--ink); outline-
 .stats-popup[data-below] + .stats-popup-tip { top: calc(var(--point-y) + 1px); border-color: transparent; border-bottom-color: var(--ink); }
 .stats-popup-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; color: var(--yellow); }
 .stats-popup-heading .icon-button { border: 0; border-radius: 0; background: var(--ink); color: white; box-shadow: none; }
-.stats-popup-heading .icon-button:hover { color: var(--ink); background: var(--yellow); }
-.stats-popup-bill:hover { background: #ffffff1c; }
+@media (hover: hover) and (pointer: fine) {
+  .stats-popup-heading .icon-button:hover { color: var(--ink); background: var(--yellow); }
+  .stats-popup-bill:hover { background: #ffffff1c; }
+}
 .stats-popup button:focus-visible { outline-color: var(--yellow); outline-offset: -2px; }
 .stats-popup-bill {
   display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 5px;
@@ -274,7 +276,9 @@ button.stats-radar-label:focus-visible { outline: 2px solid var(--ink); outline-
   width: calc(100% - 4px); min-height: 57px; padding: 5px 7px; border: 2.5px solid var(--ink); border-radius: 2px;
   box-shadow: 3px 3px var(--ink); background: linear-gradient(103deg, #fff5c4, white 53%); text-align: left;
 }
-.stats-rank-row:hover { background: #fffbec; }
+@media (hover: hover) and (pointer: fine) {
+  .stats-rank-row:hover { background: #fffbec; }
+}
 .stats-rank-row:is(:active, [data-pressing]) { translate: var(--press-offset); box-shadow: 1px 1px var(--ink); }
 .stats-rank-index {
   display: grid; place-items: center; min-width: 24px; min-height: 29px; padding: 1px 3px; transform: skewX(-8deg);

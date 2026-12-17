@@ -77,11 +77,17 @@
   position: relative; box-shadow: 2px 3px var(--ink);
   background: linear-gradient(90deg, #fff2bc, #fffbed 22%);
 }
-.statement-table tbody tr:is([data-current="true"], :hover) { background: #ffed7d; }
+.statement-table tbody tr[data-current="true"] { background: #ffed7d; }
 .statement-table [data-sign="positive"] { color: #115f3c; }
 .statement-table [data-sign="negative"] { color: #a6261c; }
-.statement-table tbody tr:is([data-current="true"], :hover) th {
+.statement-table tbody tr[data-current="true"] th {
   background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .statement-table tbody tr:hover { background: #ffed7d; }
+  .statement-table tbody tr:hover th {
+    background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
+  }
 }
 .statement-table :is(th, td) { padding: 6px 3px; text-align: left; }
 .statement-table th:first-child { width: 60px; padding-left: 6px; padding-right: 2px; }

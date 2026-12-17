@@ -61,7 +61,7 @@
 .ledger-screen {
   position: relative; overflow: clip;
   border-radius: min(11%, 38px) / min(21%, 44px); border: 3px solid #171a16;
-  touch-action: pan-y pinch-zoom; user-select: none;
+  touch-action: pan-y; user-select: none;
   background: var(--glass);
   box-shadow: 0 -1.5px 0 2px #262821, 0 1px 0 2px #75766c, 0 0 0 3.5px #35372f;
 }
@@ -362,7 +362,7 @@
 .ledger-broadcast button:focus-visible { outline: 2px solid var(--broadcast-accent); outline-offset: -3px; }
 .ledger-broadcast .broadcast-record {
   flex: 1; justify-content: space-between; gap: 6px;
-  padding-block: 4px; text-align: left; touch-action: pan-y pinch-zoom;
+  padding-block: 4px; text-align: left; touch-action: pan-y;
 }
 .broadcast-copy {
   flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere;
