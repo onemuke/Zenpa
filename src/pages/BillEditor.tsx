@@ -10,7 +10,7 @@ import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
-import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, entryWholeDigits, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
+import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import { AmountDigits, AmountKeys, type AmountAction } from '../ui/AmountKeys'
 import { BillDateSheet, billDateLabel } from '../ui/BillDateSheet'
@@ -57,7 +57,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     const schedule = data.settings.reminder.schedules?.find(row => row.id === preset?.scheduleId)
     return schedule && { type: 'schedule', schedule }
   })
-  const [replaceAmount, setReplaceAmount] = useState(!!preset?.amountFen)
+  const [replaceAmount, setReplaceAmount] = useState(!!initialAmount)
   const [toast, setToast] = useState<{ text: string }>()
   const amountField = useRef<HTMLInputElement>(null)
   const noteField = useRef<HTMLInputElement>(null)
@@ -375,7 +375,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     }
     task.clearError()
     focusAmount()
-    const next = appendAmountKey(replaceAmount && /^[0-9.]$/.test(key) ? '' : expression, key, linkedGear ? 8 : entryWholeDigits)
+    const next = key === 'clear' ? '' : appendAmountKey(replaceAmount && /^[0-9.]$/.test(key) ? '' : expression, key, 8)
     setReplaceAmount(false)
     if (next === expression) return
     setAmountAction(key === 'Backspace' ? { action: 'erase', removed: expression.slice(-1) } : { action: 'type' })
@@ -454,7 +454,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         <header className="editor-header">
           <button type="button" className="editor-tool" aria-label="返回"
             disabled={task.busy || imageTask.busy} onClick={() => { if (!back()) requestClose() }}><Icon name="arrow-left" size={22} /></button>
-          <h2 className="editor-title">{bill ? '编辑账单' : '记一笔'}</h2>
+          <h2 className="editor-title">{bill ? '编辑账单' : '记一笔'}{changed && <span className="editor-dirty" role="status" aria-label="有未保存的修改" />}</h2>
           {bill ? <div className="editor-actions">
             <button type="button" className="editor-tool" aria-label={savedTemplate ? '已存为模板' : '存为模板'}
               title={savedTemplate ? '已存为模板 · ' + savedTemplate.name : '存为模板'} data-saved={!!savedTemplate}
@@ -518,11 +518,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           </div>}
           <div className="editor-amount-row">
             <div className="editor-context">
-              {!gearKind && !changed && categoryLabel}
+              {(!gearKind || changed) && categoryLabel}
               {gearKind && !changed && (collected ? <small>已加入装备库</small>
                 : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
                   onClick={() => setPanel('gear')}>加入装备库</button>)}
-              {changed && <small className="editor-dirty" role="status" aria-label="有未保存的修改">未保存</small>}
             </div>
             <div className="editor-amount" data-empty={!expression || undefined} data-type={type} data-long={displayAmount.length > 7}>
               <span aria-hidden="true">{type === 'income' ? '+¥' : '¥'}</span>

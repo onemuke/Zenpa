@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { inputAmount } from '../data/format'
-import type { Bill } from '../data/model'
+import { itemOf, billTypeLabels, type Bill, type Snapshot } from '../data/model'
 import { appendAmountKey, evaluateAmountExpression } from '../data/quick-entry'
 import { AmountDigits, AmountKeys, type AmountAction } from './AmountKeys'
 import { BillDateSheet, billDateLabel } from './BillDateSheet'
 import { DialogPresence, quickEditMotion } from './animation'
 import { Sheet, useAction, useEventCallback } from './controls'
-import { Icon } from './icons'
+import { CategoryBadge, Icon } from './icons'
 
-export function QuickBillEdit({ bill, close, save }: {
-  bill: Bill; close: () => void
+export function QuickBillEdit({ bill, data, close, save }: {
+  bill: Bill; data: Snapshot; close: () => void
   save: (changes: Pick<Bill, 'amountFen' | 'date'>) => Promise<void>
 }) {
   const task = useAction()
+  const category = data.categories.find(row => row.id === bill.categoryId)
+  const title = bill.note || itemOf(category, bill.itemId)?.name || category?.name || billTypeLabels[bill.type]
+  const gear = data.gear.find(row => row.soldBillId === bill.id || row.purchaseBillIds?.includes(bill.id))
+  const link = bill.source === 'subscription' ? '契约扣款' : gear ? gear.soldBillId === bill.id ? '装备出售' : '装备买入' : ''
   const [expression, setExpression] = useState(() => inputAmount(bill.amountFen))
   const [feedback, setFeedback] = useState<AmountAction>()
   const [fresh, setFresh] = useState(true)
@@ -32,6 +36,7 @@ export function QuickBillEdit({ bill, close, save }: {
       if (amount !== null) void task.run(() => save({ amountFen: amount, date }))
       return
     }
+    task.clearError()
     setFresh(false)
     const next = key === 'clear' ? '' : appendAmountKey(fresh && /^[\d.]$/.test(key) ? '' : expression, key, 8)
     if (next === expression) return
@@ -42,6 +47,11 @@ export function QuickBillEdit({ bill, close, save }: {
   return <>
     <Sheet title="快速改金额" close={close} busy={task.busy} compact variants={quickEditMotion}>
       <div className="sheet-scroll quick-bill-edit">
+        <div className="quick-bill-identity">
+          <CategoryBadge category={category} type={bill.type} size={32} />
+          <strong>{title}</strong>
+          {link && <small>{link}</small>}
+        </div>
         <div className="quick-bill-heading">
           <button type="button" className="secondary-button quick-bill-date" aria-label={'账单日期，' + dateLabel}
             disabled={task.busy} onClick={() => setDateOpen(true)}><Icon name="calendar" size={16} />{dateLabel}</button>

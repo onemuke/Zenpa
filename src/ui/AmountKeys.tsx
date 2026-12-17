@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { triggerFeedback } from '../native/feedback'
 import { Spark } from './p4'
 
@@ -14,14 +14,30 @@ export function AmountDigits({ value, feedback }: { value: string; feedback?: Am
 export const AmountKeys = memo(function AmountKeys({ press, busy, canComplete, date, calculate }: {
   press: (key: string) => void; busy: boolean; canComplete: boolean; date?: string; calculate?: boolean
 }) {
+  const eraseTimer = useRef<number | undefined>(undefined)
+  const cleared = useRef(false)
+  function cancelErase() {
+    window.clearTimeout(eraseTimer.current)
+  }
+  useEffect(() => cancelErase, [])
   const action = date ? 'date' : 'clear'
   const keys = ['7', '8', '9', action, '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
   return <div className="editor-keypad" role="group" aria-label="金额键盘">
     {keys.map(key => <button type="button" key={key}
       onPointerDown={event => {
-        if (event.button === 0 && !event.currentTarget.disabled) triggerFeedback('key')
+        if (event.button !== 0 || !event.isPrimary || event.currentTarget.disabled) return
+        triggerFeedback('key')
+        if (key !== 'Backspace') return
+        cleared.current = false
+        eraseTimer.current = window.setTimeout(() => {
+          cleared.current = true
+          triggerFeedback('select')
+          press('clear')
+        }, 500)
       }}
+      onPointerUp={cancelErase} onPointerCancel={cancelErase} onPointerLeave={cancelErase}
       onClick={event => {
+        if (key === 'Backspace' && event.detail && cleared.current) return
         if (!event.detail) triggerFeedback('key')
         press(key)
       }}

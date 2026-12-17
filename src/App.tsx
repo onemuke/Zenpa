@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { FeatureIcon, Icon } from './ui/icons'
 import { type CSSProperties, lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
 import { DialogPresence, feedbackMotion, motionEase, motionTime, pageMotion, pressSpring, useAnimationPreference } from './ui/animation'
 import { RecordIcon, Spark } from './ui/p4'
@@ -30,7 +31,7 @@ import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Ledger } from './pages/Ledger'
 import type { ProfileSection } from './pages/Profile'
-import { Confirm, errorText, useAction, useEventCallback } from './ui/controls'
+import { BillToastTarget, Confirm, errorText, useAction, useEventCallback } from './ui/controls'
 import { RepositoryContext } from './ui/RepositoryProvider'
 
 const GlobalSearch = lazy(() => import('./ui/GlobalSearch').then(module => ({ default: module.GlobalSearch })))
@@ -153,10 +154,12 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const { reduced } = useAnimationPreference()
   const [calendarDate, setCalendarDate] = useState('')
   const [reminderJump, setReminderJump] = useState(0)
+  const [toastTarget, setToastTarget] = useState<HTMLDivElement | null>(null)
   const [toast, setToast] = useState<{ text: string; undoId?: string; failed?: boolean; posted?: boolean; exitHint?: boolean }>()
   const exitBackUntil = useRef(0)
   const [undo, setUndo] = useState<BillUndoInfo>()
   const undoTask = useAction()
+  const movedBill = useRef<{ undoId: string; id: string; date: string } | undefined>(undefined)
   const ledgerScroll = useRef(0)
   const [ledgerSession, setLedgerSession] = useState(0)
   const ready = !!data
@@ -242,7 +245,13 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     try {
       const kind = await repository.undoBillChange(undoId)
       triggerFeedback('undo')
-      setHighlight(undefined)
+      const moved = movedBill.current
+      if (moved?.undoId === undoId && (page === 'ledger' || page === 'calendar')) {
+        selectMonth(moved.date.slice(0, 7))
+        if (page === 'calendar') setCalendarDate(moved.date)
+        setHighlight({ id: moved.id, sequence: ++highlightSequence.current, settlement: 'quick', totals: [] })
+      } else setHighlight(undefined)
+      movedBill.current = undefined
       setUndo(current => current?.id === undoId ? undefined : current)
       notify(kind === 'delete' ? '已恢复删除的账单' : kind === 'category' ? '已还原账单分类' : kind === 'note' ? '已还原账单备注' : '已撤销保存')
     } catch (cause) {
@@ -258,6 +267,9 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const navigate = useEventCallback((target: Page, section?: ProfileSection, reminders = false, launch?: Launch) => {
     clearExitHint()
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
+    if (target === 'ledger' && (page === 'calendar' || page === 'budgets') && month > today.slice(0, 7)) {
+      selectMonth(today.slice(0, 7))
+    }
     startTransition(() => {
       if (target !== 'statistics') setChart(undefined)
       if (page !== target || profile !== section) {
@@ -383,6 +395,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     if (page === 'calendar' || page === 'ledger') selectMonth(bill.date.slice(0, 7))
     if (page === 'calendar') setCalendarDate(bill.date)
     const sameMonth = previous?.date.slice(0, 7) === bill.date.slice(0, 7)
+    movedBill.current = previous && !sameMonth ? { undoId: change.id, id: previous.id, date: previous.date } : undefined
     const totals = previous && previous.type !== bill.type ? [previous.type, bill.type]
       : sameMonth && previous.amountFen === bill.amountFen ? [] : [bill.type]
     setHighlight({ id: bill.id, sequence: ++highlightSequence.current, settlement: burst ? 'burst' : 'quick', totals })
@@ -471,7 +484,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }, [navigate])
   const repeat = useEventCallback((bill: Bill) => void quickAction.run(async () => {
     try {
-      const result = await repository.saveBillWithUndo({ ...entryFrom(bill, page === 'calendar' ? bill.date : today), amountFen: bill.amountFen })
+      const result = await repository.saveBillWithUndo({ ...entryFrom(bill, today), amountFen: bill.amountFen })
       finishBill(result.bill, result.undo, '已再记一笔')
     } catch (error) { notify(errorText(error), undefined, true) }
   }))
@@ -510,6 +523,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
 
   return (
     <RepositoryContext.Provider value={repository}>
+      <BillToastTarget.Provider value={setToastTarget}>
       <div className="app-shell" data-page={page} data-secondary={!isMainView || undefined} data-profile-section={profile} data-booting={startupActive || undefined}>
         <div className="tab-backdrop" aria-hidden="true" />
         <main className="main-content" aria-busy={!data && !readError}>
@@ -609,19 +623,20 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
         busy={quickAction.busy} error={quickAction.error} close={() => setTemplateOpen(false)}
         select={row => void quickAction.run(() => recordTemplate(row))} />}</DialogPresence>
       <Suspense fallback={null}>
-        <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit}
+        <DialogPresence settlement={highlight?.settlement}>{data && quickEdit && <QuickBillEdit bill={quickEdit} data={data}
           close={() => setQuickEdit(undefined)} save={async changes => {
             const result = await repository.saveBillWithUndo({ ...quickEdit, ...changes }, quickEdit)
             setQuickEdit(undefined)
             finishBill(result.bill, result.undo, '账单已保存', quickEdit)
           }} />}</DialogPresence>
-        <DialogPresence>{data && searchOpen && <GlobalSearch data={data} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
+        <DialogPresence>{data && searchOpen && <GlobalSearch data={data} today={today} close={() => setSearchOpen(false)} notify={notify} openBill={bill => {
           openEditor({ bill })
         }} />}</DialogPresence>
       </Suspense>
       <DialogPresence settlement={highlight?.settlement}>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
-      <AnimatePresence>{toast && <div className="toast-anchor" data-secondary={!isMainView || undefined}
+      </BillToastTarget.Provider>
+      {createPortal(<AnimatePresence>{toast && <div className="toast-anchor" data-secondary={toastTarget || !isMainView ? true : undefined}
         data-posted={toast.posted || undefined} data-stamping={toast.posted && highlight ? '' : undefined} key={toast.undoId ?? "toast"}>
         <m.div className="toast" {...(!reduced && !toast.posted && feedbackMotion)}
           transition={{ duration: reduced ? 0 : motionTime.micro, ease: motionEase }}>
@@ -629,7 +644,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
           <span role={toast.failed ? 'alert' : 'status'}>{toast.text}</span>
           {toast.undoId && toast.undoId === undo?.id && <button className="toast-action" type="button" disabled={undoTask.busy} onClick={() => { if (toast.undoId) undoLast(toast.undoId) }}>撤销</button>}
         </m.div>
-      </div>}</AnimatePresence>
+      </div>}</AnimatePresence>, toastTarget ?? document.body)}
     </RepositoryContext.Provider>
   )
 }

@@ -492,6 +492,7 @@ export function repositoryForBook(bookId: string) {
       await db.bills.put(scoped(updated))
       // 若账单关联了装备买入/出售，同步更新对应金额与日期。
       const linkedGear = await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(current.id) === true || row.soldBillId === current.id).toArray()
+      if (!linkedGear.length && amountFen !== current.amountFen) checkEntryAmount(amountFen)
       const syncedGear = []
       for (const row of linkedGear) {
         const sale = row.soldBillId === current.id

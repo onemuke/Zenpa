@@ -139,22 +139,28 @@
 .calendar-insights b { font-size: 1.1em; font-weight: 900; }
 .calendar-reminder {
   display: flex; align-items: center; gap: 7px; padding: 0 8px; min-height: 48px;
+  margin: 8px var(--page-gutter) 0;
   background: #fff6cc; border: 2px solid var(--ink); box-shadow: 2px 2px var(--ink);
   font-size: .8rem; overflow-wrap: anywhere;
 }
 .calendar-reminder strong { flex: 1; font-size: .9rem; }
-.calendar-add-reminder, .calendar-add-reminder button, .calendar-reminder .calendar-edit {
+.calendar-reminder .calendar-edit {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   min-height: 44px; border: 0; background: transparent; font-weight: 850;
 }
-.calendar-add-reminder button { font-size: .85rem; }
 .calendar-reminder .calendar-edit { flex: 1; min-width: 0; text-align: left; font-size: inherit; }
 .calendar-edit > svg { color: #993768; flex: none; }
 .calendar-reminder b, .calendar-reminder button:not(.calendar-edit) { flex: none; }
 .calendar-reminder button:not(.calendar-edit) { min-height: 44px; background: var(--ink); border: none; color: var(--yellow); font-weight: 900; padding-inline: 10px; margin-right: -8px; }
 .calendar-day-details { margin-inline: calc(-1 * var(--page-gutter)); }
 .calendar-day-details .ledger-days { padding-bottom: 0; }
-.calendar-day-details .bill-day[data-empty] header { --bill-day-add-width: 0px; }
+.calendar-day-details .bill-day header:has(.calendar-add-reminder + button) { --day-tools: 88px; }
+.calendar-day-details .bill-day[data-large] .bill-day-date small { display: none; }
+.calendar-day-details .bill-day[data-large] .bill-day-totals { font-size: clamp(.65rem, 2.8vw, .84rem); }
+@media (max-width: 359px) {
+  .calendar-day-details .bill-day-date small { display: none; }
+  .calendar-day-details .bill-day[data-large] .bill-day-totals b span { display: none; }
+}
 .calendar-day-details .bill-day-totals button {
   min-height: 44px; border: none; background: transparent; color: var(--yellow); font-size: .87rem;
   font-weight: 900; text-align: right; padding-right: 14px;

@@ -53,14 +53,14 @@
   padding: 0; border: 0; background: transparent;
 }
 .ledger-swipe-face > button:focus-visible { outline-offset: -2px; }
-.ledger-swipe-face > .ledger-row-category, .ledger-swipe-face > .ledger-row-photo { display: grid; place-items: center; flex: 0 0 44px; }
+.ledger-row-main > .ledger-row-category, .ledger-swipe-face > .ledger-row-photo { display: grid; place-items: center; flex: 0 0 44px; }
 .ledger-row-category .record-icon {
   width: 39px; height: 39px; translate: 0 -2px; rotate: -6deg;
   filter: drop-shadow(1px 1px white) drop-shadow(-1px -1px white) drop-shadow(2px 2px var(--ink));
 }
 .ledger-row-category .record-icon[data-custom="true"] { background: transparent; }
 .ledger-row-category .record-icon[data-custom="true"] > img { width: 100%; height: 100%; }
-.ledger-swipe-face > .ledger-row-main { flex: 1; min-width: 0; gap: 4px; justify-content: flex-start; text-align: left; }
+.ledger-swipe-face > .ledger-row-main { flex: 1; min-width: 0; gap: 3px; justify-content: flex-start; text-align: left; }
 .ledger-swipe-face > .row-money { min-width: 44px; justify-content: flex-end; white-space: nowrap; }
 .ledger-swipe-actions {
   --swipe-progress: 0;
@@ -113,7 +113,7 @@
 .ledger-swipe[data-bill-highlight] {
   scroll-margin-block: calc(var(--safe-top) + 8px) calc(var(--bottom-nav-clearance) + 42px);
 }
-.ledger-swipe[data-bill-highlight] :is(.ledger-row-category, .ledger-row-main) > * {
+.ledger-swipe[data-bill-highlight] .ledger-row-main > * {
   pointer-events: none;
   animation: row-hit 245ms 190ms var(--motion-ease) backwards;
 }
@@ -139,6 +139,10 @@
 :root[data-reduced-motion="true"] .ledger-swipe-face,
 :root[data-reduced-motion="true"] .ledger-swipe-actions { transition: none; }
 .quick-bill-edit { display: grid; gap: 12px; background: var(--yellow-soft); }
+.quick-bill-identity { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.quick-bill-identity strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-bill-identity small { flex: none; font-weight: 750; }
+.quick-bill-edit:has(.quick-bill-heading) { grid-template-columns: minmax(0, 1fr); }
 .quick-bill-heading {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: var(--outline);
   padding-bottom: 5px;

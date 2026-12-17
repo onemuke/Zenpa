@@ -112,7 +112,8 @@ export function orderQuickCategories(categories: Category[], bills: Bill[]) {
 export function entryFrom(source: Bill | Template, today = localDate()): Omit<BillInput, 'amountFen'> & { amountFen?: number } {
   return {
     type: source.type, date: today, categoryId: source.categoryId, itemId: source.itemId, accountId: source.accountId,
-    note: source.note, tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
+    note: source.note, ...('excludeBudget' in source && source.excludeBudget ? { excludeBudget: true } : {}),
+    tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
   }
 }
 

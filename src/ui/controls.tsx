@@ -1,6 +1,6 @@
 import { Icon } from './icons'
 import { m, type Variants, usePresence, usePresenceData } from 'motion/react'
-import { useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
+import { createContext, useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useBackHandler } from '../native/back-stack'
 
@@ -61,6 +61,8 @@ export { Select } from './OptionPicker'
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
 }
+
+export const BillToastTarget = createContext<((node: HTMLDivElement | null) => void) | null>(null)
 
 export function Sheet({ title, close, confirm, onBack, children, headingAction, busy, variants, compact = false, fullHeight = false }: {
   title: string; close: () => void; confirm?: () => void; onBack?: () => boolean; children: ReactNode; headingAction?: ReactNode

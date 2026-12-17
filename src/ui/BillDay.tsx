@@ -2,7 +2,7 @@ import { BillImagePreview } from './BillImagePreview'
 import { StoredImage } from './StoredImage'
 import { m } from 'motion/react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties, PointerEvent, ReactNode } from 'react'
 import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, Snapshot } from '../data/model'
@@ -32,7 +32,8 @@ type SwipeActions = LedgerActions & {
   setOpen: (id?: string) => void
 }
 
-export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, today, editBill, actions }: {
+export const LedgerDays = memo(function LedgerDays({ emptyDate, reminderButton, children, bills, data, today, editBill, actions }: {
+  reminderButton?: ReactNode; children?: ReactNode
   emptyDate?: string; bills: Bill[]; data: Snapshot; today: string; editBill: (bill: Bill) => void; actions: LedgerActions
 }) {
   const [previewId, preview] = useState<string>()
@@ -72,12 +73,14 @@ export const LedgerDays = memo(function LedgerDays({ emptyDate, bills, data, tod
   return <div className="ledger-days" aria-label="流水明细">
     {days.map(([date, records]) =>
       <BillDay key={date} date={date} bills={records} categories={categories} today={today} editBill={editBill}
-        entrances={entrances} gearMarks={gearMarks} actions={swipeActions} openId={date === openDate ? openId : undefined} />)}
+        entrances={entrances} gearMarks={gearMarks} actions={swipeActions} openId={date === openDate ? openId : undefined}
+        reminderButton={reminderButton}>{children}</BillDay>)}
     <DialogPresence>{previewId && <BillImagePreview imageId={previewId} close={() => preview(undefined)} />}</DialogPresence>
   </div>
 })
 
-const BillDay = memo(function BillDay({ date, bills, categories, editBill, today, entrances, gearMarks, actions, openId }: {
+const BillDay = memo(function BillDay({ date, reminderButton, children, bills, categories, editBill, today, entrances, gearMarks, actions, openId }: {
+  reminderButton?: ReactNode; children?: ReactNode
   date: string; bills: Bill[]; categories: ReadonlyMap<string, Snapshot['categories'][number]>; editBill: (bill: Bill) => void; today: string
   entrances: ReadonlyMap<string, number>
   gearMarks: ReadonlyMap<string, BillMark>
@@ -86,22 +89,27 @@ const BillDay = memo(function BillDay({ date, bills, categories, editBill, today
   const { reduced } = useAnimationPreference()
   const privacy = usePrivacyMode()
   const day = summarize(bills)
+  const showTotals = !reminderButton || bills.length > 1
+  const income = privacy ? '••••' : compactMoney(day.income)
+  const expense = privacy ? '••••' : compactMoney(day.expense)
   const [monthDay, weekday] = date === today
     ? [shortDate(date), '今天']
     : dayLabel(date, true).replace('星期', '周').split(' ')
-  return <section className="card bill-day" data-today={date === today || undefined} data-empty={!bills.length || undefined}>
+  return <section className="card bill-day" data-today={date === today || undefined} data-large={showTotals && Math.max(income.length, expense.length) > 10 || undefined}>
     <header>
       <h3>
         <span className="bill-day-date">{monthDay} <small>{weekday}</small></span>
       </h3>
       <div className="bill-day-totals">
         {date <= today && !bills.length && <button type="button" onClick={() => actions.add(date)}>记一笔</button>}
-        {day.income > 0n && <span><b>收入</b> {privacy ? '••••' : compactMoney(day.income)}</span>}
-        {day.expense > 0n && <span><b>支出</b> {privacy ? '••••' : compactMoney(day.expense)}</span>}
+        {showTotals && day.income > 0n && <span><b>收<span>入</span></b> {income}</span>}
+        {showTotals && day.expense > 0n && <span><b>支<span>出</span></b> {expense}</span>}
       </div>
+      {reminderButton}
       {date <= today && bills.length > 0 && <button className="bill-day-add" type="button" aria-label={'补记 ' + dayLabel(date) + ' 账单'}
         onClick={() => actions.add(date)}><Icon name="plus" size={18} /></button>}
     </header>
+    {children}
     {!!bills.length && <div className="bill-day-rows">
       {bills.map(bill => {
         const category = categories.get(bill.categoryId)
@@ -191,11 +199,11 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, actions, categor
         pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: current, shift: current, locked: false }
       }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
-      <span className="ledger-row-category" aria-hidden="true">
-        {isRecordIcon(itemIcon) ? <IconBadge appearance={{ icon: itemIcon }} /> : <CategoryBadge category={category} type={bill.type} />}
-      </span>
       <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title + (mark ? '，' + billMarks[mark].label : '')}
         onClick={() => activate(() => editBill(bill))}>
+        <span className="ledger-row-category" aria-hidden="true">
+          {isRecordIcon(itemIcon) ? <IconBadge appearance={{ icon: itemIcon }} /> : <CategoryBadge category={category} type={bill.type} />}
+        </span>
         <span className="row-copy">
           <span className="ledger-row-title">
             <strong>{title}</strong>

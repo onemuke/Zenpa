@@ -7,7 +7,9 @@ function quickDates() {
 }
 
 export function billDateLabel(date: string) {
-  return quickDates().find(option => option.date === date)?.label ?? date.slice(5).replace('-', '/')
+  const dates = quickDates()
+  const sameYear = date.slice(0, 4) === dates[0].date.slice(0, 4)
+  return dates.find(option => option.date === date)?.label ?? date.slice(sameYear ? 5 : 2).replaceAll('-', '/')
 }
 
 export function BillDateSheet({ date, selectDate, close }: {

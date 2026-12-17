@@ -1,13 +1,15 @@
 import { useDisplayMoney } from '../native/preferences'
-import { useMemo, useState } from 'react'
-import { shortDate, summarize } from '../data/format'
+import { useContext, useMemo, useState } from 'react'
+import { monthLabel, shortDate, summarize } from '../data/format'
 import { searchBills, searchKey } from '../data/global-search'
 import { itemOf } from '../data/model'
 import type { Bill, BillType, Snapshot } from '../data/model'
 import { triggerFeedback } from '../native/feedback'
 import { DialogPresence } from './animation'
-import { Confirm, Empty, Sheet, useAction } from './controls'
-import { CategoryBadge, Icon } from './icons'
+import { BillToastTarget, Confirm, Empty, Sheet, useAction } from './controls'
+import { DateField } from './DatePicker'
+import { OptionField } from './OptionPicker'
+import { CategoryBadge, Icon, IconBadge } from './icons'
 import { useRepository } from './RepositoryProvider'
 
 const pageSize = 40
@@ -17,14 +19,26 @@ const typeFilters = [
   { id: 'income', label: '收入' },
 ] as const
 
-export function GlobalSearch({ data, close, openBill, notify }: {
-  data: Snapshot; close: () => void; openBill: (bill: Bill) => void
+const periods = [
+  { value: 'all', label: '全部时间' },
+  { value: 'month', label: '本月' },
+  { value: 'previous', label: '上月' },
+  { value: 'year', label: '今年' },
+  { value: 'custom', label: '自定义日期' },
+]
+
+export function GlobalSearch({ data, today, close, openBill, notify }: {
+  data: Snapshot; today: string; close: () => void; openBill: (bill: Bill) => void
   notify?: (text: string, undoId?: string, failed?: boolean) => void
 }) {
-  const { money, compactMoney, privacy } = useDisplayMoney()
+  const toastTarget = useContext(BillToastTarget)
+  const { compactMoney, privacy } = useDisplayMoney()
   const repository = useRepository()
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<'all' | BillType>('all')
+  const [period, setPeriod] = useState('all')
+  const [start, setStart] = useState(today.slice(0, 7) + '-01')
+  const [end, setEnd] = useState(today)
   const [limit, setLimit] = useState(pageSize)
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
@@ -34,29 +48,35 @@ export function GlobalSearch({ data, close, openBill, notify }: {
 
   const index = useMemo(() => {
     const categories = new Map(data.categories.map(row => [row.id, row]))
-    const accounts = new Map(data.accounts.map(row => [row.id, row.name]))
     return [...data.bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .map(bill => {
         const category = categories.get(bill.categoryId)
-        return { row: { bill, category, account: accounts.get(bill.accountId) }, fields: [bill.note, itemOf(category, bill.itemId)?.name ?? '', category?.name ?? ''].map(searchKey) }
+        const item = itemOf(category, bill.itemId)
+        return { row: { bill, category, item }, fields: [bill.note, item?.name ?? '', category?.name ?? ''].map(searchKey) }
       })
-  }, [data.bills, data.categories, data.accounts])
+  }, [data.bills, data.categories])
 
-  const matches = useMemo(() => {
-    const rows = searchBills(index, query)
-    return typeFilter === 'all' ? rows : rows.filter(({ bill }) => bill.type === typeFilter)
-  }, [index, query, typeFilter])
-
+  const matches = useMemo(() => searchBills(index, query, { type: typeFilter, period, start, end, today }),
+    [index, query, typeFilter, period, start, end, today])
+  const groups = useMemo(() => {
+    const months = new Map<string, typeof matches>()
+    for (const row of matches.slice(0, limit)) {
+      const month = row.bill.date.slice(0, 7)
+      const rows = months.get(month)
+      if (rows) rows.push(row)
+      else months.set(month, [row])
+    }
+    return [...months]
+  }, [matches, limit])
   const summary = useMemo(() => summarize(matches.map(row => row.bill)), [matches])
   const selectedRows = useMemo(() => matches.filter(({ bill }) => selectedIds.has(bill.id)), [matches, selectedIds])
   const selectedBillIds = useMemo(() => selectedRows.map(({ bill }) => bill.id), [selectedRows])
   const selectedTypes = useMemo(() => new Set(selectedRows.map(({ bill }) => bill.type)), [selectedRows])
   const singleType = selectedTypes.size === 1 ? [...selectedTypes][0] : undefined
 
-  function update(value: string) {
-    setQuery(value)
+  function resetResults() {
     setLimit(pageSize)
-    setSelectedIds(new Set())
+    exitSelect()
   }
 
   function exitSelect() {
@@ -82,29 +102,38 @@ export function GlobalSearch({ data, close, openBill, notify }: {
   return <>
     <Sheet title="搜索账单" close={close} busy={task.busy}
       onBack={() => { if (!selecting) return false; exitSelect(); return true }}>
-      <div className="sheet-scroll ledger-search">
-        <form className="search-field" role="search" onSubmit={event => event.preventDefault()}>
-          <Icon name="search" size={19} />
-          <input type="search" value={query} autoFocus maxLength={80} aria-label="搜索账单" enterKeyHint="search"
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              event.currentTarget.blur()
-            }}
-            placeholder="搜索备注、分类或金额" onChange={event => update(event.currentTarget.value)} />
-          {query && <button type="button" className="icon-button" aria-label="清除搜索条件" onClick={() => update('')}><Icon name="close" size={17} /></button>}
-        </form>
-        {!!query.trim() && <div className="search-toolbar">
-          <div className="search-type-chips" role="group" aria-label="收支筛选">
-            {typeFilters.map(option => <button type="button" key={option.id} aria-pressed={typeFilter === option.id}
-              onClick={() => { setTypeFilter(option.id); setSelectedIds(new Set()) }}>{option.label}</button>)}
-          </div>
-          {matches.length > 0 && <button type="button" className="search-batch-toggle" aria-pressed={selecting}
-            onClick={() => selecting ? exitSelect() : setSelecting(true)}>
-            {selecting ? '完成' : '批量整理'}
-          </button>}
-        </div>}
-        {!!query.trim() && (!matches.length ? <Empty icon={<Icon name="search" />} title="没有匹配的账单" /> : <>
+      <form className="search-field ledger-search-input" role="search" onSubmit={event => event.preventDefault()}>
+        <Icon name="search" size={19} />
+        <input type="search" value={query} autoFocus maxLength={80} aria-label="搜索账单" enterKeyHint="search"
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            event.currentTarget.blur()
+          }}
+          placeholder="搜索备注、分类或金额" onChange={event => { setQuery(event.currentTarget.value); resetResults() }} />
+        {query && <button type="button" className="icon-button" aria-label="清除搜索条件" onClick={() => { setQuery(''); resetResults() }}><Icon name="close" size={17} /></button>}
+      </form>
+      <div className="search-toolbar">
+        <div className="search-type-chips" role="group" aria-label="收支筛选">
+          {typeFilters.map(option => <button type="button" key={option.id} aria-pressed={typeFilter === option.id}
+            onClick={() => { setTypeFilter(option.id); resetResults() }}>{option.label}</button>)}
+        </div>
+        <OptionField title="选择时间" options={periods} value={period}
+          onChange={value => { setPeriod(value); resetResults() }} />
+        <button type="button" className="search-batch-toggle" aria-pressed={selecting} disabled={!matches.length && !selecting}
+          onClick={() => selecting ? exitSelect() : setSelecting(true)}>
+          {selecting ? '完成' : '批量'}
+        </button>
+      </div>
+      {period === 'custom' && <div className="search-range">
+        <DateField title="开始日期" value={start} max={today}
+          onChange={value => { setStart(value); if (value > end) setEnd(value); resetResults() }} />
+        <span>至</span>
+        <DateField title="结束日期" value={end} max={today}
+          onChange={value => { setEnd(value); if (value < start) setStart(value); resetResults() }} />
+      </div>}
+      <div className="sheet-scroll ledger-search" key={[query, typeFilter, period, start, end].join(':')}>
+        {!matches.length ? <Empty icon={<Icon name="search" />} title={data.bills.length ? '没有匹配的账单' : '还没有账单'} /> : <>
           <div className="search-summary" role="status">
             <span>共 <b>{matches.length}</b> 笔</span>
             {summary.expense > 0n && <span className="expense">支出 <b>{compactMoney(summary.expense)}</b></span>}
@@ -116,27 +145,39 @@ export function GlobalSearch({ data, close, openBill, notify }: {
             </button>
             <span>已选 <b>{selectedBillIds.length}</b> 笔</span>
           </div>}
-          <section aria-label="搜索结果">
-            {matches.slice(0, limit).map(({ bill, category }) => {
-              const checked = selectedIds.has(bill.id)
-              return <button type="button" key={bill.id} className="record-row search-result"
-                data-selected={checked || undefined}
-                onClick={() => selecting ? toggleRow(bill.id) : openBill(bill)}>
-                {selecting && <span className="search-check" aria-hidden="true">
-                  {checked && <Icon name="check" size={14} />}
-                </span>}
-                <CategoryBadge category={category} type={bill.type} />
-                <span className="row-copy"><strong>{bill.note || itemOf(category, bill.itemId)?.name || category?.name || '账单'}</strong>
-                  <small>{[shortDate(bill.date), category?.name, bill.note && itemOf(category, bill.itemId)?.name].filter(Boolean).join(' · ')}</small>
-                </span>
-                <strong className={'row-money ' + bill.type}>{privacy ? '••••' : (bill.type === 'income' ? '+' : '−') + money(bill.amountFen)}</strong>
-              </button>
-            })}
+          <section className="ledger-days search-results" aria-label="搜索结果">
+            {groups.map(([month, rows]) => <section className="search-month" key={month}>
+              <h3>{monthLabel(month)}</h3>
+              <div className="search-rows">
+                {rows.map(({ bill, category, item }) => {
+                  const checked = selectedIds.has(bill.id)
+                  const title = bill.note || item?.name || category?.name || '账单'
+                  const details = [category?.name, item?.name].filter(name => name && name !== title)
+                  const amount = compactMoney(bill.amountFen)
+                  return <button type="button" key={bill.id} className={'record-row search-result ' + bill.type}
+                    data-selected={checked || undefined} aria-pressed={selecting ? checked : undefined}
+                    onClick={() => selecting ? toggleRow(bill.id) : openBill(bill)}>
+                    {selecting && <span className="search-check" aria-hidden="true">
+                      {checked && <Icon name="check" size={14} />}
+                    </span>}
+                    <span className="ledger-row-category">
+                      {item?.icon ? <IconBadge appearance={item} /> : <CategoryBadge category={category} type={bill.type} />}
+                    </span>
+                    <span className="row-copy"><strong>{title}</strong>
+                      <small>{[shortDate(bill.date), ...new Set(details)].join(' · ')}</small>
+                    </span>
+                    <strong className="row-money" data-long={amount.length > 12 || undefined}>
+                      <bdi>{!privacy && <span>{bill.type === 'income' ? '+¥' : '−¥'}</span>}{privacy ? amount : amount.slice(1)}</bdi>
+                    </strong>
+                  </button>
+                })}
+              </div>
+            </section>)}
             {matches.length > limit && <button type="button" className="secondary-button search-more" onClick={() => setLimit(value => value + pageSize)}>
               显示更多（还有 {matches.length - limit} 笔）
             </button>}
           </section>
-        </>)}
+        </>}
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
       </div>
       {selecting && <footer className="sheet-footer search-batch-footer">
@@ -148,6 +189,7 @@ export function GlobalSearch({ data, close, openBill, notify }: {
         <button type="button" className="danger-button" disabled={!selectedBillIds.length || task.busy}
           onClick={() => setBatchPanel('delete')}>删除</button>
       </footer>}
+      <div ref={toastTarget} />
     </Sheet>
     <DialogPresence>
       {batchPanel === 'category' && singleType && <Sheet key="batch-cat" title={`修改 ${selectedBillIds.length} 笔分类`} compact

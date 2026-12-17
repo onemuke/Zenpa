@@ -1,4 +1,4 @@
-import { daysBetween, daysInMonth, money, monthLabel, shiftDate, shiftMonth, shortDate } from './format'
+import { daysBetween, daysInMonth, monthLabel, shiftDate, shiftMonth, shortDate } from './format'
 import type { Bill, BillType, Category } from './model'
 import { orderQuickCategories } from './quick-entry'
 
@@ -32,7 +32,17 @@ function periodRange(granularity: StatsGranularity, key: string) {
   return { start: key, end: shiftDate(key, Math.min(6, daysBetween(key, lastDate))) }
 }
 
-export function periodOptions(granularity: StatsGranularity, bills: readonly Bill[], today: string, selectedMonth?: string) {
+export function periodFocus(granularity: StatsGranularity, key: string, bills: readonly Bill[], today: string) {
+  const { start, end } = periodRange(granularity, key)
+  if (today >= start && today <= end) return today
+  let latest = ''
+  for (const bill of bills) {
+    if (bill.date >= start && bill.date <= end && bill.date > latest) latest = bill.date
+  }
+  return latest || end
+}
+
+export function periodOptions(granularity: StatsGranularity, bills: readonly Bill[], today: string, selectedDate = today) {
   const current = periodKeyFor(granularity, today)
   const year = Number(today.slice(0, 4))
   const month = Number(today.slice(5, 7))
@@ -42,7 +52,7 @@ export function periodOptions(granularity: StatsGranularity, bills: readonly Bil
       ? Array.from({ length: Math.min(12, (year - 1) * 12 + month) }, (_, index) => shiftMonth(current, -index))
       : Array.from({ length: Math.min(2, year) }, (_, index) => String(year - index).padStart(4, '0'))
   const keys = new Set(recent)
-  if (granularity === 'month' && selectedMonth) keys.add(selectedMonth)
+  keys.add(periodKeyFor(granularity, selectedDate))
   for (const bill of bills) keys.add(periodKeyFor(granularity, bill.date))
   return [...keys].sort().map(key => {
     const { start, end } = periodRange(granularity, key)
@@ -55,6 +65,15 @@ export function periodOptions(granularity: StatsGranularity, bills: readonly Bil
     } else label = `${Number(key)}年`
     return { key, label, start, end }
   })
+}
+
+export function periodAverage(totalFen: bigint, granularity: StatsGranularity, key: string, today: string) {
+  const { start, end } = periodRange(granularity, key)
+  const through = today >= start && today <= end ? today : end
+  const elapsed = granularity === 'year' ? Number(through.slice(5, 7))
+    : granularity === 'month' ? Number(through.slice(8)) : daysBetween(start, through) + 1
+  const divisor = BigInt(elapsed)
+  return (totalFen + divisor / 2n) / divisor
 }
 
 export function periodStatistics(
@@ -109,19 +128,14 @@ export function periodStatistics(
     }
   })
 
-  const currentPeriod = today >= start && today <= end
-  const elapsed = !currentPeriod ? pointCount
-    : yearly ? Number(today.slice(5, 7))
-      : weekly ? Math.max(1, Math.min(7, daysBetween(start, today) + 1))
-        : Number(today.slice(8))
-  const divisor = BigInt(Math.max(1, elapsed))
-  return { totalFen, averageFen: (totalFen + divisor / 2n) / divisor, maxPointFen, count, points, ranking }
+  return { totalFen, averageFen: periodAverage(totalFen, granularity, periodKey, today), maxPointFen, count, points, ranking }
 }
 
 export function categoryMonthlyTrend(
   bills: readonly Bill[], type: BillType, categoryIds: ReadonlySet<string>, endMonth: string, count = 12,
 ) {
-  const months = Array.from({ length: count }, (_, index) => shiftMonth(endMonth, index - count + 1))
+  const available = Math.min(count, (Number(endMonth.slice(0, 4)) - 1) * 12 + Number(endMonth.slice(5)))
+  const months = Array.from({ length: available }, (_, index) => shiftMonth(endMonth, index - available + 1))
   const totals = new Map<string, bigint>(months.map(month => [month, 0n]))
   for (const bill of bills) {
     if (bill.type !== type || !categoryIds.has(bill.categoryId)) continue
@@ -170,23 +184,11 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
   return rows
 }
 
-export function radarStatus(stats: ReturnType<typeof periodStatistics>, granularity: StatsGranularity, key: string,
-  type: BillType, bills: readonly Bill[]) {
+export function radarStatus(stats: ReturnType<typeof periodStatistics>) {
   const { totalFen, ranking } = stats
   const top = ranking[0]
   if (top && top.amountFen * 100n >= totalFen * 65n) return top.name + ' 破表！'
 
-  const { start } = periodRange(granularity, key)
-  if (totalFen && start > firstDate) {
-    const previousKey = periodKeyFor(granularity, shiftDate(start, -1))
-    const previous = periodRange(granularity, previousKey)
-    const priorFen = bills.reduce((sum, bill) => bill.type === type && bill.date >= previous.start && bill.date <= previous.end
-      ? sum + BigInt(bill.amountFen) : sum, 0n)
-    if (priorFen && totalFen !== priorFen) {
-      if (type === 'expense' && priorFen > totalFen) return '比上期省了 ' + money(priorFen - totalFen)
-      if (type === 'income' && priorFen < totalFen) return '比上期多了 ' + money(totalFen - priorFen)
-    }
-  }
   return '风平浪静…'
 }
 

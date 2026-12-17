@@ -45,11 +45,11 @@
   padding: 4px 12px 5px; margin: -24px 0 6px -2px; transform: skewX(-7deg) rotate(-4deg);
   color: var(--yellow-soft); font-size: clamp(1rem, 4.5vw, 1.38rem); box-shadow: 2px 3px #e7a917;
 }
-.statement-summary dd { font-weight: 800; overflow-wrap: anywhere; }
+.statement-summary dd { font-weight: 800; white-space: nowrap; }
 .statement-balance dd {
-  font: italic 900 clamp(1.9rem, 9.2vw, 4.45rem)/1.08 var(--font-display); letter-spacing: -.025em;
+  font: italic 900 min(9cqi, 4.45rem)/1.08 var(--font-display); letter-spacing: -.025em;
 }
-.statement-balance dd[data-long="true"] { font-size: clamp(1.1rem, 5.7vw, 2.9rem); }
+.statement-balance dd[data-long="true"] { font-size: min(5.6cqi, 2.9rem); }
 .statement-subtotal {
   position: relative; isolation: isolate; min-width: 0; padding: 6px 9px 7px;
 }
@@ -58,67 +58,51 @@
   background: #fffbed; border: var(--outline); box-shadow: 2px 2px var(--ink);
 }
 .statement-subtotal dt { padding: 2px 8px; margin: -4px 0 4px -7px; transform: skewX(-5deg); }
-.statement-subtotal dd { font-size: clamp(.98rem, 4.55vw, 1.7rem); line-height: 1.12; }
+.statement-subtotal dd { font-size: min(4.4cqi, 1.7rem); line-height: 1.12; }
 
-.statement-subtotal dd[data-long="true"] { font-size: clamp(.78rem, 3.6vw, 1.3rem); }
+.statement-subtotal dd[data-long="true"] { font-size: min(3.7cqi, 1.3rem); }
+.statement-balance small { font-size: .6em; }
 .statement-meta {
   display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding-top: 8px;
   border-top: 2px dashed var(--ink); font-size: .82rem; font-weight: 800; color: var(--ink);
 }
 .statement-meta b { font-weight: 950; }
 .statement-table {
-  width: calc(100% - 3px); margin-top: 12px; table-layout: fixed; border-spacing: 0 7px;
+  display: grid; gap: 8px; margin: 19px 3px 0 0;
 }
-.statement-table thead tr {
-  background: linear-gradient(90deg, var(--ink) 84%, transparent),
-    var(--p4-check) right top / 12px 12px, var(--ink);
+.statement-columns, .statement-row {
+  display: grid; grid-template-columns: 4.1em 1fr 1fr 1.15fr 14px; align-items: center;
+  gap: 5px; text-align: right; padding: 0 5px; border: var(--outline);
+  font-size: clamp(.73rem, 3.55cqi, 1rem); font-weight: 750;
 }
-.statement-table tbody tr {
-  position: relative; box-shadow: 2px 3px var(--ink);
-  background: linear-gradient(90deg, #fff2bc, #fffbed 22%);
+.statement-columns {
+  min-height: 34px; color: white;
+  background: linear-gradient(90deg, var(--ink) 75%, transparent), var(--p4-check) right top / 12px 12px, var(--ink);
 }
-.statement-table tbody tr[data-current="true"] { background: #ffed7d; }
-.statement-table [data-sign="positive"] { color: #115f3c; }
-.statement-table [data-sign="negative"] { color: #a6261c; }
-.statement-table tbody tr[data-current="true"] th {
-  background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
+.statement-columns span:first-child, .statement-row strong { text-align: left; }
+.statement-row {
+  width: 100%; min-height: 46px; white-space: nowrap; box-shadow: 2px 3px var(--ink);
+  background: linear-gradient(105deg, #fff2bc 15%, #fffbed 15.5%);
 }
-@media (hover: hover) and (pointer: fine) {
-  .statement-table tbody tr:hover { background: #ffed7d; }
-  .statement-table tbody tr:hover th {
-    background: linear-gradient(108deg, #ffe44e 0 84%, transparent 85%);
-  }
+.statement-row strong, .statement-row b { font-weight: 900; }
+.statement-row[aria-current], .statement-row:active {
+  background: linear-gradient(105deg, var(--yellow) 15%, #ffed7d 15.5%);
 }
-.statement-table :is(th, td) { padding: 6px 3px; text-align: left; }
-.statement-table th:first-child { width: 60px; padding-left: 6px; padding-right: 2px; }
-.statement-table thead th:first-child { border-left: var(--outline); }
-.statement-table :is(th, td):nth-child(4) { width: 28.5%; }
-.statement-table :is(th, td):last-child { width: 18px; padding: 0 2px 0 0; text-align: right; }
-.statement-table thead th { height: 34px; color: var(--surface); font-size: .78rem; font-weight: 800; }
-.statement-table tbody :is(th, td) { height: 44px; border-block: var(--outline); }
-.statement-table tbody th { padding-block: 0; border-left: var(--outline); font-size: clamp(.77rem, 3.3cqi, 1.05rem); }
-.statement-table tbody td {
-  font-size: max(
-    .625rem,
-    min(
-      3.5cqi,
-      1.08rem,
-      calc((35.75cqi - 49px) / var(--flow-width, 5.5)),
-      calc((28.5cqi - 10px) / var(--balance-width, 6.5))
-    )
-  );
-  font-weight: 700; overflow-wrap: anywhere; line-height: 1.22;
+.statement-row[data-empty]:not([aria-current]) { box-shadow: 1px 2px var(--ink); background: #fff9dd; }
+.statement-row[data-empty] :is(span, b) { color: #877e59; }
+.statement-row [data-sign="positive"] { color: #115f3c; }
+.statement-row [data-sign="negative"] { color: #a6261c; }
+.statement-row small { display: none; }
+.statement-row[data-size="medium"] :is(span, b) { font-size: .9em; }
+.statement-row[data-size="large"] {
+  grid-template-columns: 1fr 1fr 14px; grid-template-areas: "label balance arrow" "income expense arrow";
+  gap: 6px 8px; padding-block: 8px; background: #fffbed;
 }
-.statement-table tbody td[data-sign] { font-weight: 850; }
-.statement-table tbody td:last-child { border-right: var(--outline); }
-@container (min-width: 520px) {
-  .statement-table :is(th, td) { padding-inline: 6px; }
-  .statement-table th:first-child { width: 82px; padding-left: 14px; }
-  .statement-table :is(th, td):last-child { width: 24px; padding-right: 5px; }
-}
-.statement-table tbody button {
-  min-height: 44px; padding: 0; border: 0; background: transparent; font-weight: 850; white-space: nowrap; text-align: left;
-}
-.statement-table tbody button::after { content: ""; position: absolute; inset: 0; }
-.statement-table tbody tr:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
-.statement-table tbody button:focus-visible { outline: none; }
+.statement-row[data-size="large"][aria-current] { background: #ffed7d; }
+.statement-row[data-size="large"] strong { grid-area: label; }
+.statement-row[data-size="large"] b { grid-area: balance; }
+.statement-row[data-size="large"] svg { grid-area: arrow; }
+.statement-row[data-size="large"] span { font-size: .94em; }
+.statement-row[data-size="large"] span:first-of-type { grid-area: income; text-align: left; }
+.statement-row[data-size="large"] span:last-of-type { grid-area: expense; text-align: right; }
+.statement-row[data-size="large"] small { display: inline; margin-right: 5px; font-weight: 650; color: #625634; }

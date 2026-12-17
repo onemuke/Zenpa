@@ -103,7 +103,7 @@
 .date-heading button:first-child { justify-self: start; color: var(--muted); }
 .date-heading .primary-button { justify-self: end; padding-inline: 17px; transform: skewX(-5deg); }
 .date-picker { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
-.date-shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; padding: 2px 2px 3px; }
+.date-shortcuts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 9px; padding: 2px 2px 3px; }
 .date-shortcuts button {
   min-height: 44px; background: white; border: var(--outline); box-shadow: 2px 2px var(--ink);
   font-size: .94rem; font-weight: 750; transform: skewX(-4deg);

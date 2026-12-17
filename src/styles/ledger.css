@@ -246,6 +246,7 @@
   margin-left: auto; font: italic 900 clamp(14px, 5.7cqi, 1.4rem)/1.1 var(--font-display);
   font-variant-numeric: tabular-nums; text-shadow: 2px 2px 0 #000;
 }
+.ledger-balance[data-long] strong { font-size: clamp(12px, 4cqi, 1.1rem); }
 .ledger-balance small { font-size: .68em; margin-left: .1em; }
 .ledger-balance[data-sign="positive"] strong { color: var(--score-green); }
 .ledger-balance[data-sign="negative"] strong { color: #ff4d9e; }
@@ -387,6 +388,7 @@
   flex: none; color: #e6dabc; font-size: .72rem; font-weight: 800;
 }
 .ledger-broadcast :is(.broadcast-toggle, .broadcast-next):active { color: var(--broadcast-accent); }
+.ledger-broadcast[data-folded] .broadcast-toggle > svg { rotate: 180deg; }
 .ledger-broadcast[data-folded] .broadcast-toggle { justify-content: start; flex: 1; }
 @container ledger-tv (width < 18rem) {
   .ledger-screen-foot { padding-inline: 14px; }
@@ -445,7 +447,7 @@
 }
 .ledger-days .bill-day-totals::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  inset: 1px calc(-1 * var(--bill-day-add-width)) 1px -26px;
+  inset: 1px calc(-1 * var(--day-tools, var(--bill-day-add-width))) 1px -26px;
   background: linear-gradient(#1117, #1117), var(--p4-check) 0 0 / 15px 15px, var(--ink);
 }
 .ledger-days .bill-day-totals > span {
@@ -509,9 +511,37 @@
   background: white; border: 1.5px solid var(--ink); border-radius: 1px;
   box-shadow: 2px 2px var(--ink); rotate: -4deg;
 }
-.ledger-search { display: grid; gap: 8px; }
-.search-result { padding-inline: 1px; }
-.search-result .row-copy small { font-variant-numeric: tabular-nums; }
+.sheet-surface:has(> .ledger-search) {
+  --search-pad: clamp(12px, 4vw, 24px);
+  height: var(--sheet-visible-height, 100dvh);
+  background: var(--p4-dots) 0 0 / 7px 7px, var(--yellow);
+}
+.ledger-search-input {
+  flex: none; min-height: 48px; margin: 12px var(--search-pad) 0;
+  border: var(--outline); border-radius: 0; box-shadow: var(--hard-shadow);
+}
+.ledger-search-input:focus-within { outline: none; }
+.ledger-search-input .icon-button { background: transparent; box-shadow: none; border: none; }
+.ledger-search {
+  flex: 1; padding: 0 var(--search-pad); font-variant-numeric: tabular-nums;
+  border-top: var(--outline); background: var(--p4-dots) 0 0 / 7px 7px, #fff6ca;
+}
+.search-results { min-width: 0; }
+.search-month { margin-top: 14px; }
+.search-month h3 {
+  position: relative; z-index: 1; width: fit-content; margin: 0 0 -3px 3px; padding: 4px 12px;
+  transform: rotate(-2deg) skewX(-10deg); background: var(--ink); color: var(--yellow);
+  box-shadow: 3px 2px var(--yellow); font-size: .9rem; font-weight: 900;
+}
+.search-rows { background: white; border: var(--outline); box-shadow: var(--hard-shadow); padding-top: 4px; overflow: clip; }
+.search-results .search-result { --bill-color: #ffd828; gap: 7px; min-height: 58px; }
+.search-results .search-result::before { inset-inline: 0; }
+.search-results .search-result.income { --bill-color: #32df85; }
+.search-results .search-result + .search-result { border-top: 1px dashed #1114; }
+.search-results .search-result[data-selected]::before { background: #fff3b0; }
+.search-results .search-result .row-money { white-space: nowrap; flex: none; max-width: none; }
+.search-results .search-result .row-copy strong { -webkit-line-clamp: 1; }
+.search-results .search-result .ledger-row-category { flex: none; }
 
 .sun-chip {
   display: flex; align-items: center; gap: 5px; padding: 0 9px; min-height: 44px; font-weight: 900;

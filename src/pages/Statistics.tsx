@@ -6,7 +6,7 @@ import { LayoutGroup, m } from 'motion/react'
 import { monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, Category, Snapshot } from '../data/model'
-import { periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import { periodFocus, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { MonthControl } from '../ui/DatePicker'
@@ -51,27 +51,33 @@ export default function Statistics({ data, today, back, editBill, initial }: {
   data: Snapshot; today: string; back: () => void; editBill: (bill: Bill) => void
   initial?: { month: string; type: BillType }
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
-  const [selectedPeriods, setSelectedPeriods] = useState<Partial<Record<StatsGranularity, string>>>({ month: initial?.month })
+  const [focus, setFocus] = useState(() => initial ? periodFocus('month', initial.month, data.bills, today) : today)
   const [showTrend, setShowTrend] = useState(true)
   const [detailKey, setDetailKey] = useState<string>()
   const { reduced } = useAnimationPreference()
   const rail = useRef<HTMLDivElement>(null)
   const lastGranularity = useRef<StatsGranularity>(undefined)
-  const periods = useMemo(() => periodOptions(granularity, data.bills, today, initial?.month), [granularity, data.bills, today, initial?.month])
-  const period = periods.find(option => option.key === selectedPeriods[granularity])
-    ?? periods.find(option => option.start <= today && option.end >= today)!
+  const periods = useMemo(() => periodOptions(granularity, data.bills, today, focus), [granularity, data.bills, today, focus])
+  const period = periods.find(option => option.start <= focus && option.end >= focus)!
+  function selectPeriod(key: string) {
+    if (key !== period.key) setFocus(periodFocus(granularity, key, data.bills, today))
+  }
   const stats = useMemo(() => periodStatistics(granularity, period.key, type, data.bills, data.categories, today),
     [granularity, period.key, type, data.bills, data.categories, today])
   const radar = useMemo(() => radarCategories(stats, type, data.categories, data.bills), [stats, type, data.categories, data.bills])
-  const status = useMemo(() => radarStatus(stats, granularity, period.key, type, data.bills), [stats, granularity, period.key, type, data.bills])
+  const status = radarStatus(stats)
   const categories = useMemo(() => new Map(data.categories.map(category => [category.id, category])), [data.categories])
   const category = stats.ranking.find(row => row.key === detailKey) ?? radar.find(row => row.key === detailKey)
   const typeLabel = billTypeLabels[type]
   const viewAction = showTrend ? '切换到五维状态图' : '切换到趋势折线图'
   const openCategory = (row: CategoryBreakdown) => setDetailKey(row.key)
+
+  useEffect(() => {
+    if (detailKey && !category) setDetailKey(undefined)
+  }, [detailKey, category])
 
   useLayoutEffect(() => {
     const strip = rail.current
@@ -108,15 +114,15 @@ export default function Statistics({ data, today, back, editBill, initial }: {
             const date = granularity === 'week' ? shortDate(option.start) + '至' + shortDate(option.end)
               : granularity === 'month' ? monthLabel(option.key) : Number(option.key) + '年'
             return <button type="button" key={option.key} aria-pressed={option.key === period.key}
-              title={date} onClick={() => setSelectedPeriods(previous => ({ ...previous, [granularity]: option.key }))}>
+              title={date} onClick={() => selectPeriod(option.key)}>
               {granularity === 'month' && option.label.includes('年')
                 ? <><small>{option.key.slice(0, 4)}年</small>{Number(option.key.slice(5))}月</>
                 : option.label}
             </button>
           })}
         </div>
-        {granularity === 'month' && <MonthControl month={period.key}
-          onChange={value => setSelectedPeriods(previous => ({ ...previous, month: value }))}
+        {granularity === 'month' && <MonthControl month={period.key} max={today}
+          onChange={selectPeriod}
           trigger={open => <button type="button" className="stats-month-jump" aria-label="快速跳转年月" onClick={open}>
             <Icon name="calendar" size={21} />
           </button>} />}
@@ -131,7 +137,8 @@ export default function Statistics({ data, today, back, editBill, initial }: {
         {!showTrend && <p className="stats-radar-status">{status}</p>}
       </div>
       {showTrend ?
-        <Trend key={granularity + period.key + type} stats={stats} yearly={granularity === 'year'}
+        <Trend key={granularity + period.key + type} stats={stats} today={today} yearly={granularity === 'year'}
+          onSelect={key => setFocus(granularity === 'year' ? periodFocus('month', key, data.bills, today) : key)}
           type={type} categories={categories} editBill={editBill} />
         : <Radar key={granularity + period.key + type} rows={radar} total={stats.totalFen} open={openCategory} />}
     </m.section>
@@ -144,7 +151,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
         <span className="stats-rank-detail">
           <span className="stats-rank-line">
             <span className="stats-rank-name"><strong>{row.name}</strong><small>{shareLabel(row, stats.totalFen)}</small></span>
-            <strong className="stats-rank-amount">{money(row.amountFen)}</strong>
+            <strong className="stats-rank-amount">{compactMoney(row.amountFen)}</strong>
           </span>
           <span className="stats-rank-track"><span style={{ width: row.percentage + '%' }} /></span>
         </span>
@@ -153,17 +160,18 @@ export default function Statistics({ data, today, back, editBill, initial }: {
     <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories}
       allBills={data.bills} type={type} period={period} granularity={granularity}
       endMonth={(period.start <= today && today <= period.end ? today : period.end).slice(0, 7)}
-      close={() => setDetailKey(undefined)} editBill={bill => { setDetailKey(undefined); editBill(bill) }} />}</DialogPresence>
+      close={() => setDetailKey(undefined)} editBill={editBill} />}</DialogPresence>
   </div>
 }
 
 function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData; type: BillType; granularity: StatsGranularity }) {
-  const { money, privacy } = useDisplayMoney()
-  const average = money(stats.averageFen)
-  const total = money(stats.totalFen)
-  const peak = money(stats.maxPointFen)
+  const { compactMoney } = useDisplayMoney()
+  const average = compactMoney(stats.averageFen)
+  const total = compactMoney(stats.totalFen)
+  const [whole, fraction] = total.split('.')
+  const peak = compactMoney(stats.maxPointFen)
   const averageLabel = (granularity === 'year' ? '月均' : '日均') + billTypeLabels[type]
-  return <div className="stats-summary">
+  return <div className="stats-summary" data-wide={average.length > 11 || peak.length > 13 || undefined}>
     <dl className="stats-average">
       <div><dt>{averageLabel}</dt><dd data-size={amountSize(average)}>{average}</dd></div>
       <div><dt>本期笔数</dt><dd>{stats.count} 笔</dd></div>
@@ -171,7 +179,7 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
     <dl className="stats-total">
       <div className="stats-total-main">
         <dt><span>总{billTypeLabels[type]}</span><i aria-hidden="true">{type === 'expense' ? 'OUT' : 'IN'}</i></dt>
-        <dd data-size={amountSize(total)}><strong>{privacy ? total : <>{total.slice(0, -3)}<small>{total.slice(-3)}</small></>}</strong></dd>
+        <dd data-size={amountSize(total)}><strong>{whole}{fraction && <small>.{fraction}</small>}</strong></dd>
       </div>
       <div className="stats-peak">
         <dt>
@@ -186,7 +194,7 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
 }
 
 function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
-  const { money, privacy } = useDisplayMoney()
+  const { compactMoney, privacy } = useDisplayMoney()
   const { reduced } = useAnimationPreference()
   const fillId = useId()
   const leader = total ? rows.reduce((best, row, index) => row.amountFen > rows[best].amountFen ? index : best, 0) : -1
@@ -221,7 +229,7 @@ function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint
     </svg>
     {rows.map((row, index) => {
       if (!row.name) return null
-      const amount = privacy || row.amountFen ? money(row.amountFen) : '¥0'
+      const amount = privacy || row.amountFen ? compactMoney(row.amountFen) : '¥0'
       const share = shareLabel(row, total)
       const label = <>
         <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={22} /><strong>{row.name}</strong></span>
@@ -247,30 +255,33 @@ function axisTicks(points: StatisticsData['points'], yearly: boolean) {
   return days.map(day => ({ index: day - 1, text: `${day}日` }))
 }
 
-function Trend({ stats, yearly, type, categories, editBill }: {
-  stats: StatisticsData; yearly: boolean; type: BillType
+function Trend({ stats, today, yearly, type, categories, editBill, onSelect }: {
+  onSelect: (key: string) => void
+  stats: StatisticsData; today: string; yearly: boolean; type: BillType
   categories: Map<string, Category>; editBill: (bill: Bill) => void
 }) {
-  const { money, amountText } = useDisplayMoney()
-  const { points, maxPointFen, averageFen } = stats
+  const { compactMoney, privacy } = useDisplayMoney()
+  const { maxPointFen, averageFen } = stats
+  const points = stats.points.filter(row => row.key <= today)
+  const last = points.length - 1
   const areaId = useId()
   const [active, setActive] = useState<number>()
   const trend = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; y: number; startIndex: number; scrubbing: boolean }>(undefined)
-  const dense = points.length > 12
-  const coordinates = points.map((point, index) => ({
-    x: points.length === 1 ? 50 : 2 + (index / (points.length - 1)) * 96,
+  const dense = stats.points.length > 12
+  const coordinates = stats.points.map((point, index) => ({
+    x: 2 + (index / (stats.points.length - 1)) * 96,
     y: 90 - (maxPointFen ? Number(point.amountFen) / Number(maxPointFen) : 0) * 78,
   }))
   const hasAverage = maxPointFen > 0n && averageFen > 0n
   const averageY = hasAverage ? 90 - Math.min(1, Number(averageFen) / Number(maxPointFen)) * 78 : undefined
-  const averageText = hasAverage ? money(averageFen).replace(/\.00$/, '') : ''
-  const ticks = axisTicks(points, yearly)
-  const linePoints = coordinates.map(({ x, y }) => `${(x * 10).toFixed(1)},${y.toFixed(1)}`).join(' ')
-  const areaPoints = coordinates.length
-    ? `${(coordinates[0].x * 10).toFixed(1)},90 ${linePoints} ${(coordinates[coordinates.length - 1].x * 10).toFixed(1)},90`
+  const averageText = hasAverage ? compactMoney(averageFen) : ''
+  const ticks = axisTicks(stats.points, yearly)
+  const linePoints = coordinates.slice(0, points.length).map(({ x, y }) => `${(x * 10).toFixed(1)},${y.toFixed(1)}`).join(' ')
+  const areaPoints = points.length
+    ? `${(coordinates[0].x * 10).toFixed(1)},90 ${linePoints} ${(coordinates[last].x * 10).toFixed(1)},90`
     : ''
   const selected = active === undefined ? undefined : points[active]
   const point = active === undefined ? undefined : coordinates[active]
@@ -279,10 +290,11 @@ function Trend({ stats, yearly, type, categories, editBill }: {
 
   function indexAt(clientX: number) {
     const rect = plot.current?.getBoundingClientRect()
-    if (!rect || !rect.width || points.length <= 1) return 0
+    if (!rect || !rect.width) return 0
     const ratio = (clientX - rect.left) / rect.width
     const normalized = (ratio - 0.02) / 0.96
-    return Math.min(points.length - 1, Math.max(0, Math.round(normalized * (points.length - 1))))
+    const index = Math.max(0, Math.round(normalized * (stats.points.length - 1)))
+    return index <= last ? index : undefined
   }
 
   useLayoutEffect(() => {
@@ -314,6 +326,7 @@ function Trend({ stats, yearly, type, categories, editBill }: {
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return
         const target = indexAt(event.clientX)
+        if (target === undefined) { setActive(undefined); return }
         drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, startIndex: target, scrubbing: false }
       }}
       onPointerMove={event => {
@@ -327,13 +340,15 @@ function Trend({ stats, yearly, type, categories, editBill }: {
           state.scrubbing = true
           event.currentTarget.setPointerCapture(event.pointerId)
         }
-        setActive(indexAt(event.clientX))
+        setActive(indexAt(event.clientX) ?? last)
       }}
       onPointerUp={event => {
         const state = drag.current
         if (!state || state.id !== event.pointerId) return
         drag.current = undefined
-        if (!state.scrubbing) setActive(current => current === state.startIndex ? undefined : state.startIndex)
+        const index = state.scrubbing ? indexAt(event.clientX) ?? last : state.startIndex
+        setActive(!state.scrubbing && active === index ? undefined : index)
+        onSelect(points[index].key)
       }}
       onPointerCancel={event => {
         if (drag.current?.id === event.pointerId) drag.current = undefined
@@ -342,10 +357,11 @@ function Trend({ stats, yearly, type, categories, editBill }: {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
         const step = event.key === 'ArrowLeft' ? -1 : 1
-        setActive(current => {
-          const base = current ?? Math.max(0, points.findIndex(row => row.amountFen === maxPointFen))
-          return Math.min(points.length - 1, Math.max(0, base + step))
-        })
+        if (!points.length) return
+        const base = active ?? Math.max(0, points.findIndex(row => row.amountFen === maxPointFen))
+        const index = Math.min(last, Math.max(0, base + step))
+        setActive(index)
+        onSelect(points[index].key)
       }}>
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -367,10 +383,11 @@ function Trend({ stats, yearly, type, categories, editBill }: {
         {points.map((row, index) => {
           const isActive = index === active
           const isPeak = maxPointFen > 0n && row.amountFen === maxPointFen
-          if (dense && row.amountFen === 0n && !isActive) return null
+          if (dense && row.amountFen === 0n && !isActive && index !== last) return null
           return <span key={row.key} className="stats-dot"
             data-dense={dense || undefined}
             data-zero={row.amountFen === 0n || undefined}
+            data-end={index === last && points.length < stats.points.length || undefined}
             data-peak={isPeak || undefined}
             data-active={isActive || undefined}
             style={{ left: coordinates[index].x + '%', top: coordinates[index].y + '%' }} />
@@ -396,10 +413,10 @@ function Trend({ stats, yearly, type, categories, editBill }: {
             <CategoryBadge category={category} type={type} size={14} />
             <time dateTime={bill.date}>{bill.date.slice(2).replaceAll('-', '/')}</time>
             <span>{bill.note || itemOf(category, bill.itemId)?.name || category?.name || '其他'}</span>
-            <strong>{amountText(bill.amountFen, 2, true)}</strong>
+            <strong>{!privacy && (bill.type === 'income' ? '+' : '−')}{compactMoney(bill.amountFen)}</strong>
           </button>
         })}
-        <p className="stats-popup-total">当{yearly ? '月' : '日'}总{typeLabel} <strong>{money(selected.amountFen)}</strong></p>
+        <p className="stats-popup-total">当{yearly ? '月' : '日'}总{typeLabel} <strong>{compactMoney(selected.amountFen)}</strong></p>
       </div>
       <span className="stats-popup-tip" aria-hidden="true" />
     </div>}

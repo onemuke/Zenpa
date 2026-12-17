@@ -180,7 +180,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
             onClickCapture={event => { if (event.detail && swiped.current) event.stopPropagation() }}>
             <div className="ledger-screen-head">
               <div className="ledger-deck-channel">
-                <MonthControl month={month} onChange={tuneMonth} trigger={open =>
+                <MonthControl month={month} max={latest + '-01'} onChange={tuneMonth} trigger={open =>
                   <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
                     <span className="ledger-month-pill">
                       <span>{Number(month.slice(0, 4))}年{Number(month.slice(5))}月</span>
@@ -235,7 +235,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                 {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
                   rows={reminders} daily={dailyPrompt} record={recordReminder} skip={skipReminder} newBill={newBill} />}
               </div>
-              <div className="ledger-balance" data-sign={balanceSign}>
+              <div className="ledger-balance" data-sign={balanceSign} data-long={!privacy && fit > 6.5 || undefined}>
                 <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
                 <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
               </div>
@@ -266,7 +266,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     </Empty>}
     {pull && <m.div className="ledger-pull-hint" data-direction={pull.direction} data-armed={pull.armed}
       style={{ '--pull-distance': offset } as CSSProperties} role="status">
-      {pull.armed ? '松手' : pull.direction === 'up' ? '上拉' : '下拉'}查看 {Number(pull.target.slice(5))} 月
+      {pull.armed ? '松手' : pull.direction === 'up' ? '上拉' : '下拉'}查看 {month.slice(0, 4) === pull.target.slice(0, 4) ? Number(pull.target.slice(5)) + ' 月' : monthLabel(pull.target)}
     </m.div>}
   </div>
 }

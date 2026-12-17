@@ -1,17 +1,17 @@
 import { useDisplayMoney } from '../native/preferences'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { monthLabel, shortDate } from '../data/format'
 import { itemOf } from '../data/model'
 import type { Bill, BillType, Category } from '../data/model'
 import { categoryMonthlyTrend, itemBreakdown } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity, periodOptions } from '../data/statistics'
-import { Empty, Sheet } from './controls'
+import { BillToastTarget, Empty, Sheet } from './controls'
 import { CategoryBadge, Icon, IconBadge, RecordIcon } from './icons'
 
 function CategoryItems({ groups, itemId, select }: {
   groups: ReturnType<typeof itemBreakdown>; itemId?: string; select: (id?: string) => void
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const rail = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflow, setOverflow] = useState(false)
@@ -38,7 +38,7 @@ function CategoryItems({ groups, itemId, select }: {
       {groups.map(row => <button type="button" key={row.id} aria-pressed={itemId === row.id}
         onClick={() => choose(row.id)}>
         {row.icon && <RecordIcon name={row.icon} size={23} />}
-        <span>{row.name}<small>{money(row.amountFen)}</small></span>
+        <span>{row.name}<small>{compactMoney(row.amountFen)}</small></span>
       </button>)}
     </div>
     {overflow && <button type="button" className="stats-items-toggle" aria-expanded={expanded}
@@ -49,15 +49,15 @@ function CategoryItems({ groups, itemId, select }: {
 }
 
 function CategoryTrend({ trend }: { trend: ReturnType<typeof categoryMonthlyTrend> }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [index, setIndex] = useState(trend.rows.length - 1)
   const active = trend.rows[index]
   const peak = trend.rows.findIndex(row => row.amountFen === trend.maxFen)
   return <section className="stats-cat-trend">
-    <header><span>近 12 个月趋势</span>
-      <span>{monthLabel(active.month)} <strong>{money(active.amountFen)}</strong></span>
+    <header><span>近 {trend.rows.length} 个月趋势</span>
+      <span>{monthLabel(active.month)} <strong>{compactMoney(active.amountFen)}</strong></span>
     </header>
-    <div className="stats-cat-bars">
+    <div className="stats-cat-bars" style={{ '--months': trend.rows.length } as CSSProperties}>
       {trend.rows.map((bar, i) => {
         const pct = Number(bar.amountFen * 100n / trend.maxFen)
         return <div key={bar.month} className="stats-cat-bar" data-active={i === index || undefined} aria-hidden="true">
@@ -69,18 +69,19 @@ function CategoryTrend({ trend }: { trend: ReturnType<typeof categoryMonthlyTren
         </div>
       })}
       <input type="range" min={0} max={trend.rows.length - 1} value={index} aria-label="查看月份金额"
-        aria-valuetext={monthLabel(active.month) + ' ' + money(active.amountFen)}
+        aria-valuetext={monthLabel(active.month) + ' ' + compactMoney(active.amountFen)}
         onChange={event => setIndex(event.currentTarget.valueAsNumber)} />
     </div>
   </section>
 }
 
-export function CategoryBills({ allowance, category, categories, allBills, endMonth, period, granularity, type, close, editBill }: {
-  allowance?: bigint; category: CategoryBreakdown; categories: Map<string, Category>; allBills: readonly Bill[]; endMonth: string
+export function CategoryBills({ budget = false, allowance, category, categories, allBills, endMonth, period, granularity, type, close, editBill }: {
+  budget?: boolean; allowance?: bigint; category: CategoryBreakdown; categories: Map<string, Category>; allBills: readonly Bill[]; endMonth: string
   period: ReturnType<typeof periodOptions>[number]; granularity: StatsGranularity
   type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
-  const { money, compactMoney } = useDisplayMoney()
+  const toastTarget = useContext(BillToastTarget)
+  const { compactMoney, privacy } = useDisplayMoney()
   const [sort, setSort] = useState<'amount' | 'date'>('date')
   const [descending, setDescending] = useState(true)
   const [grouped, setGrouped] = useState(false)
@@ -104,12 +105,12 @@ export function CategoryBills({ allowance, category, categories, allBills, endMo
     }).map(bill => {
       const parent = categories.get(bill.categoryId)
       const item = itemOf(parent, bill.itemId)
-      const date = <time dateTime={bill.date}>{dateLabel(bill.date)}</time>
+      const date = <><time dateTime={bill.date}>{dateLabel(bill.date)}</time>{bill.excludeBudget && ' · 不计预算'}</>
       const title = inGroup ? bill.note : [item?.name, bill.note].filter(Boolean).join(' · ') || parent?.name || category.name
       return <button type="button" className="record-row" key={bill.id} onClick={() => editBill(bill)}>
         {!inGroup && (item?.icon ? <IconBadge appearance={item} /> : <CategoryBadge category={parent} type={type} />)}
         <span className="row-copy"><strong>{title || date}</strong>{title && <small>{date}</small>}</span>
-        <strong className="row-money">{money(bill.amountFen)}</strong>
+        <strong className="row-money">{!privacy && (bill.type === 'income' ? '+' : '−')}{compactMoney(bill.amountFen)}</strong>
       </button>
     })
   }
@@ -117,15 +118,14 @@ export function CategoryBills({ allowance, category, categories, allBills, endMo
     const ids = new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId))
     return categoryMonthlyTrend(selected ? allBills.filter(bill => bill.itemId === selected.id) : allBills, type, ids, endMonth)
   }, [allBills, type, category, endMonth, selected])
-  const crossYear = period.start.slice(0, 4) !== period.end.slice(0, 4)
-  const dateLabel = (date: string) => (crossYear ? Number(date.slice(0, 4)) + '年' : '') + shortDate(date)
+  const dateLabel = (date: string) => (granularity === 'week' ? Number(date.slice(0, 4)) + '年' : '') + shortDate(date)
   const scope = granularity === 'year' ? period.label : granularity === 'month' ? monthLabel(period.key)
     : dateLabel(period.start) + ' – ' + dateLabel(period.end)
-  return <Sheet title={category.name + '明细'} close={close} compact>
+  return <Sheet title={category.name + (budget ? '预算明细' : '明细')} close={close} compact>
     <div ref={panel} className="sheet-scroll stats-detail-list">
       <div className="stats-detail-summary">
         <span>{scope} · {rows.length} 笔</span>
-        <strong>{money(selected?.amountFen ?? category.amountFen)}</strong>
+        <strong>{compactMoney(selected?.amountFen ?? category.amountFen)}</strong>
       </div>
       {allowance !== undefined && <div className="budget-detail-daily">日均可花 <strong>{compactMoney(allowance)}</strong></div>}
       {!!groups.length && <CategoryItems groups={groups} itemId={selected?.id} select={setItemId} />}
@@ -154,7 +154,7 @@ export function CategoryBills({ allowance, category, categories, allBills, endMo
             <summary>
               {group.icon && <RecordIcon name={group.icon} size={23} />}
               <strong>{group.name}</strong><small>{group.bills.length} 笔</small>
-              <b>{money(group.amountFen)}</b><Icon name="caret-down" size={16} />
+              <b>{compactMoney(group.amountFen)}</b><Icon name="caret-down" size={16} />
             </summary>
             {renderRows(group.bills, true)}
           </details>)}
@@ -162,5 +162,6 @@ export function CategoryBills({ allowance, category, categories, allBills, endMo
         </> : renderRows(rows)}
       </div>
     </div>
+    <div ref={toastTarget} />
   </Sheet>
 }

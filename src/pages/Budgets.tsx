@@ -38,7 +38,7 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
         onClick={() => setEditing(total)}><Icon name="edit" size={21} /></button>}
     </MonthToolbar>
     <section className="budget-total" data-over={usage?.over} aria-label="月度总预算">
-      <h2 className="binder-heading">{usage ? usage.over ? '已超出' : '剩余预算' : '当月已支出'}</h2>
+      <h2 className="binder-heading">{usage ? usage.over ? '已超出' : '剩余预算' : '计入预算'}</h2>
       <strong className="budget-amount" data-long={integer.length > 8}>
         {integer}{decimal && <small>.{decimal}</small>}
       </strong>
@@ -72,14 +72,14 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
         </div>}
     </section>
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
-    <DialogPresence>{detail && <CategoryBills category={{
+    <DialogPresence>{detail && <CategoryBills budget category={{
       key: detail.category.id, category: detail.category, name: detail.category.name, amountFen: detail.usage.used,
       bills: history.filter(bill => bill.date.startsWith(month)), percentage: detail.usage.rate,
     }} categories={new Map([[detail.category.id, detail.category]])} allBills={history}
       period={{ key: month, label: monthLabel(month), start: month + '-01', end: month + '-' + daysInMonth(month) }}
       granularity="month" type="expense" endMonth={month}
       allowance={pace && !detail.usage.over ? dailyAllowance(detail.usage.remaining, today) : undefined}
-      close={() => setDetailId(undefined)} editBill={bill => { setDetailId(undefined); editBill(bill) }} />}</DialogPresence>
+      close={() => setDetailId(undefined)} editBill={editBill} />}</DialogPresence>
   </div>
 }
 

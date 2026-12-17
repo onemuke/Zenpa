@@ -93,7 +93,7 @@ export function ReminderStrip({ book, today, rows, daily, record, skip, newBill 
       aria-label={display.collapsed ? `展开提醒，共${count}条` : '收起提醒'} onClick={() => save(!display.collapsed)}>
       {display.collapsed
         ? <><span className="broadcast-tag" aria-hidden="true">NEWS</span>{count} 条提醒<Icon name="caret-down" size={12} /></>
-        : <Icon name="close" size={16} />}
+        : <Icon name="caret-down" size={16} />}
     </button>
   </section>
 }

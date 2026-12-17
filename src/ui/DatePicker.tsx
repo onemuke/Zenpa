@@ -129,7 +129,7 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
   const [maxY, maxM, maxD] = max.split('-').map(Number)
   function setMonth(year: number, monthNumber: number) {
     const key = String(year).padStart(4, '0') + '-' + pad(monthNumber)
-    if (mode === 'month') return setDraft(key)
+    if (mode === 'month') return setDraft(key > max.slice(0, 7) ? max.slice(0, 7) : key)
     const date = key + '-' + pad(Math.min(preferredDay.current, daysInMonth(key)))
     setDraft(date < min ? min : date > max ? max : date)
   }
@@ -139,6 +139,7 @@ export function DateSheet({ title, value, onChange, close, mode = 'date', min = 
   }
   const shortcuts = mode === 'month'
     ? ['上月', '本月', '下月'].map((label, i) => ({ label, key: shiftMonth(today.slice(0, 7), i - 1) }))
+      .filter(row => row.key <= max.slice(0, 7))
     : mode === 'time' ? ['09:00', '12:00', '21:00'].map(key => ({ label: key, key }))
       : mode === 'date' ? (future ? ['今天', '明天', '后天'] : ['今天', '昨天', '前天'])
         .map((label, i) => ({ label, key: shiftDate(today, future ? i : -i) })) : []
@@ -188,12 +189,12 @@ export function DateField(props: PickerProps) {
   </>
 }
 
-export function MonthControl({ month, onChange, trigger }: {
-  month: string; onChange: (value: string) => void; trigger: (open: () => void) => ReactNode
+export function MonthControl({ month, max, onChange, trigger }: {
+  month: string; max?: string; onChange: (value: string) => void; trigger: (open: () => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
   return <>
     {trigger(() => setOpen(true))}
-    <DialogPresence>{open && <DateSheet mode="month" title="选择月份" value={month} onChange={onChange} close={() => setOpen(false)} />}</DialogPresence>
+    <DialogPresence>{open && <DateSheet mode="month" max={max} title="选择月份" value={month} onChange={onChange} close={() => setOpen(false)} />}</DialogPresence>
   </>
 }
