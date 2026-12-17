@@ -11,7 +11,7 @@ export interface BillUndoRecord extends BillUndoInfo {
   before: Bill[]
   after: Bill[]
   link?: { type: 'purchase' | 'sale'; item: GearItem }
-    | { type: 'gearSync'; items: Array<Pick<GearItem, 'id' | 'priceFen' | 'purchaseDate' | 'soldFen' | 'endDate'>> }
+    | { type: 'gearSync'; items: Array<{ before: GearItem; after: GearItem }> }
     | { type: 'renew' | 'subscribe'; item: Subscription; dueDate: string; previousStatus?: Subscription['status']; previousAccountId?: string }
     | { type: 'schedule'; id: string; month: string; previous?: string }
 }

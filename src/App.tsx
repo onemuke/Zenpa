@@ -529,7 +529,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Gear data={data} today={today} notify={notify} editBill={editBill} />
+                <Gear visible={isMainView && page === 'gear'} data={data} today={today} notify={notify} editBill={editBill} />
               </div>}
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}

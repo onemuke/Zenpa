@@ -1,5 +1,5 @@
 .gear-pick-bill { width: 100%; justify-content: center; border-radius: 0; border: 2px solid var(--ink); box-shadow: 2px 2px var(--ink); }
-.gear-linked-bill { width: 100%; border: 2px solid var(--ink); background: #fffdf0; padding: 6px 8px; }
+.gear-bill-pick { display: flex; gap: 8px; }
 .gear-page {
   display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px;
   padding-right: 3px; font-variant-numeric: tabular-nums;
@@ -22,7 +22,48 @@
 .gear-tools .switch-tabs { flex: 1; min-width: 0; margin-inline: 2px; }
 .gear-tools .switch-tabs button { padding-inline: 0; }
 .gear-tools .icon-button[aria-pressed="true"] { background: var(--ink); color: var(--yellow); }
-.gear-page .search-field { border: var(--outline); border-radius: 0; }
+.gear-tools { min-height: 54px; }
+.gear-tools .search-field {
+  flex: 1; min-width: 0; height: 52px; border: var(--outline); border-radius: 0;
+  padding-right: 2px; box-shadow: 2px 3px var(--ink); color: var(--ink);
+}
+.gear-tools .search-field input { min-width: 0; }
+.gear-tools .search-field button {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; box-shadow: none; background: transparent;
+}
+.gear-tools .secondary-button { flex: none; }
+.gear-results { display: grid; gap: 12px; min-width: 0; }
+.gear-results h3 { margin: 0 3px; }
+.gear-sort { display: grid; gap: 12px; background: var(--p4-dots) 0 0 / 8px 8px, #fffdf5; }
+.gear-sort > div { display: flex; gap: 8px; align-items: center; padding-inline: 3px 6px; }
+.gear-sort strong { flex: 0 0 26%; font-size: .94rem; }
+.gear-sort button {
+  display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px;
+  flex: 1; padding: 0 2px; font-size: .92rem; font-weight: 800; border-radius: 0;
+  transform: skewX(-6deg); border: var(--outline); background: white; box-shadow: 2px 3px var(--ink);
+}
+.gear-sort button[aria-pressed="true"] {
+  color: var(--yellow); background: var(--p4-check) 0 0 / 15px 15px, var(--ink); box-shadow: 3px 3px var(--yellow);
+}
+.gear-summary dd button {
+  border: 0; background: transparent; box-shadow: none; font: inherit; padding: 0; min-height: 44px; margin-block: -10px;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.gear-exact { font-size: 1.5rem; text-align: center; }
+.gear-records { display: grid; gap: 10px; min-width: 0; padding: 5px 2px 4px; }
+.gear-records .ledger-days { padding: 0; border: var(--outline); box-shadow: 2px 3px var(--ink); overflow: hidden; }
+.gear-records .gear-record.record-row { --bill-color: #ffd828; min-height: 62px; padding: 6px 8px; gap: 7px; }
+.gear-records .gear-record.record-row::before { inset: 0; }
+.gear-records .gear-record[data-type="income"] { --bill-color: #32df85; }
+.gear-records .gear-record + .gear-record { border-top: 1px dashed #1117; }
+.gear-record .ledger-row-mark { width: 32px; height: 32px; }
+.gear-record .row-money { white-space: nowrap; flex: none; }
+.gear-record .row-copy { min-width: 78px; }
+.gear-attach { background: var(--ink); color: var(--yellow); padding: 3px 5px; font-weight: 800; flex: none; font-size: .8rem; }
+.gear-headline strong { max-width: 100%; text-wrap: balance; }
+.gear-records .gear-record:has([data-long]) { flex-wrap: wrap; }
+.gear-records .gear-record:has([data-long]) .row-copy { flex-basis: calc(100% - 42px); }
+.gear-records .gear-record .row-money[data-long] { margin-left: auto; max-width: none; font-size: 1rem; }
 .gear-filter { margin-block: -3px; gap: 3px; }
 .gear-filter > div { mask: linear-gradient(90deg, black calc(100% - 18px), transparent); padding-right: 15px; display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .gear-filter button {
@@ -90,7 +131,8 @@
 }
 .gear-sync { min-height: 44px; cursor: pointer; }
 .gear-sync input { width: 19px; height: 19px; margin: 0; accent-color: var(--ink); }
-.gear-linked { min-height: 28px; color: var(--green); }
+span.gear-linked { min-height: 28px; color: var(--green); }
+button.gear-linked { justify-content: space-between; text-align: left; }
 .gear-sale { display: grid; gap: 4px; padding: 9px; border: var(--outline); border-radius: var(--radius); background: var(--yellow-soft); }
 .gear-icon {
   display: grid; place-items: center; position: relative; width: 48px; height: 48px;

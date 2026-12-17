@@ -95,7 +95,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const savedTemplate = bill && data.templates.find(row => row.type === type && row.categoryId === category?.id
     && row.itemId === itemId && row.accountId === chosenAccount?.id && row.note === note.trim()
     && (row.amountFen === amount || (row.id === bill.templateId && !row.fixedAmount && amount === bill.amountFen)))
-  const linkedGear = link?.type === 'purchase' || link?.type === 'sale'
+  const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
+  const gearDirection = collected ? 'expense' : bill && data.gear.some(item => item.soldBillId === bill.id) ? 'income' : undefined
+  const linkedGear = !!gearDirection || link?.type === 'purchase' || link?.type === 'sale'
   const exceedsEntryLimit = !linkedGear && amount !== null && amount > maxEntryAmountFen && amount !== initialAmount
   const displayAmount = expression || '0.00'
   const needsCalculation = /[+-]/.test(expression)
@@ -105,7 +107,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     || imageId !== bill.imageId || excludeBudget !== !!bill.excludeBudget)
   const project = itemOf(category, itemId)
   const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
-  const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
   const gearKind = rawGearKind === 'vehicle' && !collected && project?.name !== '购车' && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
   const selectedId = category?.id
   const purchaseKind = !bill && gearKindForCategory(category, bookId)
@@ -333,7 +334,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const chooseCategory = useEventCallback(selectCategory)
   const selectTemplate = useEventCallback(saveQuickTemplate)
   const categoryGrid = useMemo(() => {
-    const sections = bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
+    const sections = gearDirection ? categorySections.filter(section => section.type === gearDirection) : bill?.source === 'subscription' ? categorySections.slice(0, 1) : categorySections
     return <div className="editor-category-scroll" ref={categoryList}>
       {!!quickTemplates.length && <EntryTemplates templates={quickTemplates.slice(0, 6)} data={data}
         busy={task.busy || imageTask.busy} select={selectTemplate} />}
@@ -354,7 +355,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         </div>
       </section>)}
     </div>
-  }, [bill?.source, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
+  }, [bill?.source, gearDirection, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
 
   const pressKey = useEventCallback(press)
   function press(key: string) {
@@ -507,9 +508,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           <div className="editor-amount-row">
             <div className="editor-context">
               {!gearKind && !changed && categoryLabel}
-              {gearKind && !changed && (collected ? <small>已收入装备库</small>
+              {gearKind && !changed && (collected ? <small>已加入装备库</small>
                 : <button type="button" className="gear-bill-action" disabled={task.busy || imageTask.busy}
-                  onClick={() => setPanel('gear')}>收入装备库</button>)}
+                  onClick={() => setPanel('gear')}>加入装备库</button>)}
               {changed && <small className="editor-dirty" role="status" aria-label="有未保存的修改">未保存</small>}
             </div>
             <div className="editor-amount" data-empty={!expression || undefined} data-type={type} data-long={displayAmount.length > 7}>

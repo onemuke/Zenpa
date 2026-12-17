@@ -294,6 +294,18 @@ export function repositoryForBook(bookId: string) {
     return change
   }
 
+  async function checkGearDates(item: GearItem) {
+    if (item.purchaseDate > localDate() || (item.endDate && item.endDate > localDate())) throw new Error('请选择今天或之前的日期')
+    if (item.endDate && item.endDate < item.purchaseDate) throw new Error('结束日期须在购入当天或之后')
+    if (item.parentId) {
+      const parent = await owned(db.gear, item.parentId)
+      if (!parent || (parent.endDate && (item.endDate ?? item.purchaseDate) > parent.endDate)) throw new Error('请核对整机结束日期')
+    }
+    const end = item.endDate
+    if (end && item.kind === 'computer' && await inBook(db.gear).filter(part =>
+      part.parentId === item.id && (part.endDate ?? part.purchaseDate) > end).first()) throw new Error('结束日期早于配件记录')
+  }
+
   async function deleteBills(ids: string[], strict = true) {
     return db.transaction('rw', imageStores, async () => {
       const unique = [...new Set(ids)]
@@ -301,8 +313,19 @@ export function repositoryForBook(bookId: string) {
       const rows = records.filter((row): row is Stored<Bill> => row?.bookId === bookId)
       if (strict && rows.length !== unique.length) throw new Error('部分账单已变更，请重新选择')
       if (!rows.length) return
-      await db.bills.bulkDelete(rows.map(row => row.id))
-      return rememberBillChange('delete', rows.map(withoutBook), [])
+      const removed = new Set(rows.map(row => row.id))
+      const linked = await inBook(db.gear).filter(item => !!(item.soldBillId && removed.has(item.soldBillId))
+        || !!item.purchaseBillIds?.some(id => removed.has(id))).toArray()
+      const items = linked.map(row => {
+        const before = withoutBook(row)
+        const ids = before.purchaseBillIds?.filter(id => !removed.has(id))
+        const after = { ...before, purchaseBillIds: ids?.length ? ids : undefined,
+          soldBillId: removed.has(before.soldBillId ?? '') ? undefined : before.soldBillId }
+        return { before, after }
+      })
+      for (const { after } of items) await db.gear.put(scoped(after))
+      await db.bills.bulkDelete([...removed])
+      return rememberBillChange('delete', rows.map(withoutBook), [], items.length ? { type: 'gearSync', items } : undefined)
     })
   }
 
@@ -372,12 +395,11 @@ export function repositoryForBook(bookId: string) {
           await db.gear.update(current.id, { status: 'using', endDate: undefined, soldFen: undefined, soldBillId: undefined })
         }
       } else if (link?.type === 'gearSync') {
-        for (const item of link.items) {
-          if (await owned(db.gear, item.id)) {
-            await db.gear.update(item.id, {
-              priceFen: item.priceFen, purchaseDate: item.purchaseDate, soldFen: item.soldFen, endDate: item.endDate,
-            })
-          }
+        for (const { before, after } of link.items) {
+          const current = await owned(db.gear, after.id)
+          if (!current || JSON.stringify(withoutBook(current)) !== JSON.stringify(after)) throw new Error('装备已变更，无法撤销')
+          await checkGearDates(before)
+          await db.gear.put(scoped(before))
         }
       } else if (link?.type === 'renew' || link?.type === 'subscribe') {
         const current = await owned(db.subscriptions, link.item.id)
@@ -459,22 +481,16 @@ export function repositoryForBook(bookId: string) {
       await db.bills.put(scoped(updated))
       // 若账单关联了装备买入/出售，同步更新对应金额与日期。
       const linkedGear = await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(current.id) === true || row.soldBillId === current.id).toArray()
-      const syncedGear: Array<Pick<GearItem, 'id' | 'priceFen' | 'purchaseDate' | 'soldFen' | 'endDate'>> = []
-      for (const item of linkedGear) {
-        const updatePurchase = item.purchaseBillIds?.includes(current.id) && item.kind !== 'vehicle'
-        const updateSale = item.soldBillId === current.id && item.status === 'sold'
-        if (!updatePurchase && !updateSale) continue
-        syncedGear.push({
-          id: item.id, priceFen: item.priceFen, purchaseDate: item.purchaseDate, soldFen: item.soldFen, endDate: item.endDate,
-        })
-        if (updatePurchase) {
-          const nextPurchaseDate = item.endDate && date > item.endDate ? item.purchaseDate : date
-          await db.gear.update(item.id, { priceFen: amountFen, purchaseDate: nextPurchaseDate })
-        }
-        if (updateSale) {
-          const nextEndDate = date < item.purchaseDate ? item.endDate : date
-          await db.gear.update(item.id, { soldFen: amountFen, endDate: nextEndDate })
-        }
+      const syncedGear = []
+      for (const row of linkedGear) {
+        const sale = row.soldBillId === current.id
+        if (type !== (sale ? 'income' : 'expense')) throw new Error('请先在装备详情解除关联，再更改收支方向')
+        if ((!sale && row.kind === 'vehicle') || (current.amountFen === amountFen && current.date === date)) continue
+        const before = withoutBook(row)
+        const after = sale ? { ...before, soldFen: amountFen, endDate: date } : { ...before, priceFen: amountFen, purchaseDate: date }
+        await checkGearDates(after)
+        await db.gear.put(scoped(after))
+        syncedGear.push({ before, after })
       }
       const undo = await rememberBillChange('save', [withoutBook(current)], [updated],
         syncedGear.length ? { type: 'gearSync', items: syncedGear } : undefined)
@@ -546,14 +562,21 @@ export function repositoryForBook(bookId: string) {
     await db.transaction('rw', imageStores, async () => {
       const current = await owned(db.gear, gearId)
       if (!current) return
-      await inBook(db.gear).filter(row => row.parentId === gearId).modify({ parentId: undefined })
+      await inBook(db.gear).filter(row => row.parentId === gearId).modify(part => {
+        delete part.parentId
+        if (current.status !== 'using' && part.status === 'using') {
+          part.status = current.status
+          part.endDate = current.endDate
+          if (current.status === 'sold') part.soldFen = 0
+        }
+      })
       await db.gear.delete(gearId)
       if (current.imageId) await removeUnused([current.imageId])
     })
   }
 
   async function saveGear(input: GearInput, options: {
-    existingId?: string; billId?: string; syncPurchase?: boolean; syncSale?: boolean
+    existingId?: string; billId?: string; unlinkId?: string; syncPurchase?: boolean; syncSale?: boolean
     replace?: { id: string; action: 'detach' | 'retired' | 'sold'; soldFen?: number }
   } = {}) {
     const name = checkName(input.name)
@@ -561,7 +584,7 @@ export function repositoryForBook(bookId: string) {
     if (!gearStatuses.includes(status)) throw new Error('请选择装备状态')
     if (priceFen !== 0) checkAmount(priceFen)
     if (!validDate(purchaseDate)) throw new Error('请选择有效的购入日期')
-    if (status !== 'using' && (!validDate(endDate) || endDate < purchaseDate)) throw new Error('结束日期须在购入当天或之后')
+    if (status !== 'using' && !validDate(endDate)) throw new Error('请选择有效的结束日期')
     if (status === 'sold') {
       if (soldFen !== 0) checkAmount(soldFen ?? 0)
     }
@@ -578,13 +601,12 @@ export function repositoryForBook(bookId: string) {
         if (!parent || parent.kind !== 'computer' || kind !== 'hardware' || parent.parentId || parent.id === current?.id || parts.length) {
           throw new Error('请选择独立装备')
         }
-        if (parent.status !== 'using' && (current?.parentId !== parentId || !endDate || endDate > parent.endDate!)) {
+        if (parent.status !== 'using' && (current?.parentId !== parentId || !endDate)) {
           throw new Error('请核对整机结束日期')
         }
       }
       if (kind !== 'vehicle' && (current?.purchaseBillIds?.length ?? 0) > 1) throw new Error('多笔购车账单已关联，请保留车辆分类')
       if (parts.length && kind !== 'computer') throw new Error('请先移出配件')
-      if (endDate && parts.some(part => (part.endDate ?? part.purchaseDate) > endDate)) throw new Error('结束日期早于配件记录')
       const categories = await inBook(db.categories).toArray()
       const item: GearItem = {
         ...input, ...savedIcon(input), name, note: input.note.trim(), id: current?.id ?? id(),
@@ -595,14 +617,42 @@ export function repositoryForBook(bookId: string) {
         purchaseBillIds: current?.purchaseBillIds, soldBillId: current?.soldBillId,
       }
 
-      if (!current && options.billId) {
-        const bill = await owned(db.bills, options.billId)
-        if (bill?.type !== 'expense' || !gearKindForCategory(categories.find(row => row.id === bill.categoryId), bookId)) {
-          throw new Error('请选择一笔装备支出')
+      if (status !== 'sold') item.soldBillId = undefined
+      if (options.unlinkId) {
+        if (item.soldBillId === options.unlinkId) item.soldBillId = undefined
+        else {
+          const ids = item.purchaseBillIds?.filter(id => id !== options.unlinkId)
+          item.purchaseBillIds = ids?.length ? ids : undefined
         }
-        if (await inBook(db.gear).filter(row => row.purchaseBillIds?.includes(bill.id) === true).first()) throw new Error('这笔账单已收入装备库')
-        item.purchaseBillIds = [bill.id]
       }
+      if (current && item.purchaseBillIds?.length && kind !== 'vehicle' &&
+        (priceFen !== current.priceFen || purchaseDate !== current.purchaseDate)) throw new Error('请在购入账单修改金额和日期')
+      if (current && item.soldBillId && (soldFen !== current.soldFen || endDate !== current.endDate)) {
+        throw new Error('请在出售账单修改金额和日期')
+      }
+      if (options.billId) {
+        const bill = await owned(db.bills, options.billId)
+        if (!bill || bill.subscriptionId) throw new Error('请重新选择账单')
+        if (await inBook(db.gear).filter(row => !!row.purchaseBillIds?.includes(bill.id) || row.soldBillId === bill.id).first()) {
+          throw new Error('这笔账单已关联装备')
+        }
+        if (bill.type === 'income') {
+          if (status !== 'sold' || item.soldBillId || !current) throw new Error('请选择出售收入')
+          item.soldBillId = bill.id
+          item.soldFen = bill.amountFen
+          item.endDate = bill.date
+        } else {
+          if (item.purchaseBillIds?.length || !gearKindForCategory(categories.find(row => row.id === bill.categoryId), bookId)) {
+            throw new Error('请选择一笔装备支出')
+          }
+          item.purchaseBillIds = [bill.id]
+          if (kind !== 'vehicle') {
+            item.priceFen = bill.amountFen
+            item.purchaseDate = bill.date
+          }
+        }
+      }
+      await checkGearDates(item)
 
       async function recordGearBill(type: BillType, amountFen: number, date: string, title = name) {
         const category = gearBillCategory(categories, bookId, kind, type)
@@ -615,7 +665,7 @@ export function repositoryForBook(bookId: string) {
         return bill.id
       }
 
-      if (options.syncPurchase && !current && !item.purchaseBillIds?.length) {
+      if (options.syncPurchase && !item.purchaseBillIds?.length) {
         item.purchaseBillIds = [await recordGearBill('expense', priceFen, purchaseDate)]
       }
       const replacement = options.replace

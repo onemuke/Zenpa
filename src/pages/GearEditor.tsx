@@ -2,18 +2,19 @@ import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useCoverEditor } from '../ui/CoverEditor'
 import { useMemo, useState, type ChangeEvent } from 'react'
-import { inputAmount, money, parseAmount } from '../data/format'
+import { inputAmount, parseAmount } from '../data/format'
 import { gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { MAIN_BOOK_ID, type Bill, type GearInput, type GearItem, type Snapshot } from '../data/model'
 import { DialogPresence } from '../ui/animation'
-import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
+import { Empty, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 
-export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved, draft }: {
+export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved, draft, editBill }: {
+  editBill?: (bill: Bill) => void
   draft?: { pickBlob: (file: File) => Promise<string>; gear: Partial<GearInput>; select: (gear: GearInput) => void }
   data: Snapshot; item?: GearItem; bill?: Bill; kind: string; today: string; close: () => void; notify: (message: string) => void
   parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired'; saved?: (item: GearItem) => void
@@ -29,19 +30,19 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
   const status = action ?? item?.status ?? 'using'
   const [pickingIcon, setPickingIcon] = useState(false)
-  const [pickingBill, setPickingBill] = useState(false)
-  const [billQuery, setBillQuery] = useState('')
+  const [pickingBill, setPickingBill] = useState<'purchase' | 'sale'>()
+  const [pickedSale, setPickedSale] = useState<Bill>()
   const [pickedBill, setPickedBill] = useState<Bill | undefined>(bill)
   const [icon, setIcon] = useState(seed?.icon)
   const [color, setColor] = useState(seed?.color)
   const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
   const parts = item ? data.gear.filter(row => row.parentId === item.id) : []
   const [partsOnly, setPartsOnly] = useState(parts.length > 0 && item?.priceFen === 0)
-  const bundle = item && gearMetrics(item, today, parts, item.kind === 'vehicle' ? vehicleCosts(data, today).get(item.id)?.total : 0)
+  const bundle = item && parts.length ? gearMetrics(item, today, parts) : undefined
   const bundled = bundle?.count ?? 0
   const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
     && (!row.parentId || data.gear.some(root => root.id === row.parentId && root.status === 'using')))
-  const { money: displayMoney } = useDisplayMoney()
+  const { money, compactMoney } = useDisplayMoney()
   const [price, setPrice] = useState(seed?.priceFen !== undefined ? inputAmount(seed.priceFen) : bill ? inputAmount(bill.amountFen) : '')
   const [purchaseDate, setPurchaseDate] = useState(seed?.purchaseDate ?? bill?.date ?? today)
   const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
@@ -52,38 +53,31 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   }, 'gear')
   const [syncPurchase, setSyncPurchase] = useState(false)
   const [syncSale, setSyncSale] = useState(false)
-  const [confirm, setConfirm] = useState(false)
   const [dragging, setDragging] = useState(false)
   const task = useAction()
   const imageTask = useAction()
   const busy = task.busy || imageTask.busy
   const sold = status === 'sold' || disposition === 'sold'
-  const saleAlreadyRecorded = data.bills.some(row => row.id === item?.soldBillId)
-  const purchaseAlreadyRecorded = !!pickedBill || data.bills.some(row => item?.purchaseBillIds?.includes(row.id))
+  const saleBill = item?.soldBillId ? data.bills.find(row => row.id === item.soldBillId) : undefined
+  const purchaseBill = pickedBill ?? (item?.purchaseBillIds?.length ? data.bills.find(row => item.purchaseBillIds?.includes(row.id)) : undefined)
   const canPickFromBills = !item && !bill && !draft && !action && !replace
-  const candidateBills = useMemo(() => {
-    if (!pickingBill) return []
-    const collectedIds = new Set(data.gear.flatMap(row => row.purchaseBillIds ?? []))
-    const byCat = new Map(data.categories.map(row => [row.id, row]))
-    const term = searchKey(billQuery)
-    return data.bills
-      .filter(row => {
-        if (row.type !== 'expense' || row.subscriptionId || collectedIds.has(row.id)) return false
-        const cat = byCat.get(row.categoryId)
-        const target = gearKindForCategory(cat, MAIN_BOOK_ID)
-        if (!target || (target === 'vehicle' && !cat?.items?.some(i => i.id === row.itemId && (i.id === 'vehicle-purchase' || i.name === '购车')))) return false
-        if (!term) return true
-        return searchKey([row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
-      })
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 60)
-  }, [pickingBill, data.bills, data.gear, data.categories, billQuery])
-  const saleAmount = parseAmount(salePrice)
-  const saleNet = action === 'sold' && bundle && saleAmount !== null ? bundle.net - saleAmount : undefined
+  const fixedPurchase = kind === 'vehicle' ? undefined : purchaseBill
+  const saleAmount = saleBill?.amountFen ?? parseAmount(salePrice)
+  const preview = action === 'sold' && item && saleAmount !== null
+    ? gearMetrics({ ...item, endDate, soldFen: saleAmount }, today, parts,
+      item.kind === 'vehicle' ? vehicleCosts(data, endDate).get(item.id)?.total : 0) : undefined
   const title = action === 'sold' ? '出售装备' : action === 'retired' ? '淘汰装备' : item ? '编辑装备'
-    : replace ? '更换配件' : parent ? '新增配件' : bill || draft ? '收入装备库' : '新增装备'
+    : replace ? '更换配件' : parent ? '新增配件' : bill || draft ? '加入装备库' : '新增装备'
 
   const pickBlob = useImagePicker()
+
+  function linkedRecord(row: Bill) {
+    const label = row.type === 'income' ? '出售账单' : '购入账单'
+    const content = <>{label} · {row.date} · {compactMoney(row.amountFen)}</>
+    return editBill && item ? <button type="button" className="secondary-button gear-linked" onClick={() => editBill(row)}>
+      {content}<Icon name="caret-right" size={16} /></button>
+      : <span className="gear-linked"><Icon name="check-circle" size={18} />{content}</span>
+  }
 
   function attachImage(file: File) {
     if (busy) return
@@ -99,17 +93,18 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   function save() {
     if (busy) return
     void task.run(async () => {
-      const priceFen = partsOnly ? 0 : parseAmount(price)
+      const priceFen = fixedPurchase?.amountFen ?? (partsOnly ? 0 : parseAmount(price))
       if (priceFen === null || (syncPurchase && priceFen === 0)) {
         throw new Error(syncPurchase ? '同步支出时，购入价须大于 0' : '请输入有效的购入价')
       }
       const amount = sold ? saleAmount : undefined
       if (amount === null || (sold && syncSale && !amount)) {
-        throw new Error(syncSale ? '同步收入时，卖出价须大于 0' : '请输入有效的卖出价')
+        throw new Error(syncSale ? '同步收入时，出售价须大于 0' : '请输入有效的出售价')
       }
       const gear: GearInput = {
-        name, kind, priceFen, purchaseDate, status, note, imageId, coverCrop, icon, color, parentId: kind === 'hardware' ? parent?.id ?? (group || undefined) : undefined,
-        soldFen: status === 'sold' ? amount : undefined, endDate: status === 'using' ? undefined : endDate,
+        name, kind, priceFen, purchaseDate: fixedPurchase?.date ?? purchaseDate, status, note, imageId, coverCrop, icon, color,
+        parentId: kind === 'hardware' ? parent?.id ?? (group || undefined) : undefined,
+        soldFen: status === 'sold' ? amount : undefined, endDate: status === 'using' ? undefined : saleBill?.date ?? endDate,
         platform: kind === 'game' ? platform : undefined,
       }
       if (draft) {
@@ -119,12 +114,12 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         return
       }
       const result = await repository.saveGear(gear, {
-        existingId: item?.id, billId: pickedBill?.id, syncPurchase: syncPurchase && !pickedBill, syncSale: sold && syncSale && !saleAlreadyRecorded,
+        existingId: item?.id, billId: pickedSale?.id ?? pickedBill?.id, syncPurchase: syncPurchase && !pickedBill, syncSale: sold && syncSale && !saleBill,
         replace: replace && { id: replace.id, action: disposition, soldFen: amount },
       })
       saved?.(result)
       close()
-      notify(pickedBill ? '已收入装备库' : action === 'sold' ? '装备已出售' : action === 'retired' ? '装备已淘汰' : '装备已保存')
+      notify(pickedBill ? '已加入装备库' : action === 'sold' ? '装备已出售' : action === 'retired' ? '装备已淘汰' : '装备已保存')
     })
   }
 
@@ -157,10 +152,16 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             {!!bundled && <p>{bundled} 件配件将随整机一起{action === 'sold' ? '出售' : '淘汰'}</p>}
           </div> : <>
             {parent && <strong>{parent.name}</strong>}
-            {canPickFromBills && <button type="button" className="secondary-button gear-pick-bill" onClick={() => setPickingBill(true)}>
-              <Icon name="receipt" size={17} />
-              <span>{pickedBill ? `已选账单 · ${pickedBill.date}` : '从历史账单选取入库'}</span>
-            </button>}
+            {canPickFromBills && <div className="gear-bill-pick">
+              <button type="button" className="secondary-button gear-pick-bill" onClick={() => setPickingBill('purchase')}>
+                <Icon name="receipt" size={17} />
+                <span>{pickedBill ? `${pickedBill.date} · ${compactMoney(pickedBill.amountFen)}` : '从账单入库'}</span>
+              </button>
+              {pickedBill && <button type="button" className="icon-button" aria-label="解除所选账单" onClick={() => {
+                if (imageId === pickedBill.imageId) replaceImage(undefined)
+                setPickedBill(undefined)
+              }}><Icon name="close" /></button>}
+            </div>}
             <label className="field">{replace ? '新配件名称' : '名称'}<input value={name} required maxLength={200} autoComplete="off"
               onChange={event => setName(event.currentTarget.value)} /></label>
             {duplicate && <small role="status">已持有「{duplicate.name}」{duplicate.platform && ' · ' + duplicate.platform}</small>}
@@ -176,28 +177,28 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               <datalist id="gear-platforms">{['Switch', 'Switch 2', 'PS5', 'PS4', 'Xbox'].map(value =>
                 <option key={value} value={value} />)}</datalist>
             </>}
-            <div className="gear-field-pair">
+            {fixedPurchase ? !canPickFromBills && linkedRecord(fixedPurchase) : <div className="gear-field-pair">
               <label className="field">{parts.length ? '基础价' : kind === 'vehicle' ? '成交总价' : '购入价'}
                 <input value={partsOnly ? '0' : price} required disabled={partsOnly} inputMode="decimal" placeholder="¥ 0.00" maxLength={11}
                   onChange={event => setPrice(event.currentTarget.value)} /></label>
               <label className="field">{replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'}<DateField title={replace ? '更换日期' : partsOnly ? '组装日期' : '购入日期'} value={purchaseDate} max={today} onChange={setPurchaseDate} /></label>
-            </div>
+            </div>}
             {!!groups.length && kind === 'hardware' && !parent && <label className="field">所属装备
               <Select aria-label="所属装备" value={group} onChange={event => setGroup(event.target.value)}>
                 <option value="">独立装备</option>
                 {groups.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </Select>
             </label>}
-            {!draft && !parent && !pickedBill && kind === 'computer' && (!item || !!parts.length) && <label className="gear-sync">
+            {!draft && !parent && !purchaseBill && kind === 'computer' && (!item || !!parts.length) && <label className="gear-sync">
               <input type="checkbox" checked={partsOnly} onChange={event => {
                 setPartsOnly(event.target.checked)
                 if (event.target.checked) setSyncPurchase(false)
               }} />价格由配件累加
             </label>}
             {item && bundle && !!parts.length && <strong>
-              配置合计 {money(bundle.current - item.priceFen + (partsOnly ? 0 : parseAmount(price) ?? 0))}
+              配置合计 {money(bundle.current - item.priceFen + (fixedPurchase?.amountFen ?? (partsOnly ? 0 : parseAmount(price) ?? 0)))}
             </strong>}
-            {purchaseAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
+            {purchaseBill ? !fixedPurchase && <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
               : !draft && !item && !partsOnly && <label className="gear-sync">
                 <input type="checkbox" checked={syncPurchase} onChange={event => setSyncPurchase(event.target.checked)} />
                 同步记一笔支出
@@ -211,16 +212,25 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             </Select>
           </label>}
           {(sold || status === 'retired') && <div className="gear-sale">
-            {sold && <label className="field">{replace ? '原配件卖出价' : '卖出价'}<input value={salePrice} required
-              inputMode="decimal" placeholder="¥ 0.00" maxLength={11} onChange={event => setSalePrice(event.target.value)} /></label>}
-            {!replace && <label className="field">{sold ? '卖出日期' : '淘汰日期'}
-              <DateField title={sold ? '卖出日期' : '淘汰日期'} value={endDate} min={purchaseDate} max={today} onChange={setEndDate} /></label>}
-            {saleNet !== undefined && <strong>{saleNet < 0 ? '赚了 ' : '净花费 '}{money(Math.abs(saleNet))}</strong>}
-            {sold && (saleAlreadyRecorded ? <span className="gear-linked"><Icon name="check-circle" size={18} />已关联回血账单</span>
-              : <label className="gear-sync">
+            {item && sold && !saleBill && <div className="gear-bill-pick">
+              <button type="button" className="secondary-button gear-pick-bill" onClick={() => setPickingBill('sale')}>
+                <Icon name="receipt" size={17} />{pickedSale ? pickedSale.date + ' · ' + compactMoney(pickedSale.amountFen) : '选择已有收入'}
+              </button>
+              {pickedSale && <button type="button" className="icon-button" aria-label="解除所选收入" onClick={() => setPickedSale(undefined)}>
+                <Icon name="close" /></button>}
+            </div>}
+            {saleBill ? linkedRecord(saleBill) : !pickedSale && <>
+              {sold && <label className="field">{replace ? '原配件出售价' : '出售价'}<input value={salePrice} required
+                inputMode="decimal" placeholder="¥ 0.00" maxLength={11} onChange={event => setSalePrice(event.target.value)} /></label>}
+              {!replace && <label className="field">{sold ? '出售日期' : '淘汰日期'}
+                <DateField title={sold ? '出售日期' : '淘汰日期'} value={endDate} min={fixedPurchase?.date ?? purchaseDate} max={today} onChange={setEndDate} /></label>}
+              {sold && <label className="gear-sync">
                 <input type="checkbox" checked={syncSale} onChange={event => setSyncSale(event.target.checked)} />
                 同步记一笔收入
-              </label>)}
+              </label>}
+            </>}
+            {preview && <strong>{preview.net < 0 ? '净赚 ' : '净花费 '}{compactMoney(Math.abs(preview.net))}
+              {' · '}{preview.days} 天{preview.net >= 0 && ' · 日均 ' + money(preview.dailyFen)}</strong>}
           </div>}
           {!action && <>
             <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.currentTarget.value)} /></label>
@@ -245,42 +255,35 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         </div>
         {(task.error || imageTask.error) && <p className="form-error gear-form-error" role="alert">{task.error || imageTask.error}</p>}
         <footer className="sheet-footer">
-          {item && !action && <button type="button" className="icon-button danger-text" aria-label="删除装备" disabled={busy}
-            onClick={() => setConfirm(true)}><Icon name="delete" size={20} /></button>}
           <button className="primary-button" type="submit" disabled={busy}>{task.busy ? '保存中…' : action === 'sold' ? '确认出售' : action === 'retired' ? '确认淘汰' : replace ? '确认更换' : draft ? '带入账单' : '保存装备'}</button>
         </footer>
       </form>
     </Sheet>
     {coverEditor}
-    <DialogPresence>{pickingBill && <Sheet key="pick-bill" title="从历史账单选取" close={() => setPickingBill(false)}>
-      <div className="sheet-scroll gear-fields">
-        <label className="search-field"><Icon name="search" size={18} />
-          <input type="search" placeholder="搜索设备名、游戏名或金额" value={billQuery} autoFocus
-            onChange={event => setBillQuery(event.currentTarget.value)} />
-        </label>
-        {candidateBills.length ? candidateBills.map(row => {
-          const cat = data.categories.find(c => c.id === row.categoryId)
-          return <button type="button" className="record-row" key={row.id} onClick={() => {
-            setPickedBill(row)
-            setName(row.note.trim() || cat?.name || '')
-            setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
-            setPurchaseDate(row.date)
-            if (row.imageId) replaceImage(row.imageId)
-            const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
-            const target = cat?.items?.find(item => item.id === row.itemId)?.name
-            const kind = matchedKind === 'device' && target === '电脑配件' ? 'hardware' : matchedKind
-            if (!parent && kind && categories.some(c => c.id === kind)) setKind(kind)
-            setSyncPurchase(false)
-            setPartsOnly(false)
-            setPickingBill(false)
-          }}>
-            <CategoryBadge category={cat} type="expense" />
-            <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
-            <strong className="row-money">{displayMoney(row.amountFen).replace(/\.00$/, '')}</strong>
-          </button>
-        }) : <Empty icon={<Icon name="receipt" />} title={billQuery ? '没有匹配的装备支出' : '没有可入库的支出'} />}
-      </div>
-    </Sheet>}</DialogPresence>
+    <DialogPresence>{pickingBill && <GearBillPicker key="pick-bill" data={data} today={today} sale={pickingBill === 'sale'}
+      close={() => setPickingBill(undefined)} pick={row => {
+        if (pickingBill === 'sale') {
+          setPickedSale(row)
+          setSalePrice(inputAmount(row.amountFen))
+          setEndDate(row.date)
+          setSyncSale(false)
+          setPickingBill(undefined)
+          return
+        }
+        const cat = data.categories.find(c => c.id === row.categoryId)
+        setPickedBill(row)
+        setName(row.note.trim() || cat?.name || '')
+        setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
+        setPurchaseDate(row.date)
+        if (!imageId || imageId === pickedBill?.imageId) replaceImage(row.imageId)
+        const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
+        const target = cat?.items?.find(item => item.id === row.itemId)?.name
+        const kind = matchedKind === 'device' && target === '电脑配件' ? 'hardware' : matchedKind
+        if (!parent && kind && categories.some(c => c.id === kind)) setKind(kind)
+        setSyncPurchase(false)
+        setPartsOnly(false)
+        setPickingBill(undefined)
+      }} />}</DialogPresence>
     <DialogPresence>{pickingIcon && <Sheet key="icon" title="装备图标" close={() => setPickingIcon(false)}>
       <div className="sheet-scroll gear-fields">
         <AppearancePicker value={resolveIcon(appearance).id} color={appearance?.color}
@@ -293,8 +296,45 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         <button className="primary-button" type="button" onClick={() => setPickingIcon(false)}>完成</button>
       </footer>
     </Sheet>}</DialogPresence>
-    <DialogPresence>{item && confirm && <Confirm key="gear-delete" title="删除装备？"
-      description={<><strong>{item.name}</strong>{!!parts.length && <p>配件将移回收藏柜和历史装备。</p>}</>} actionLabel="删除装备" close={() => setConfirm(false)}
-      action={async () => { await repository.deleteGear(item.id); close(); notify('装备已删除') }} />}</DialogPresence>
   </>
+}
+
+export function GearBillPicker({ data, today, sale = false, pick, close }: {
+  data: Snapshot; today: string; sale?: boolean; pick: (bill: Bill) => void; close: () => void
+}) {
+  const [billQuery, setBillQuery] = useState('')
+  const [limit, setLimit] = useState(60)
+  const { compactMoney } = useDisplayMoney()
+  const candidateBills = useMemo(() => {
+    const collectedIds = new Set(data.gear.flatMap(row => [...(row.purchaseBillIds ?? []), row.soldBillId]))
+    const byCat = new Map(data.categories.map(row => [row.id, row]))
+    const term = searchKey(billQuery)
+    return data.bills
+      .filter(row => {
+        if (row.type !== (sale ? 'income' : 'expense') || row.subscriptionId || collectedIds.has(row.id) || row.date > today) return false
+        const cat = byCat.get(row.categoryId)
+        const target = gearKindForCategory(cat, MAIN_BOOK_ID)
+        if (!sale && (!target || (target === 'vehicle' && !cat?.items?.some(i => i.id === row.itemId && (i.id === 'vehicle-purchase' || i.name === '购车'))))) return false
+        if (!term) return true
+        return searchKey([row.date, row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+  }, [sale, today, data.bills, data.gear, data.categories, billQuery])
+  return <Sheet title={sale ? '选择出售收入' : '选择购入支出'} close={close}>
+    <div className="sheet-scroll gear-fields">
+      <label className="search-field"><Icon name="search" size={18} />
+        <input type="search" placeholder="搜索备注、分类、日期或金额" value={billQuery}
+          onChange={event => { setBillQuery(event.target.value); setLimit(60) }} />
+      </label>
+      {candidateBills.length ? candidateBills.slice(0, limit).map(row => {
+        const cat = data.categories.find(c => c.id === row.categoryId)
+        return <button type="button" className="record-row" key={row.id} onClick={() => pick(row)}>
+          <CategoryBadge category={cat} type={row.type} />
+          <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
+          <strong className="row-money">{compactMoney(row.amountFen)}</strong>
+        </button>
+      }) : <Empty icon={<Icon name="receipt" />} title={sale ? '没有可关联的收入' : '没有可关联的装备支出'} />}
+      {candidateBills.length > limit && <button className="secondary-button" type="button" onClick={() => setLimit(limit + 60)}>更早的账单</button>}
+    </div>
+  </Sheet>
 }
