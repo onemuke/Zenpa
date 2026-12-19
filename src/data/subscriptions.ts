@@ -147,12 +147,12 @@ export function upcomingTickets(subscriptions: Subscription[], renewals: Renewal
 }
 
 export function contractKind(name: string, icon: string) {
-  if (/贷|分期|还款/.test(name)) return { label: '贷款', action: '还款' }
-  if (/房租|物业|水电|话费|宽带/.test(name)) return { label: '生活', action: '扣款' }
+  if (/贷|分期|还款/.test(name)) return { action: '还款' }
+  if (/房租|物业|水电|话费|宽带/.test(name)) return { action: '扣款' }
   const preset = subscriptionPresets.find(row => row.name === name.trim())
-  if (preset?.group === 'game' || icon === 'game' || /游戏/.test(name)) return { label: '游戏', action: '续费' }
-  if (preset?.group === 'media' || preset?.group === 'ai' || (isRecordIcon(icon) && isBrandIcon(icon)) || /会员|订阅|月卡/.test(name)) return { label: '会员', action: '续费' }
-  return { label: '周期', action: '扣款' }
+  if (preset?.group === 'game' || icon === 'game' || /游戏/.test(name)) return { action: '续费' }
+  if (preset?.group === 'media' || preset?.group === 'ai' || (isRecordIcon(icon) && isBrandIcon(icon)) || /会员|订阅|月卡/.test(name)) return { action: '续费' }
+  return { action: '扣款' }
 }
 
 export const subscriptionPresetGroups = [

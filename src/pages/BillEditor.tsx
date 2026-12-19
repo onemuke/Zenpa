@@ -6,7 +6,7 @@ import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
 import { dueReminderDate, pendingMonth } from '../data/reminders'
-import { gearKindForCategory } from '../data/gear'
+import { gearBillIcon, gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { useImagePicker } from '../ui/StoredImage'
 import { periodLabel, type Bill, type BookData, type Category, type MonthlyReminder, type Template } from '../data/model'
@@ -15,7 +15,7 @@ import { triggerFeedback } from '../native/feedback'
 import type { AmountAction } from '../ui/AmountKeys'
 import { BillAmountPanel, ExcludeBudgetTab } from '../ui/BillAmountPanel'
 import { BillDateSheet } from '../ui/BillDateSheet'
-import { DialogPresence, entryMotion, feedbackMotion, pressSpring, useAnimationPreference } from '../ui/animation'
+import { DialogPresence, entryMotion, feedbackMotion, useAnimationPreference } from '../ui/animation'
 import { Confirm, Sheet, useAction, useEventCallback } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
@@ -47,6 +47,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
   const initialAmount = bill?.amountFen ?? preset?.amountFen
   const [amountAction, setAmountAction] = useState<AmountAction>()
   const [itemId, setItemId] = useState(bill?.itemId ?? preset?.itemId)
+  const [pickedCategory, setPickedCategory] = useState(false)
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
@@ -185,10 +186,10 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
   useEffect(() => {
     if (!selectedId) return
     const frame = requestAnimationFrame(() => {
-      categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
+      categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', behavior: reduced || !pickedCategory ? 'instant' : 'smooth' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [selectedId, reduced])
+  }, [selectedId, pickedCategory, reduced])
 
   useEffect(() => {
     if (!toast) return
@@ -251,6 +252,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
       task.clearError()
       setTemplateId(undefined)
       setItemId(undefined)
+      setPickedCategory(true)
       setCategoryId(id)
       setLink(undefined)
       if (!bill && (isService(row) || isSale(row))) {
@@ -353,18 +355,17 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
         <div className="editor-category-grid" data-type={section.type} role="group" aria-label={section.label + '分类'}>
           {categories.filter(row => row.type === section.type).map(row => {
             const active = row.id === selectedId
-            return <m.button type="button" key={row.id} aria-pressed={active}
-              whileTap={reduced ? undefined : { scale: .94 }} transition={pressSpring}
+            return <button type="button" key={row.id} aria-pressed={active} data-picked={active && pickedCategory || undefined}
               onClick={event => chooseCategory(row, event.currentTarget)}>
               <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
               {active && <span className="category-spark"><Spark /><Spark /><Spark /></span>}
               <span className="editor-category-label">{row.name}</span>
-            </m.button>
+            </button>
           })}
         </div>
       </section>)}
     </div>
-  }, [bill, gearDirection, categories, selectedId, reduced, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
+  }, [bill, gearDirection, categories, selectedId, pickedCategory, quickTemplates, data, task.busy, task.error, imageTask.busy, selectTemplate, chooseCategory])
 
   const pressKey = useEventCallback(press)
   function press(key: string) {
@@ -576,6 +577,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
         <div className="sheet-scroll entry-template-settings" data-profile-section="categories">
           <Categories data={data} initialType={panel} back={closePanel} notify={text => setToast({ text })}
             created={id => {
+              setPickedCategory(true)
               setCategoryId(id)
               setItemId(undefined)
               setTemplateId(undefined)
@@ -599,7 +601,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
         notify={text => setToast({ text })} draft={{
           pickBlob,
           gear: {
-            ...(link?.type === 'purchase' ? link.gear : { name: note }), priceFen: amount ?? undefined, purchaseDate: date, imageId,
+            ...(link?.type === 'purchase' ? link.gear : { name: note, icon: gearBillIcon(category, itemId) }), priceFen: amount ?? undefined, purchaseDate: date, imageId,
             coverCrop: link?.type === 'purchase' && link.gear.imageId === imageId ? link.gear.coverCrop : undefined,
           },
           select: gear => selectLink({ type: 'purchase', gear }),

@@ -4,7 +4,7 @@ import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, parseAmount } from '../data/format'
-import { gearBillCategory, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
+import { gearBillCategory, gearBillIcon, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
@@ -12,7 +12,7 @@ import type { Bill, BookData, GearInput, GearItem } from '../data/model'
 import { SwitchTabs } from '../ui/p4'
 import { DialogPresence } from '../ui/animation'
 import { Empty, Select, Sheet, useAction } from '../ui/controls'
-import { AppearancePicker, CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
+import { IconPicker, Icon, IconBadge, RecordIcon, IconColorPicker } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 import { useBillsByCategory, useBillsByIds } from '../ui/use-bills'
 
@@ -33,11 +33,11 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [disposition, setDisposition] = useState<'detach' | 'retired' | 'sold'>('detach')
   const status = action ?? item?.status ?? 'using'
   const [photoMenu, setPhotoMenu] = useState(false)
-  const [iconDraft, setIconDraft] = useState<Pick<GearInput, 'icon' | 'color'>>()
+  const [pickingIcon, setPickingIcon] = useState(false)
   const [pickingBill, setPickingBill] = useState<'purchase' | 'sale'>()
   const [pickedSale, setPickedSale] = useState<Bill>()
   const [pickedBill, setPickedBill] = useState<Bill | undefined>(bill)
-  const [icon, setIcon] = useState(seed?.icon)
+  const [icon, setIcon] = useState(seed?.icon ?? (bill ? gearBillIcon(data.categories.find(c => c.id === bill.categoryId), bill.itemId) : undefined))
   const [color, setColor] = useState(seed?.color)
   const appearance = icon ? { icon, color } : categories.find(row => row.id === kind)
   const parts = item ? data.gear.filter(row => row.parentId === item.id) : []
@@ -110,12 +110,12 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
     void imageTask.run(async () => adjust(await (draft?.pickBlob ?? pickBlob)(file)))
   }
 
-  function applyIcon(next: Pick<GearInput, 'icon' | 'color'>) {
-    setIcon(next.icon)
-    setColor(next.color)
+  function applyIcon(next?: string) {
+    setIcon(next)
+    setColor(undefined)
     replaceImage(undefined)
     imageTask.clearError()
-    setIconDraft(undefined)
+    setPickingIcon(false)
   }
 
   function pickImage(event: ChangeEvent<HTMLInputElement>) {
@@ -201,6 +201,8 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               </button>
               {pickedBill && <button type="button" className="icon-button" aria-label="解除所选账单" onClick={() => {
                 if (imageId === pickedBill.imageId) replaceImage(undefined)
+                const cat = data.categories.find(c => c.id === pickedBill.categoryId)
+                if (icon === gearBillIcon(cat, pickedBill.itemId)) setIcon(undefined)
                 setPickedBill(undefined)
               }}><Icon name="close" /></button>}
             </div>}
@@ -306,6 +308,8 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         }
         const cat = data.categories.find(c => c.id === row.categoryId)
         setPickedBill(row)
+        setIcon(gearBillIcon(cat, row.itemId))
+        setColor(undefined)
         setName(row.note.trim() || cat?.name || '')
         setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
         setPurchaseDate(row.date)
@@ -332,21 +336,22 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
             setPhotoMenu(false); adjust(imageId)
           }}>调整构图</button>}
           <button type="button" className="secondary-button" onClick={() => {
-            setPhotoMenu(false); setIconDraft({ icon: resolveIcon(appearance).id, color: appearance?.color })
+            setPhotoMenu(false); setPickingIcon(true)
           }}><IconBadge appearance={appearance} size={26} />选择图标</button>
+          {icon && !imageId && <details><summary>主题色</summary>
+            <IconColorPicker color={color} onColor={setColor} />
+          </details>}
           {imageId && <button type="button" className="secondary-button danger-text" onClick={() => {
             replaceImage(undefined); imageTask.clearError(); setPhotoMenu(false)
           }}>移除照片</button>}
         </div>
       </Sheet>}
-      {iconDraft && <Sheet key="icon" title="装备图标" close={() => setIconDraft(undefined)}>
-        <div className="sheet-scroll gear-fields">
-          <AppearancePicker value={resolveIcon(iconDraft).id} color={iconDraft.color}
-            onIcon={icon => setIconDraft({ ...iconDraft, icon })} onColor={color => setIconDraft({ ...iconDraft, color })} />
+      {pickingIcon && <Sheet key="icon" title="装备图标" close={() => setPickingIcon(false)}>
+        <div className="sheet-scroll icon-library">
+          <IconPicker brandFirst value={resolveIcon(appearance).id} onChange={applyIcon} />
         </div>
         <footer className="sheet-footer">
-          <button className="secondary-button" type="button" onClick={() => applyIcon({})}>跟随分类</button>
-          <button className="primary-button" type="button" onClick={() => applyIcon(iconDraft)}>完成</button>
+          <button className="secondary-button" type="button" onClick={() => applyIcon()}>跟随分类</button>
         </footer>
       </Sheet>}
     </DialogPresence>
@@ -399,7 +404,7 @@ export function GearBillPicker({ data, today, sale = false, pick, close }: {
       {candidateBills.length ? candidateBills.slice(0, limit).map(row => {
         const cat = data.categories.find(c => c.id === row.categoryId)
         return <button type="button" className="record-row" key={row.id} onClick={() => pick(row)}>
-          <CategoryBadge category={cat} type={row.type} />
+          <IconBadge appearance={{ icon: gearBillIcon(cat, row.itemId) }} />
           <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
           <strong className="row-money">{compactMoney(row.amountFen)}</strong>
         </button>

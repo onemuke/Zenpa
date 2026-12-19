@@ -190,16 +190,11 @@
   border: var(--outline); background: var(--yellow); box-shadow: 2px 2px var(--ink); rotate: -3deg;
 }
 .name-icon > svg:last-child { position: absolute; right: -4px; bottom: -4px; background: var(--ink); color: white; padding: 2px; width: 19px; height: 19px; }
-.icon-library { display: flex; flex-direction: column; height: min(65dvh, 560px); overflow: hidden; }
-.icon-library .icon-selection { grid-template-rows: auto minmax(0, 1fr); min-height: 0; height: 100%; }
-.icon-library .icon-selection-filters { grid-template-columns: minmax(0, 1fr); }
+.icon-library { display: flex; flex-direction: column; height: min(75dvh, 680px); overflow: hidden; }
 .icon-library .search-field { border: var(--outline); border-radius: 0; background: white; }
 .icon-group-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .icon-group-tabs button { flex: none; padding: 0 10px; min-height: 44px; font-weight: 800; background: transparent; border: 0; }
 .icon-group-tabs button[aria-pressed=true] { color: var(--yellow); background: var(--ink); }
-.icon-library .icon-picker { max-height: none; align-content: start; }
-.icon-library .icon-picker button { border-radius: 0; background: white; color: var(--ink); }
-.icon-library .icon-picker button[aria-pressed=true] { border: var(--outline); background: var(--yellow); }
 .pin-hint { font-size: .8125rem; font-weight: 700; }
 .pin-hint svg, .template-group .row-money svg { flex: none; }
 .replace-pin .record-row { min-height: 49px; }

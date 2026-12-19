@@ -23,7 +23,7 @@ button.setting-toggle { background: transparent; border: 0; border-top: 1px soli
 }
 .setting-toggle > span { display: grid; gap: 3px; }
 .setting-toggle strong { font-size: .9375rem; }
-.setting-toggle small, .icon-preview small { color: var(--muted); font-size: .8125rem; }
+.setting-toggle small { color: var(--muted); font-size: .8125rem; }
 .reminder-time .date-field {
   width: auto; min-width: 104px; min-height: 44px; padding: 6px 10px;
   border: var(--outline); border-radius: 0; background: white; font-size: .95rem; font-weight: 760;
@@ -64,23 +64,22 @@ button.setting-toggle { background: transparent; border: 0; border-top: 1px soli
 .icon-badge svg { display: block; }
 .icon-badge[data-custom="true"] { background-color: #fffaf0; }
 .icon-badge[data-custom="true"] > img { width: 88%; height: 88%; }
-.appearance-picker, .icon-selection { display: grid; gap: 8px; min-width: 0; }
-.icon-preview { display: flex; align-items: center; gap: 10px; padding: 9px; border: 1px solid var(--border); border-radius: 11px; background: #fafaf7; }
-.icon-preview > span:last-child { display: grid; gap: 2px; }
-.icon-preview strong { font-size: .875rem; }
-.icon-selection-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.icon-group-select { width: auto; min-width: 84px; }
+.icon-selection { display: grid; gap: 8px; min-width: 0; min-height: 0; flex: 1; grid-template-rows: auto minmax(0, 1fr); }
+.icon-selection-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .icon-picker {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(51px, 1fr)); gap: 4px; max-height: 175px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; align-content: start;
   overflow-y: auto; padding: 2px; overscroll-behavior: contain;
 }
 .icon-picker button {
-  display: grid; place-items: center; min-width: 0; min-height: 53px; padding: 4px 1px;
-  background: var(--soft); border: 1px solid transparent; border-radius: 9px;
+  display: grid; grid-template-rows: 32px auto; justify-items: center; align-content: start; gap: 4px;
+  min-width: 0; min-height: 76px; padding: 5px 1px; background: white; color: var(--ink); border: var(--outline); border-color: transparent;
 }
-.icon-picker button small { font-size: .75rem; line-height: 1.1; }
-.icon-picker button > .record-icon-image { width: 32px; height: 32px; max-width: 100%; }
-.icon-picker button[aria-pressed="true"] { background: var(--yellow-soft); border-color: #d3a62e; }
+.icon-picker button small { font-size: .75rem; line-height: 1.2; overflow-wrap: anywhere; white-space: normal; }
+.icon-picker button > .record-icon-image { width: 32px; height: 32px; }
+.icon-picker button[aria-pressed="true"] { background: var(--yellow); border-color: var(--ink); }
+@media (max-width: 359px) {
+  .icon-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .icon-color-picker { display: flex; gap: 4px; flex-wrap: wrap; }
 .icon-color-picker button {
   min-width: 44px; min-height: 44px; display: inline-grid; place-items: center;

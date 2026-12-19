@@ -81,13 +81,14 @@ function DeckStand() {
   </svg>
 }
 
-export function Ledger({ data, bills, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
+export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
   data: BookData; bills: Bill[]; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: DueReminder[]; skipReminder: (row: DueReminder) => void; recordReminder: (row: DueReminder) => void
   dailyPrompt: ReturnType<typeof dailyReminder>
+  coldStart: boolean
   showReminders?: boolean
 }) {
   const page = useRef<HTMLDivElement>(null)
@@ -263,7 +264,7 @@ export function Ledger({ data, bills, month, today, onMonth, newBill, editBill, 
         <DeckStand />
       </section>
     </header>
-    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
+    {monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
     </Empty>}

@@ -19,7 +19,7 @@ export function NameWithIcon({ label, name, setName, maxLength, icon, fallback, 
       <div className="sheet-scroll icon-library" onKeyDown={event => {
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault()
       }}>
-        <IconPicker tabs value={icon ?? fallback ?? ''} onChange={value => { onIcon(value); setOpen(false) }} />
+        <IconPicker value={icon ?? fallback ?? ''} onChange={value => { onIcon(value); setOpen(false) }} />
       </div>
       {reset && <footer className="sheet-footer">
         <button type="button" className="secondary-button" onClick={() => { reset.action(); setOpen(false) }}>{reset.label}</button>

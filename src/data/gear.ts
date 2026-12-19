@@ -1,5 +1,11 @@
 import { daysBetween } from './format'
-import type { Bill, Category, GearItem, GearStatus } from './model'
+import { isRecordIcon, categoryIconFallback, resolveIcon } from './icon-catalog'
+import { itemOf, type Bill, type Category, type GearItem, type GearStatus } from './model'
+
+export function gearBillIcon(category: Category | undefined, itemId?: string) {
+  const icon = itemOf(category, itemId)?.icon
+  return isRecordIcon(icon) ? icon : resolveIcon(category, categoryIconFallback(category?.type)).id
+}
 
 export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中', retired: '已淘汰', sold: '已出售' }
 

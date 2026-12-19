@@ -211,7 +211,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
             navigate('allContracts')
           }}>全部 <Icon name="caret-right" size={15} /></button>}
         </div>
-        {tickets.length ? <BinderFan tickets={tickets} index={index}
+        {tickets.length ? <BinderFan categories={data.categories} tickets={tickets} index={index}
           liftedId={selectedOrigin && !edit ? selectedId : ''} open={open} changeTicket={changeTicket} />
           : subscriptions.length ? <Empty icon={<Icon name="repeat" />} title="还没有使用中的契约">
             <button type="button" className="secondary-button subscription-empty-action" onClick={() => navigate('allContracts')}>查看已暂停 / 已结束</button>
@@ -424,7 +424,8 @@ function SubscriptionCalendar({ pendingOnly, toggle, month, day, today, events, 
   </>
 }
 
-function BinderFan({ tickets, index, liftedId, open, changeTicket }: {
+function BinderFan({ categories, tickets, index, liftedId, open, changeTicket }: {
+  categories: BookData['categories']
   tickets: BinderEntry[]; index: number; liftedId: string
   open: (item: Subscription, origin?: CardOrigin | null) => void; changeTicket: (index: number) => void
 }) {
@@ -500,14 +501,14 @@ function BinderFan({ tickets, index, liftedId, open, changeTicket }: {
             const rect = event.currentTarget.getBoundingClientRect()
             open(ticket.subscription, { x: rect.left, y: rect.top, width: rect.width, height: rect.height })
           }}>
-          <BinderCard ticket={ticket}  />
+          <BinderCard ticket={ticket} category={categories.find(row => row.id === ticket.subscription.categoryId)?.name} />
         </button>
       })}
     </div>
   )
 }
 
-const BinderCard = memo(function BinderCard({ ticket }: { ticket: BinderEntry }) {
+const BinderCard = memo(function BinderCard({ ticket, category }: { ticket: BinderEntry; category?: string }) {
   const { money } = useDisplayMoney()
   const { subscription, daysUntil, due } = ticket
   const { id, palette } = resolveIcon(subscription, 'repeat')
@@ -519,7 +520,7 @@ const BinderCard = memo(function BinderCard({ ticket }: { ticket: BinderEntry })
   const renewal = !active ? periodLabel(subscription.period)
     : `${shortDate(subscription.nextRenewalDate)}${kind.action}`
   return <>
-    <span className="binder-tags"><span>{kind.label}</span>
+    <span className="binder-tags"><span>{category ?? '未分类'}</span>
       <span className="binder-rank">{rankLabel(ticket)}</span>
     </span>
     <span className="binder-art" style={{ '--art-tint': palette.tint, '--art-accent': palette.chart, '--art-ink': palette.ink } as CSSProperties}>
@@ -850,7 +851,9 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
               onChange={next => { amountTouched.current = true; setCurrency(next as Currency) }} />
           </div>
 
-          <PeriodPicker value={period} change={selectPeriod}/>
+          <div className="field">扣款方式
+            <PeriodPicker value={period} change={selectPeriod}/>
+          </div>
           <div className="contract-dates">
             {isMonthly && <label className="field">每月{action}日
               <DateField mode="day" title={'每月' + action + '日'} value={String(monthlyDay)} onChange={value => selectMonthlyDay(Number(value))}/>
@@ -952,7 +955,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
             </div>}
             {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
           </section>
-          : <IconPicker tabs brandFirst value={appearance.icon} onChange={icon => {
+          : <IconPicker brandFirst value={appearance.icon} onChange={icon => {
             replaceImage(undefined)
             setCustomAppearance({ icon })
             setPickingAppearance(false)
@@ -987,14 +990,13 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
   const tiltRef = useRef<HTMLDivElement>(null)
   const backBodyRef = useRef<HTMLDivElement>(null)
   const focusedHistoryRef = useRef<HTMLElement>(null)
-  const interactedRef = useRef(false)
   const dragRef = useRef<{
     id: number; x: number; y: number; at: number; mode: 'pending' | 'tilt' | 'scroll'; canScroll: boolean
   }>(undefined)
   const headingId = useId()
   const [present, safeToRemove] = usePresence()
   const { reduced } = useAnimationPreference()
-  const [turns, setTurns] = useState(1)
+  const [turns, setTurns] = useState(focusEvent?.paid ? 1 : 0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [payment, setPayment] = useState<Subscription | null>(null)
   const [confirm, setConfirm] = useState<'cancel' | 'delete' | 'skip' | null>(null)
@@ -1109,7 +1111,6 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
 
   const flipBy = useCallback((delta: number) => {
     if (task.busy) return
-    interactedRef.current = true
     setMenuOpen(false)
     triggerFeedback('card')
     setTurns(current => current + delta)
@@ -1181,12 +1182,12 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
       : launch ? { x: launch.x, y: launch.y, scale: launch.scale, rotate: -2, opacity: 0.12 }
         : { x: 0, y: 20, scale: 0.82, rotate: 0, opacity: 0 }
   const closeRotateY = side === 'back' ? (turns - 1) * 180 : turns * 180
-  const rotorInitial = reduced ? { rotateY: 180 } : { rotateY: 0 }
   const rotorAnimate = { rotateY: !present && !reduced ? closeRotateY : turns * 180 }
   const rotorTransition = reduced ? { duration: 0 }
     : !present ? flipCloseTransition
-      : !interactedRef.current && launch ? { ...flipOpenSpring, delay: 0.085 } : flipOpenSpring
+      : flipOpenSpring
   const urgentPay = active && daysUntil <= quickPayDays
+  const compactActions = urgentPay || !active
   const subDialogOpen = !!payment || !!confirm
 
   return (
@@ -1216,13 +1217,13 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                 onPointerUp={endPlay} onPointerCancel={endPlay}
                 onLostPointerCapture={event => { if (event.target === event.currentTarget) endPlay(event) }}>
                 <m.div className="subscription-flip-rotor"
-                  initial={rotorInitial} animate={rotorAnimate}
+                  initial={false} animate={rotorAnimate}
                   transition={rotorTransition}>
 
                   {/* 卡片正面（纯净收藏卡） */}
                   <div className="subscription-flip-face subscription-flip-face-front" data-tier={rank.tier}
                     data-active={side === 'front' || undefined} inert={side !== 'front'}>
-                    <BinderCard ticket={frontTicket} />
+                    <BinderCard ticket={frontTicket} category={category?.name} />
                     <span className="card-inspect-glint" aria-hidden="true" />
                   </div>
 
@@ -1238,7 +1239,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                             <span className="card-back-sub">{status}</span>
                           </div>
                         </div>
-                        <span className="card-back-serial">{kind.label}</span>
+                        <span className="card-back-serial">{category?.name ?? '未分类'}</span>
                       </header>
 
                       <section className="card-back-hero" aria-label="扣费节奏与金额">
@@ -1289,7 +1290,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                             <h3>缴费记录</h3>
                             <span>{history.length ? history.length + ' 笔' : '添加记录'} <Icon name="caret-right" size={14}/></span>
                           </button>
-                          <div className="card-back-history-list">
+                          {history.length > 0 && <div className="card-back-history-list">
                             {history.filter((r,i) => i < 3 || r.id === focusedRenewalId).map(row => {
                               const linkedBill = billsById.get(row.id)
                               const focused = focusedRenewalId === row.id
@@ -1311,17 +1312,19 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                                 {content}
                               </button>
                             })}
-                          </div>
+                          </div>}
                         </section>
 
                         <dl className="card-back-specs">
                           <div><dt>支出分类</dt><dd>{category?.name ?? '未分类'}</dd></div>
                           <div><dt>到期提醒</dt><dd>{reminderText}</dd></div>
                           <div><dt>开始日期</dt><dd>{rank.startedAt || '未设置'}</dd></div>
+                        </dl>
+                        {(item.endDate || item.totalPeriods || item.note) && <dl className="card-back-extra">
                           {item.endDate && <div className={item.totalPeriods ? undefined : 'card-back-full'}><dt>结束日期</dt><dd>{item.endDate}</dd></div>}
                           {item.totalPeriods && <div className={item.endDate ? undefined : 'card-back-full'}><dt>总期数</dt><dd>{item.totalPeriods} 期</dd></div>}
                           {item.note && <div className="card-back-note"><dt>备注</dt><dd>{item.note}</dd></div>}
-                        </dl>
+                        </dl>}
 
                         <div className="card-back-rank-bar" aria-label={`${rankLabel(rank)}，已缔结 ${rank.months} 个月`}>
                           <span className="card-back-rank-badge">{rankLabel(rank)}</span>
@@ -1346,6 +1349,12 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
             transition={reduced ? { duration: 0.1 } : { duration: 0.22, ease: motionEase }}>
             {task.error && <p className="form-error card-dock-error" role="alert">{task.error}</p>}
             <div className="card-dock-bar" data-urgent={urgentPay || undefined} role="toolbar" aria-label="契约操作">
+              <button type="button" className={compactActions ? 'icon-button card-dock-icon' : 'secondary-button card-dock-pill'}
+                disabled={task.busy} aria-label="编辑契约" onClick={() => { setMenuOpen(false); edit() }}>
+                <Icon name="edit" size={16} />
+                {!compactActions && <span>编辑</span>}
+              </button>
+
               {!active && <button type="button" className="primary-button card-dock-pay" disabled={task.busy}
                 onClick={item.status === 'paused' ? startResume : () => setRecords('')}>{item.status === 'paused' ? '恢复契约' : '缴费记录'}</button>}
               {urgentPay && <button type="button" className="primary-button card-dock-pay"
@@ -1355,16 +1364,10 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                   : daysUntil <= 0 ? paymentLabel(item) + '并记账' : `${paymentLabel(item)}（${dueLabel(daysUntil)}）`}
               </button>}
 
-              <button type="button" className="icon-button card-dock-icon card-dock-flip-icon"
-                disabled={task.busy} aria-label={side === 'back' ? '翻到正面' : '翻回背面'} onClick={() => flipBy(1)}>
-                <Icon name="flip" size={17} />
-
-              </button>
-
-              <button type="button" className={urgentPay || !active ? 'icon-button card-dock-icon' : 'primary-button card-dock-pill'}
-                disabled={task.busy} aria-label="编辑契约" onClick={() => { setMenuOpen(false); edit() }}>
-                <Icon name="edit" size={16} />
-                {!urgentPay && active && <span>编辑</span>}
+              <button type="button" className={compactActions ? 'icon-button card-dock-icon' : 'primary-button card-dock-pill'}
+                disabled={task.busy} aria-label={side === 'back' ? '翻到正面' : '翻到背面'} onClick={() => flipBy(1)}>
+                <Icon name="flip" size={19} />
+                {!compactActions && <span>翻转</span>}
               </button>
 
               <div className="card-dock-menu-wrap">

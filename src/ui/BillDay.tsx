@@ -40,8 +40,9 @@ type SwipeActions = LedgerActions & {
   setOpen: (id?: string) => void
 }
 
-export const LedgerDays = memo(function LedgerDays({ emptyDate, reminderButton, children, bills, data, today, editBill, actions, highlightId }: {
+export const LedgerDays = memo(function LedgerDays({ skipEntrance, emptyDate, reminderButton, children, bills, data, today, editBill, actions, highlightId }: {
   reminderButton?: ReactNode; children?: ReactNode
+  skipEntrance?: boolean
   emptyDate?: string; bills: Bill[]; data: BookData; today: string; editBill: (bill: Bill) => void; actions: LedgerActions
   highlightId?: string
 }) {
@@ -67,7 +68,7 @@ export const LedgerDays = memo(function LedgerDays({ emptyDate, reminderButton, 
     return () => { window.removeEventListener('scroll', close); document.removeEventListener('pointerdown', outside) }
   }, [openId])
 
-  const [entrances] = useState(() => new Map(bills.slice(0, 8).map((bill, index) => [bill.id, index])))
+  const [entrances] = useState(() => new Map(skipEntrance ? [] : bills.slice(0, 8).map((bill, index) => [bill.id, index])))
   const gearMarks = useMemo(() => {
     const marks = new Map<string, BillMark>()
     for (const item of data.gear) {

@@ -1,7 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { FeatureIcon, Icon } from './ui/icons'
+import { FeatureIcon, Icon, preloadCategoryIcons } from './ui/icons'
 import { type CSSProperties, lazy, memo, type ReactNode, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
@@ -28,6 +28,8 @@ import { useTemplateUsage } from './ui/use-bills'
 import { Startup } from './ui/Startup'
 import { UpdateDialog } from './ui/UpdateDialog'
 import { EntryTemplateSheet } from './pages/EntryChoices'
+import { AmountKeys } from './ui/AmountKeys'
+import { billDateLabel } from './ui/BillDateSheet'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
 import { Ledger } from './pages/Ledger'
@@ -92,7 +94,8 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', finish)
   }, [mode, finished, reduced, finish])
   const startupPlaying = mode === 'cold' && !finished && !reduced
-  const completeIntro = useCallback(() => {}, [])
+  const [introDone, setIntroDone] = useState(false)
+  const completeIntro = useCallback(() => setIntroDone(true), [])
   const [ledgerPainted, setLedgerPainted] = useState(false)
   const onLedgerMount = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
@@ -103,13 +106,13 @@ export default function App() {
     return () => cancelAnimationFrame(frame)
   }, [])
   return <>
-    {mode && <BookApp mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying ? onLedgerMount : undefined} finish={finish} />}
+    {mode && <BookApp deferHome={startupPlaying && !introDone} mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying && !ledgerPainted ? onLedgerMount : undefined} finish={finish} />}
     {!mode && <div className="startup" aria-hidden="true" />}
     {startupPlaying && <Startup completeIntro={completeIntro} ready={ledgerPainted} finish={finish} />}
   </>
 }
 
-function BookApp({ mode, startupActive, ledgerRef, finish }: { mode?: LaunchMode; startupActive: boolean; ledgerRef?: React.Ref<HTMLDivElement>; finish: () => void }) {
+function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferHome: boolean; mode?: LaunchMode; startupActive: boolean; ledgerRef?: React.Ref<HTMLDivElement>; finish: () => void }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [clock, setClock] = useState(() => Math.floor(Date.now() / 60_000))
   const now = useMemo(() => new Date(clock * 60_000), [clock])
@@ -151,7 +154,15 @@ function BookApp({ mode, startupActive, ledgerRef, finish }: { mode?: LaunchMode
   const [availableUpdate, setAvailableUpdate] = useState<ReleaseUpdate>()
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
   const autoCheckedUpdate = useRef(false)
-  const ready = !!data && monthBillsState !== undefined
+  const ready = !deferHome && !!data && monthBillsState !== undefined
+  // 利用字标定格到揭幕之间的绘制帧，让 WebView 首次合成主页面与键盘。
+  const prepareTabs = !!ledgerRef && Capacitor.getPlatform() === 'android'
+  const categories = data?.categories
+  useEffect(() => {
+    if (!categories || Capacitor.getPlatform() !== 'android') return
+    preloadCategoryIcons(categories)
+  }, [categories])
+
   const activeMonth = monthBillsState?.month ?? month
   const monthBills = monthBillsState?.bills ?? []
 
@@ -545,10 +556,10 @@ function BookApp({ mode, startupActive, ledgerRef, finish }: { mode?: LaunchMode
   const recordReminder = useCallback(({ id, dueDate, type, categoryId, amountFen, note, title }: DueReminder) => openEditor({
     preset: { scheduleId: id, date: dueDate, type, categoryId, amountFen, note: note || title },
   }), [openEditor])
-  const showReminders = page === 'ledger' && !startupActive
+  const showReminders = page === 'ledger'
   const ledgerActive = isMainView && page === 'ledger'
   const ledger = useMemo(() => data && monthBillsState && (
-    <Ledger key={ledgerSession} data={data} bills={monthBills} month={activeMonth} today={today} onMonth={browseMonth}
+    <Ledger coldStart={startupActive} key={ledgerSession} data={data} bills={monthBills} month={activeMonth} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
       chart={type => { setChart({ type, month: activeMonth }); navigate('statistics') }} highlight={highlight}
       actions={ledgerActions}
@@ -559,7 +570,7 @@ function BookApp({ mode, startupActive, ledgerRef, finish }: { mode?: LaunchMode
         const color = getComputedStyle(button).getPropertyValue('--key-light')
         navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders])
+  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, startupActive])
   const currentMonthBills = activeMonth === today.slice(0, 7) ? monthBills : undefined
 
   return (
@@ -577,28 +588,31 @@ function BookApp({ mode, startupActive, ledgerRef, finish }: { mode?: LaunchMode
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={ledgerActive}>{ledger}</TabSlot>
               </div>}
-              {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
-                hidden={!(isMainView && page === 'subscriptions')}
+              {(prepareTabs || mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
+                inert={prepareTabs} hidden={!prepareTabs && !(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'subscriptions'}>
                   <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notificationId={notificationContract} notify={notify}
                     recorded={recorded} editBill={editBill} />
                 </TabSlot>
               </div>}
-              {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
-                hidden={!(isMainView && page === 'gear')}
+              {(prepareTabs || mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
+                inert={prepareTabs} hidden={!prepareTabs && !(isMainView && page === 'gear')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'gear'}>
                   <Gear visible={isMainView && page === 'gear'} data={data} today={today} notify={notify} editBill={editBill} />
                 </TabSlot>
               </div>}
-              {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
-                hidden={!(isMainView && page === 'profile')}
+              {(prepareTabs || mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
+                inert={prepareTabs} hidden={!prepareTabs && !(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'profile'}>
                   <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={openLedger}
                     availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />
                 </TabSlot>
+              </div>}
+              {prepareTabs && <div inert className="editor-amount-panel">
+                <AmountKeys press={() => {}} busy canComplete={false} date={billDateLabel(today)} />
               </div>}
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}

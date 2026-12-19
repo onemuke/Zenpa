@@ -9,6 +9,10 @@
 .main-content { display: grid; gap: 16px; min-width: 0; }
 .page-content { display: grid; gap: inherit; min-width: 0; }
 .app-shell[data-booting] *, .app-shell[data-booting] *::before, .app-shell[data-booting] *::after { animation: none !important; }
+.app-shell[data-booting] .main-content > [inert] {
+  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  contain: strict; opacity: .01; will-change: opacity;
+}
 .page-tab[hidden] { display: none; }
 .page-tab[data-tab-enter="forward"] { animation: page-tab-in-forward 180ms var(--motion-ease) both; }
 .page-tab[data-tab-enter="back"] { animation: page-tab-in-back 180ms var(--motion-ease) both; }

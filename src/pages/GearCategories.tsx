@@ -4,7 +4,8 @@ import { specialGearKinds } from '../data/gear'
 import type { GearCategory, GearItem } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Select, Sheet, useAction } from '../ui/controls'
-import { AppearancePicker, Icon, IconBadge } from '../ui/icons'
+import { NameWithIcon } from '../ui/NameWithIcon'
+import { IconColorPicker, Icon, IconBadge } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 import { SortableList } from '../ui/SortableList'
 
@@ -41,7 +42,7 @@ export function GearCategories({ categories, gear, close }: { categories: GearCa
 function EditCategory({ item, count, categories, close }: { item: GearCategory; count: number; categories: GearCategory[]; close: () => void }) {
   const repository = useRepository()
   const [name, setName] = useState(item.name)
-  const [icon, setIcon] = useState(resolveIcon(item).id)
+  const [icon, setIcon] = useState<string>(resolveIcon(item).id)
   const [color, setColor] = useState<IconColor | undefined>(item.color)
   const [transferTo, setTransferTo] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -57,8 +58,8 @@ function EditCategory({ item, count, categories, close }: { item: GearCategory; 
         })
       }}>
         <div className="sheet-scroll gear-fields">
-          <label className="field">名称<input required maxLength={24} value={name} onChange={event => setName(event.target.value)} /></label>
-          <AppearancePicker value={icon} color={color} onIcon={setIcon} onColor={setColor} />
+          <NameWithIcon label="名称" name={name} setName={setName} maxLength={24} icon={icon} onIcon={setIcon} />
+          <IconColorPicker color={color} onColor={setColor} />
         </div>
         {task.error && <p className="form-error" role="alert">{task.error}</p>}
         <footer className="sheet-footer">

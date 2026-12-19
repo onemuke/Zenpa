@@ -164,6 +164,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
   mask: repeating-linear-gradient(118deg, black 0 4px, transparent 4px 6px);
 }
 .binder-tags > span:first-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 2px 12px 2px 7px; background: var(--ink); color: white; white-space: nowrap;
   transform: skewX(-6deg); letter-spacing: .045em;
   clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
@@ -673,7 +674,13 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
 }
 .subscription-amount-field { display: grid; align-items: end; gap: 4px 6px; grid-template-columns: minmax(0, 1fr) 86px; }
-.subscription-amount-field label { flex: none; font-size: .875rem; font-weight: 620; }
+.subscription-form .field, .subscription-amount-field label {
+  color: #615b50; font-size: .78rem; font-weight: 700;
+}
+.subscription-form .field > :is(input, .date-field, .option-field, select, textarea),
+.subscription-form .subscription-amount-field input {
+  color: var(--ink); font-size: .95rem; font-weight: 750;
+}
 .subscription-amount-field input { width: 100%; min-width: 0; min-height: 44px; padding: 8px; font-size: 1rem; font-weight: 450; }
 .contract-rate {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 4px;
@@ -684,10 +691,10 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 .subscription-amount-field input,
 [data-profile-section] .sheet .field > :is(input, .date-field),
 .subscription-form .field > :is(input, .date-field),
-.subscription-appearance :is(.icon-preview, .search-field) {
+.subscription-appearance .search-field {
   border: var(--outline); border-radius: 0; background: white;
 }
-.subscription-periods { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.subscription-periods { color: var(--ink); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .subscription-periods button {
   min-height: 44px; padding: 0 2px; border: var(--outline); background: white; font-size: .82rem; font-weight: 760;
 }
@@ -748,14 +755,13 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 .subscription-cover-paste { position: absolute; inset: 0; outline-offset: -4px; color: transparent; caret-color: transparent; cursor: text; }
 .subscription-cover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .subscription-cover-actions .secondary-button { min-height: 44px; border-radius: 0; padding-inline: 8px; font-size: .79rem; }
-.subscription-appearance { display: flex; flex-direction: column; min-height: 0; height: min(65dvh, 560px); }
+.subscription-appearance { display: flex; flex-direction: column; min-height: 0; height: min(75dvh, 680px); }
 .subscription-appearance .icon-library { flex: 1; height: auto; gap: 10px; }
 .subscription-appearance .switch-tabs { flex: none; }
 .subscription-appearance .subscription-cover-picker {
   flex: 1; min-height: 0; grid-template-rows: minmax(155px, 1fr); overflow-y: auto; margin: 0;
 }
 .subscription-cover-target { align-content: center; }
-.subscription-appearance .icon-selection { grid-template-columns:minmax(0,1fr); }
 .subscription-calendar-list .binder-section-heading { flex-wrap:wrap; }
 .payment-list strong { overflow-wrap:anywhere; }
 
@@ -831,8 +837,9 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
   transform: rotateY(0deg);
 }
 .subscription-flip-face-front::before { inset: 6px; border-radius: 4px; }
+.subscription-flip-face-front .binder-emblem { position: absolute; inset: 0; }
 .subscription-flip-face-front .binder-emblem > [data-icon] {
-  width: clamp(110px, 36vw, 162px); height: clamp(110px, 36vw, 162px);
+  width: 72%; height: 72%; object-fit: contain;
 }
 .subscription-flip-face-front .binder-name { font-size: clamp(1.3rem, 5.8vw, 1.6rem); }
 .subscription-flip-face-front .binder-renewal { padding: 5px 8px; font-size: .8rem; }
@@ -919,7 +926,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 }
 .card-back-sub em { font-style: normal; opacity: .65; }
 .card-back-serial {
-  flex: none; padding: 3px 10px 3px 8px; background: var(--ink); color: var(--yellow);
+  max-width: 42%; overflow: hidden; text-overflow: ellipsis; flex: none; padding: 3px 10px 3px 8px; background: var(--ink); color: var(--yellow);
   font-size: .74rem; font-weight: 900; letter-spacing: .04em; white-space: nowrap;
   transform: skewX(-7deg); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 }
@@ -1027,20 +1034,29 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 .card-back-metrics small { font-size: .67rem; font-weight: 800; color: var(--back-muted); }
 
 .card-back-specs {
+  display: grid; grid-template-columns: 1fr 1fr 1.15fr; padding: 8px 0;
+  background: var(--back-panel); border: var(--outline); box-shadow: 2px 2px var(--back-box-shadow);
+  text-align: center; font-variant-numeric: tabular-nums;
+}
+.card-back-specs > div { min-width: 0; padding: 0 3px; }
+.card-back-specs > div + div { border-left: 1px dashed var(--back-muted); }
+.card-back-specs dt { color: var(--back-muted); font-size: .7rem; font-weight: 700; }
+.card-back-specs dd { margin: 4px 0 0; font-size: clamp(.7rem, 3.3vw, .84rem); font-weight: 850; overflow-wrap: anywhere; }
+.card-back-extra {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
 }
-.card-back-specs > div {
+.card-back-extra > div {
   display: flex; align-items: baseline; justify-content: space-between; gap: 5px; min-width: 0;
   padding: 7px 8px 7px 11px; border: 1.5px solid var(--back-box-border);
   background: linear-gradient(90deg, var(--back-stripe) 4px, transparent 4px), var(--back-panel);
   box-shadow: 2px 2px 0 var(--back-box-shadow);
   font-size: .8rem; line-height: 1.25;
 }
-.card-back-specs dt { color: var(--back-muted); font-size: .71rem; font-weight: 800; white-space: nowrap; flex: none; }
-.card-back-specs dd { font-weight: 880; text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.card-back-specs .card-back-full { grid-column: 1 / -1; }
-.card-back-specs .card-back-note { grid-column: 1 / -1; align-items: flex-start; gap: 8px; }
-.card-back-specs .card-back-note dd { text-align: left; flex: 1; font-weight: 760; }
+.card-back-extra dt { color: var(--back-muted); font-size: .71rem; font-weight: 800; white-space: nowrap; flex: none; }
+.card-back-extra dd { font-weight: 880; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.card-back-extra .card-back-full { grid-column: 1 / -1; }
+.card-back-extra .card-back-note { grid-column: 1 / -1; align-items: flex-start; gap: 8px; }
+.card-back-extra .card-back-note dd { text-align: left; flex: 1; font-weight: 760; }
 
 .card-back-history { display: grid; gap: 5px; }
 .card-back-history-head { width:100%; min-height:44px; border:0; background:transparent; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 1px; }
@@ -1082,7 +1098,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 
 /* 卡片下方单行 P4 粗黑框漫画风操作栏 */
 .subscription-flip-dock {
-  position: relative; width: 100%; display: grid; gap: 7px;
+  position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px;
 }
 .card-dock-error { margin: 0; padding: 6px 9px; border-radius: 0; font-size: .76rem; }
 .card-dock-bar {
@@ -1094,7 +1110,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
   font-size: .86rem; font-weight: 900; white-space: nowrap;
 }
 .card-dock-pill {
-  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 12px; gap: 6px;
+  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 6px; gap: 6px;
   border: 2.5px solid var(--ink); border-radius: var(--radius); box-shadow: 3px 3px 0 var(--ink);
   font-size: .86rem; font-weight: 900; white-space: nowrap;
 }
@@ -1103,9 +1119,7 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
   border: 2.5px solid var(--ink); border-radius: var(--radius); box-shadow: 3px 3px 0 var(--ink);
   background: #fffdf5; color: var(--ink);
 }
-.card-dock-flip-icon { background: var(--yellow-soft); }
 .card-dock-bar[data-urgent] { gap: 5px; }
-.card-dock-bar[data-urgent] .card-dock-icon { width: 44px; height: 44px; }
 .card-dock-icon[aria-expanded="true"] {
   background: var(--yellow); color: var(--ink); translate: 1px 1px; box-shadow: 2px 2px 0 var(--ink);
 }
@@ -1148,9 +1162,12 @@ button.subscription-meter-stamp:is(:active, [data-pressing]) {
 :root[data-reduced-motion="true"] .subscription-flip-tilt { cursor: default; transition: none; }
 :root[data-reduced-motion="true"] .card-inspect-glint { display: none; }
 
+@media (max-width: 380px) {
+  .card-dock-pay { padding-inline: 3px; font-size: .78rem; white-space: normal; text-wrap: balance; }
+}
 @media (max-width: 345px) {
-  .card-back-specs { grid-template-columns: minmax(0, 1fr); }
-  .card-dock-bar { gap: 4px; padding: 4px; }
+  .card-back-extra { grid-template-columns: minmax(0, 1fr); }
+  .card-dock-bar { gap: 4px; }
   .card-dock-pill { font-size: .76rem; padding: 0 7px; }
 }
 

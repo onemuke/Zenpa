@@ -46,7 +46,6 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { categoryIconFallback, iconCatalog, iconColors, iconGroups, iconKeys, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor, IconGroup, RecordIconId } from '../data/icon-catalog'
 import type { BillType, Category } from '../data/model'
-import { OptionField } from './OptionPicker'
 
 // 与 SquaresFour(bold) 保持同粗细、同圆角：左上/右上/左下三格保留，右下格位改为斜放小铅笔避免角标遮挡。
 function CategoriesManageIcon({ size = 20, weight: _weight, ...props }: GlyphProps & { weight?: string }) {
@@ -134,6 +133,15 @@ export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof ty
   return <Icon name={features[name]} size={size} />
 }
 
+export function preloadCategoryIcons(categories: readonly Category[]) {
+  for (const category of categories) {
+    if (category.disabled) continue
+    const image = new Image()
+    image.src = customIcon(resolveIcon(category, categoryIconFallback(category.type)).id)
+    void image.decode().catch(() => {})
+  }
+}
+
 export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {
   const { id } = resolveIcon({ icon: name })
   return <img className="record-icon-image" width={size} height={size} src={customIcon(id)}
@@ -157,7 +165,9 @@ export function CategoryBadge({ category, type, ...props }: {
   return <IconBadge appearance={category} fallback={categoryIconFallback(category?.type ?? type)} {...props} />
 }
 
-export function IconPicker({ value, onChange, color, tabs, brandFirst }: { brandFirst?: boolean; tabs?: boolean; value: string; onChange: (value: RecordIconId) => void; color?: IconColor }) {
+export function IconPicker({ value, onChange, brandFirst }: {
+  brandFirst?: boolean; value: string; onChange: (value: RecordIconId) => void
+}) {
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState<IconGroup | 'all'>('all')
   const terms = search.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean)
@@ -173,20 +183,18 @@ export function IconPicker({ value, onChange, color, tabs, brandFirst }: { brand
         <input type="search" aria-label="搜索图标" placeholder="搜索图标" value={search}
           onChange={event => setSearch(event.currentTarget.value)} />
       </label>
-      {tabs ? <div className="icon-group-tabs" role="group" aria-label="图标分组">
+      <div className="icon-group-tabs" role="group" aria-label="图标分组">
         {(['all', ...(brandFirst ? ['brand', ...Object.keys(iconGroups).filter(k => k !== 'brand')] : Object.keys(iconGroups))] as (IconGroup | 'all')[]).map(key =>
           <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
             {key === 'all' ? '全部' : iconGroups[key]}
           </button>)}
-      </div> : <OptionField title="图标分组" aria-label="图标分组" className="icon-group-select" columns={2} value={group}
-        options={[{ value: 'all', label: '全部' }, ...(Object.keys(iconGroups) as IconGroup[]).map(key => ({ value: key, label: iconGroups[key] }))]}
-        onChange={next => setGroup(next as IconGroup | 'all')} />}
+      </div>
     </div>
     {choices.length ? <div className="icon-picker" role="group" aria-label="可选图标">
       {choices.map(id => {
-        const { label, palette } = resolveIcon({ icon: id, color: id === value ? color : undefined })
+        const [label] = iconCatalog[id]
         return <button type="button" key={id} aria-label={label} title={label} aria-pressed={id === value}
-          style={tabs ? undefined : { color: palette.ink }} onClick={() => onChange(id)}>
+          onClick={() => onChange(id)}>
           <RecordIcon name={id} size={22} active={id === value} />
           <small>{label}</small>
         </button>
@@ -195,25 +203,17 @@ export function IconPicker({ value, onChange, color, tabs, brandFirst }: { brand
   </div>
 }
 
-export function AppearancePicker({ value, color, onIcon, onColor }: {
-  value: string; color?: IconColor; onIcon: (icon: RecordIconId) => void; onColor: (color: IconColor | undefined) => void
+export function IconColorPicker({ color, onColor }: {
+  color?: IconColor; onColor: (color: IconColor | undefined) => void
 }) {
-  const preview = resolveIcon({ icon: value, color })
-  return <div className="appearance-picker">
-    <div className="icon-preview" role="status">
-      <IconBadge className="record-icon" appearance={{ icon: value, color }} size={24} />
-      <span><strong>图标预览</strong><small>{preview.label} · {preview.palette.label}</small></span>
-    </div>
-    <IconPicker value={value} onChange={onIcon} color={color} />
-    <div className="icon-color-picker" role="group" aria-label="主题色">
-      <button type="button" className="icon-color-auto" aria-pressed={color === undefined} onClick={() => onColor(undefined)}>默认色</button>
-      {(Object.keys(iconColors) as IconColor[]).map(tone => {
-        const palette = iconColors[tone]
-        return <button type="button" key={tone} title={palette.label} aria-label={palette.label}
-          style={{ backgroundColor: palette.tint, color: palette.ink }} aria-pressed={color === tone} onClick={() => onColor(tone)}>
-          {color === tone ? <Icon name="check-circle" size={19} active /> : <span className="color-dot" />}
-        </button>
-      })}
-    </div>
+  return <div className="icon-color-picker" role="group" aria-label="主题色">
+    <button type="button" className="icon-color-auto" aria-pressed={color === undefined} onClick={() => onColor(undefined)}>默认色</button>
+    {(Object.keys(iconColors) as IconColor[]).map(tone => {
+      const palette = iconColors[tone]
+      return <button type="button" key={tone} title={palette.label} aria-label={palette.label}
+        style={{ backgroundColor: palette.tint, color: palette.ink }} aria-pressed={color === tone} onClick={() => onColor(tone)}>
+        {color === tone ? <Icon name="check-circle" size={19} active /> : <span className="color-dot" />}
+      </button>
+    })}
   </div>
 }
