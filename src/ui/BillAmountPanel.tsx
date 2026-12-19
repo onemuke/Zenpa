@@ -21,7 +21,7 @@ export function BillAmountPanel({
   type, category, context,
   expression, amountAction, amountField, autoFocusAmount, onFocusAmount,
   tabs, beforeNote,
-  note, noteField, onNoteChange, onNoteFocusChange, onNoteDone,
+  note, noteField, onNoteChange, onNoteFocusChange,
   suggestions = [],
   imageId, imageBusy, onPickImage, onPreviewImage,
   error,
@@ -41,7 +41,6 @@ export function BillAmountPanel({
   noteField?: RefObject<HTMLInputElement | null>
   onNoteChange: (value: string) => void
   onNoteFocusChange?: (focused: boolean) => void
-  onNoteDone?: () => void
   suggestions?: string[]
   imageId?: string
   imageBusy?: boolean
@@ -86,7 +85,6 @@ export function BillAmountPanel({
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
           event.preventDefault()
           event.currentTarget.blur()
-          onNoteDone?.()
         }}
         onChange={event => onNoteChange(event.currentTarget.value)} />
       {imageId ? <button type="button" className="editor-image-button" disabled={imageBusy}

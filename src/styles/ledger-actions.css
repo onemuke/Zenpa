@@ -36,7 +36,7 @@
 }
 .bill-day[data-today] .bill-day-add::before { background: var(--yellow); }
 .bill-day-add:is(:active, [data-pressing])::before { translate: 1px 1px; box-shadow: none; }
-.ledger-swipe { --swipe-duration: 240ms; position: relative; }
+.ledger-swipe { --swipe-duration: 130ms; position: relative; }
 .ledger-swipe + .ledger-swipe::before {
   content: ""; display: block; margin-inline: 10px; border-top: 1px dashed #1114;
 }
@@ -71,7 +71,9 @@
   scale: calc(.88 + .12 * var(--swipe-progress));
   transition: translate var(--swipe-duration) var(--motion-ease), scale var(--swipe-duration) var(--motion-ease), opacity var(--swipe-duration) var(--motion-ease);
 }
-.ledger-swipe[data-dragging] .ledger-swipe-actions { transition: none; }
+.ledger-swipe[data-dragging] .ledger-swipe-actions,
+.ledger-swipe[data-swipe-open]:not([data-dragging]) .ledger-swipe-actions { transition: none; }
+.ledger-swipe[data-swipe-open]:not([data-dragging]) .ledger-swipe-actions { z-index: 1; }
 .ledger-swipe-actions button {
   display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 0;
   border: 2.5px solid var(--ink); box-shadow: 2px 3px var(--ink); transform: skewX(-4deg);

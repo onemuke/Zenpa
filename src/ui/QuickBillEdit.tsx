@@ -127,13 +127,12 @@ export function QuickBillEdit({ bill, data, close, save }: {
           amountField={amountField}
           autoFocusAmount
           onFocusAmount={focusAmount}
-          tabs={!noteFocused && showExcludeBudget && <div className="editor-tabs" role="group" aria-label="记账附加项">
+          tabs={showExcludeBudget && <div className="editor-tabs" role="group" aria-label="记账附加项">
             <ExcludeBudgetTab active={excludeBudget} toggle={() => setExcludeBudget(value => !value)} />
           </div>}
           note={note}
           onNoteChange={setNote}
           onNoteFocusChange={setNoteFocused}
-          onNoteDone={focusAmount}
           suggestions={suggestions}
           imageId={imageId}
           imageBusy={imageTask.busy}

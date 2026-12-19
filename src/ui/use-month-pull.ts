@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import { shiftMonth } from '../data/format'
 import { triggerFeedback } from '../native/feedback'
 
-const threshold = 92
+const threshold = 160
 
 export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: string, latest: string, onMonth: (value: string) => void) {
   const [pull, setPull] = useState<{ target: string; direction: 'up' | 'down'; armed: boolean }>()
@@ -46,9 +46,9 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       if (!gesture || event.touches.length !== 1 || touch.identifier !== gesture.id) return
       const dy = touch.clientY - gesture.y
       const dx = touch.clientX - gesture.x
-      if (!gesture.direction && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { gesture = undefined; detachMove(); return }
+      if (!gesture.direction && Math.abs(dx) > 12 && Math.abs(dx) * 1.5 > Math.abs(dy)) { gesture = undefined; detachMove(); return }
       if (!gesture.direction) {
-        if (Math.abs(dy) < 6) return
+        if (Math.abs(dy) < 12) return
         const direction = dy < 0 ? 'up' : 'down'
         if (!gesture[direction]) { gesture = undefined; detachMove(); return }
         gesture.direction = direction
@@ -57,13 +57,13 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       const distance = Math.max(0, dy * (direction === 'up' ? -1 : 1))
       if (distance && event.cancelable) event.preventDefault()
       const visible = distance > 8
-      const armed = distance >= threshold
+      const armed = distance >= threshold && distance >= Math.abs(dx) * 1.5
       if (armed && !gesture.armed) triggerFeedback('select')
       if (visible !== (reveal.get() > 0) || armed !== gesture.armed) {
         setPull(visible ? { direction, armed, target: shiftMonth(month, direction === 'up' ? -1 : 1) } : undefined)
       }
       gesture.armed = armed
-      reveal.set(visible ? Math.min(50, distance * .55) : 0)
+      reveal.set(visible ? Math.min(50, distance / threshold * 50) : 0)
     }
     function finish(event: TouchEvent) {
       const completed = gesture

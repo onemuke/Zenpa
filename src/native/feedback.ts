@@ -208,9 +208,8 @@ export function wheelTick() {
 }
 
 export function triggerFeedback(kind: Feedback) {
-  if (Capacitor.isNativePlatform() && hapticsEnabled()) {
+  if (kind !== 'danger' && Capacitor.isNativePlatform() && hapticsEnabled()) {
     const pulse = kind === 'success' || kind === 'income' ? Haptics.notification({ type: NotificationType.Success })
-      : kind === 'danger' ? Haptics.notification({ type: NotificationType.Warning })
       : Haptics.impact({ style: ImpactStyle.Light })
     void pulse.catch(() => {})
   }

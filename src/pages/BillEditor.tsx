@@ -146,12 +146,11 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
   }, [month, categoryBudget, budgetMonthBills])
   const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
   const suggestions = useNoteSuggestions(noteFocused && data.settings.suggestionsEnabled, note, data.templates, selectedId, itemId, bill)
-  const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
-  const hasQuickAmounts = !!(category && !noteFocused && !bill && !link && quickAmounts.length > 0)
+  const hasQuickAmounts = !!(category && !bill && !link && quickAmounts.length > 0)
   const savedContract = bill?.subscriptionId && data.subscriptions.find(s => s.id === bill.subscriptionId)
   const canLinkBill = bill && type === 'expense' && !gearDirection && data.subscriptions.length > 0
-  const hasTabs = !!(category && !noteFocused && (canLinkBill || showExcludeBudget || (balance !== undefined && !bill)
+  const hasTabs = !!(category && (canLinkBill || showExcludeBudget || (balance !== undefined && !bill)
     || (!bill && (link || gearChoice || showContracts || isSale(category) || schedules.length > 0))))
   const linkLabel = link?.type === 'schedule' ? (month === today.slice(0, 7) ? '本月' : month) + ' · ' + link.schedule.title
     : link?.type === 'purchase' ? '入库 · ' + link.gear.name
@@ -189,7 +188,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
       categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [selectedId, hasSuggestions, hasQuickAmounts, hasTabs, reduced])
+  }, [selectedId, reduced])
 
   useEffect(() => {
     if (!toast) return
@@ -532,7 +531,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
               </small>}
             </div>}
             beforeNote={<>
-              {!!projects.length && !noteFocused && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
+              {!!projects.length && <div key={'items-' + category.id} className="editor-suggestions entry-items" role="group" aria-label="支出项目">
                 {projects.map(item => <button key={item.id} type="button" aria-pressed={itemId === item.id}
                   ref={itemId === item.id ? revealProject : undefined}
                   onClick={() => {
@@ -553,7 +552,6 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
             noteField={noteField}
             onNoteChange={setNote}
             onNoteFocusChange={setNoteFocused}
-            onNoteDone={focusAmount}
             suggestions={suggestions}
             imageId={imageId}
             imageBusy={imageTask.busy}

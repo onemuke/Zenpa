@@ -523,9 +523,9 @@
   .bottom-nav { width: 100%; border-inline: 0; }
 }
 @media (max-height: 510px) {
-  :is(.full-sheet, .headless-sheet):has(.editor-note:focus) .editor-keypad { display: none; }
+  :is(.full-sheet, .headless-sheet):has(.editor-note:focus) :is(.editor-keypad, .editor-tabs, .entry-items, .entry-shortcuts) { display: none; }
 }
-:is(.full-sheet, .headless-sheet)[data-keyboard] .editor-keypad { display: none; }
+:is(.full-sheet, .headless-sheet)[data-keyboard] :is(.editor-keypad, .editor-tabs, .entry-items, .entry-shortcuts) { display: none; }
 
 .item-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 3px 6px; }
 .item-chips button {
