@@ -1,18 +1,19 @@
 import { PeriodPicker } from './ContractPayments'
 import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { gearGroups, gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
-import { type Period, type Snapshot, type Template } from '../data/model'
+import { type BookData, type Period, type Template } from '../data/model'
 import { templateIcon, type EntryLink } from '../data/quick-entry'
 import { upcomingTickets } from '../data/subscriptions'
 import { Empty, Sheet } from '../ui/controls'
 import { Icon, IconBadge } from '../ui/icons'
-import { Templates } from './Templates'
+
+const Templates = lazy(() => import('./Templates').then(module => ({ default: module.Templates })))
 
 type TemplateChoices = {
-  templates: Template[]; data: Snapshot; select: (item: Template) => void; busy: boolean
+  templates: Template[]; data: BookData; select: (item: Template) => void; busy: boolean
 }
 
 export function EntryTemplateSheet({ close, error, ...choices }: TemplateChoices & { close: () => void; error?: string }) {
@@ -35,8 +36,8 @@ export function EntryTemplateSheet({ close, error, ...choices }: TemplateChoices
     headingAction={<button type="button" className="binder-all template-settings" aria-label="模板设置"
       disabled={choices.busy} onClick={() => setManaging(true)}><Icon name="settings" size={18} />设置</button>}>
     {managing ? <div className="sheet-scroll entry-template-settings" data-profile-section="templates">
-      <Templates data={choices.data} back={back} backLabel={choices.templates.length ? '模板速记' : ''}
-        notify={text => setNotice({ text })} />
+      <Suspense fallback={null}><Templates data={choices.data} back={back} backLabel={choices.templates.length ? '模板速记' : ''}
+        notify={text => setNotice({ text })} /></Suspense>
       {notice && <div className="toast-anchor"><div className="toast" role="status">{notice.text}</div></div>}
     </div> : <div className="sheet-scroll entry-all-templates">
       <EntryTemplates {...choices} />
@@ -67,7 +68,7 @@ export function EntryTemplates({ templates, data, select, busy }: TemplateChoice
 }
 
 type ChoiceProps = {
-  data: Snapshot; today: string; select: (link: EntryLink) => void; close: () => void; direct: () => void
+  data: BookData; today: string; select: (link: EntryLink) => void; close: () => void; direct: () => void
 }
 
 export function SaleChoices({ data, today, select, close, direct }: ChoiceProps) {

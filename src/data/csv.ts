@@ -1,7 +1,7 @@
 import { parseAmount, validDate } from './format'
 import type { BillInput, BillType, Snapshot } from './model'
 
-type Column = 'date' | 'amount' | 'type' | 'category' | 'account' | 'note'
+type Column = 'date' | 'amount' | 'type' | 'category' | 'note'
 type DateOrder = 'ymd' | 'dmy' | 'mdy'
 type TypeMode = 'column' | 'signed' | BillType
 export interface CsvMapping {
@@ -12,7 +12,6 @@ export interface CsvMapping {
   incomeValue: string
   expenseCategory: string
   incomeCategory: string
-  defaultAccountId: string
 }
 interface CsvRow { line: number; cells: string[] }
 export interface CsvDocument { headers: string[]; rows: CsvRow[] }
@@ -22,7 +21,7 @@ export interface CsvCategory {
   key: string; type: BillType; name: string; count: number; matchedId?: string
   choice: CsvCategoryChoice; error?: string
 }
-export interface BillImport { bill: Omit<BillInput, 'tagIds'>; newCategory?: string; existingCount: number }
+export interface BillImport { bill: BillInput; newCategory?: string; existingCount: number }
 interface CsvEntry extends BillImport { filename: string; line: number; categoryName: string; duplicate: boolean }
 interface CsvError { filename: string; line: number; error: string }
 
@@ -33,7 +32,6 @@ const aliases: Record<Column, string[]> = {
   amount: ['金额', '金额(元)', '交易金额', '交易金额(元)', '收支金额', '支付金额', 'amount'],
   type: ['收支', '收支类型', '收支方向', '类型', '交易类型', 'type', 'direction'],
   category: ['分类', '交易分类', '账单分类', '类别', 'category'],
-  account: ['账户', '支付账户', '支付方式', '资金账户', '付款方式', 'account'],
   note: ['备注', '账单备注', '说明', '摘要', '交易说明', 'note', 'description', 'memo'],
 }
 const expenseValues = ['支出', '付款', '消费', 'expense', 'debit', 'outflow']
@@ -108,7 +106,7 @@ export function parseCsv(content: string): CsvDocument {
   return { headers: headings.cells.map((value, index) => value.trim() || '第 ' + (index + 1) + ' 列'), rows }
 }
 
-export function initialMapping(document: CsvDocument, data: Snapshot): CsvMapping {
+export function initialMapping(document: CsvDocument, data: Pick<Snapshot, 'categories'>): CsvMapping {
   const field = (column: Column) => {
     const index = document.headers.findIndex(header => aliases[column].includes(normalize(header)))
     return index < 0 ? null : index
@@ -117,12 +115,11 @@ export function initialMapping(document: CsvDocument, data: Snapshot): CsvMappin
     ?? data.categories.find(row => row.type === type)?.id ?? ''
   const columns = {
     date: field('date'), amount: field('amount'), type: field('type'),
-    category: field('category'), account: field('account'), note: field('note'),
+    category: field('category'), note: field('note'),
   }
   return {
     columns, dateOrder: 'ymd', typeMode: columns.type === null ? 'signed' : 'column', expenseValue: '', incomeValue: '',
     expenseCategory: category('expense', '其他'), incomeCategory: category('income', '其他'),
-    defaultAccountId: data.settings.defaultAccountId,
   }
 }
 
@@ -179,7 +176,6 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
   const missing = sources.some(({ mapping }) => csvMissingFields(mapping))
   const byId = new Map(data.categories.map(row => [row.id, row]))
   const byName = new Map(data.categories.map(row => [csvCategoryKey(row.type, row.name), row]))
-  const accounts = new Map(data.accounts.filter(row => !row.disabled).map(row => [normalize(row.name), row]))
   const localCounts = new Map<string, number>()
   const mergedCounts = new Map<string, number>()
   let crossFileDuplicates = 0
@@ -212,7 +208,6 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
     if (csvMissingFields(mapping)) continue
     const fileCounts = new Map<string, number>()
     const { columns, typeMode } = mapping
-    const fallbackAccount = data.accounts.find(row => row.id === mapping.defaultAccountId && !row.disabled)
     const recognizedIncome = normalize(mapping.incomeValue)
     const recognizedExpense = normalize(mapping.expenseValue)
 
@@ -231,10 +226,8 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
         if (recognizedExpense ? label === recognizedExpense : expenseValues.includes(label)) type = 'expense'
       } else if (typeMode === 'signed') type = amount !== null && amount < 0 ? 'expense' : 'income'
       else type = typeMode
-      const accountName = normalize(value('account'))
-      const accountId = (accountName === '未关联' ? undefined : accounts.get(accountName)?.id) ?? fallbackAccount?.id
-      if (!date || !amount || !type || !accountId) {
-        const error = !date ? '日期无效' : !amount ? '金额须为非零且最多两位小数' : !type ? '无法识别收支类型' : '请选择默认账户'
+      if (!date || !amount || !type) {
+        const error = !date ? '日期无效' : !amount ? '金额须为非零且最多两位小数' : '无法识别收支类型'
         errors.push({ filename, line: row.line, error })
         continue
       }
@@ -246,7 +239,7 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
       const categoryId = 'categoryId' in category.choice ? category.choice.categoryId : ''
       const newCategory = 'newName' in category.choice ? category.choice.newName.trim() : undefined
       const categoryName = newCategory ?? byId.get(categoryId)!.name
-      const bill: BillInput = { date, type, accountId, categoryId, amountFen: Math.abs(amount), note: value('note') }
+      const bill: BillInput = { date, type, categoryId, amountFen: Math.abs(amount), note: value('note') }
       const key = duplicateBillKey(bill, categoryName)
       const occurrence = (fileCounts.get(key) ?? 0) + 1
       fileCounts.set(key, occurrence)

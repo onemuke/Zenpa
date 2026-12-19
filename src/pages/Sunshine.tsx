@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { CloudFogIcon } from '@phosphor-icons/react/dist/csr/CloudFog'
-import { sunshine } from '../data/sunshine'
+import { fogCategory, sunshine } from '../data/sunshine'
 import { monthDates } from '../data/calendar'
-import type { Snapshot } from '../data/model'
+import type { BookData } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { CalendarWeek } from '../ui/MonthGrid'
 import { MonthPicker } from '../ui/p4'
 import { Sheet, SubHeader } from '../ui/controls'
+import { useBillsByCategory } from '../ui/use-bills'
 
-export function Sunshine({ data, today }: { data: Snapshot; today: string }) {
-  const record = useMemo(() => sunshine(data, today), [data.bills, data.categories, today])
+export function Sunshine({ data, today }: { data: Pick<BookData, 'categories'>; today: string }) {
+  const fog = useMemo(() => fogCategory(data.categories), [data.categories])
+  const fogBills = useBillsByCategory(fog?.id, '', today, !!fog)
+  const record = useMemo(() => sunshine({ categories: data.categories, bills: fogBills }, today), [fogBills, data.categories, today])
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(today.slice(0, 7))
   if (!record) return null

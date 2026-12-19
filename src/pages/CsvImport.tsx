@@ -4,7 +4,7 @@ import { decodeCsv, initialMapping, parseCsv, reviewCsvBatch } from '../data/csv
 import type { CsvCategory, CsvCategoryChoice, CsvMapping, CsvSource } from '../data/csv'
 import { money } from '../data/format'
 import { billTypeLabels } from '../data/model'
-import type { Snapshot } from '../data/model'
+import type { Bill, BookData } from '../data/model'
 import { Select, SubHeader, useAction } from '../ui/controls'
 import { Icon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
@@ -13,9 +13,10 @@ const fields = { date: '日期', amount: '金额', type: '收支类型', categor
 type Column = keyof typeof fields
 const fieldKey = (source: CsvSource) => JSON.stringify(source.document.headers)
 
-export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: () => void; openLedger?: () => void }) {
+export function CsvImport({ data, back, openLedger }: { data: BookData; back: () => void; openLedger?: () => void }) {
   const repository = useRepository()
   const [sources, setSources] = useState<CsvSource[]>([])
+  const [existingBills, setExistingBills] = useState<Bill[]>([])
   const [choices, setChoices] = useState<Record<string, CsvCategoryChoice>>({})
   const [includeDuplicates, setIncludeDuplicates] = useState(false)
   const [limit, setLimit] = useState(12)
@@ -24,7 +25,10 @@ export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: ()
   const [done, setDone] = useState<number>()
   const fileTask = useAction()
   const task = useAction()
-  const review = useMemo(() => reviewCsvBatch(sources, data, choices), [sources, data, choices])
+  const review = useMemo(
+    () => reviewCsvBatch(sources, { ...data, bills: existingBills }, choices),
+    [sources, data, existingBills, choices],
+  )
   const columnGroups = [...new Map(sources.map(source => [fieldKey(source), source])).values()]
   const totalRows = sources.reduce((total, source) => total + source.document.rows.length, 0)
   const duplicates = review.entries.filter(row => row.duplicate).length
@@ -44,15 +48,19 @@ export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: ()
     if (!files.length || task.busy || fileTask.busy) return
     void fileTask.run(async () => {
       const ordered = [...files].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
-      const picked = await Promise.all(ordered.map(async file => {
-        try {
-          const document = parseCsv(decodeCsv(await file.arrayBuffer()))
-          return { filename: file.name, document, mapping: initialMapping(document, data) }
-        } catch (error) {
-          throw new Error(file.name + ' · ' + (error instanceof Error ? error.message : '读取失败'))
-        }
-      }))
+      const [picked, snapshot] = await Promise.all([
+        Promise.all(ordered.map(async file => {
+          try {
+            const document = parseCsv(decodeCsv(await file.arrayBuffer()))
+            return { filename: file.name, document, mapping: initialMapping(document, data) }
+          } catch (error) {
+            throw new Error(file.name + ' · ' + (error instanceof Error ? error.message : '读取失败'))
+          }
+        })),
+        repository.readSnapshot(),
+      ])
       clearSelection()
+      setExistingBills(snapshot.bills)
       setSources(picked)
       setChoices({})
       setDone(undefined)
@@ -151,7 +159,7 @@ export function CsvImport({ data, back, openLedger }: { data: Snapshot; back: ()
 }
 
 function CategoryMapping({ category, data, busy, change }: {
-  category: CsvCategory; data: Snapshot; busy: boolean; change: (value: CsvCategoryChoice) => void
+  category: CsvCategory; data: BookData; busy: boolean; change: (value: CsvCategoryChoice) => void
 }) {
   const { type, name, count, choice, error } = category
   return <div className="import-category">
@@ -168,7 +176,7 @@ function CategoryMapping({ category, data, busy, change }: {
 }
 
 function ColumnMapping({ source, label, data, busy, change }: {
-  source: CsvSource; label?: string; data: Snapshot; busy: boolean; change: (changes: Partial<CsvMapping>) => void
+  source: CsvSource; label?: string; data: BookData; busy: boolean; change: (changes: Partial<CsvMapping>) => void
 }) {
   const { mapping, document } = source
   return <div className="field-grid import-column-grid">

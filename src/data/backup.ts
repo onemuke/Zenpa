@@ -1,10 +1,9 @@
 import { remainingPeriods } from './subscriptions'
-import { defaultHome, isHomePreferences } from './home-preferences'
 import {
-  itemOf, APP_VERSION, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
+  itemOf, APP_VERSION, SCHEMA_VERSION, billSources, billTypes, billTypeLabels,
   currencies, defaultGearCategories, gearStatuses, validPeriod, statuses,
 } from './model'
-import type { Account, Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
+import type { Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Template } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { defaultReminder, validReminderTime } from './reminders'
@@ -43,38 +42,20 @@ function isCategory(row: unknown): row is Category {
       && new Set(row.items.map(item => item.name.trim())).size === row.items.length))
 }
 
-function isAccount(row: unknown): row is Account {
-  return object(row) && nonempty(row.id) && nonempty(row.name) && member(accountTypes, row.type)
-    && integer(row.initialBalanceFen, -MAX_AMOUNT, MAX_AMOUNT)
-    && icon(row.icon) && validAppearance(row) && typeof row.disabled === 'boolean'
-    && (row.creditLimitFen === undefined || (row.type === 'credit' && integer(row.creditLimitFen, 0, MAX_AMOUNT)))
-}
-
-function isTransfer(row: unknown): row is Transfer {
-  return object(row) && nonempty(row.id) && nonempty(row.fromAccountId) && nonempty(row.toAccountId)
-    && row.fromAccountId !== row.toAccountId && amount(row.amountFen) && validDate(row.date)
-    && timestamp(row.createdAt) && typeof row.note === 'string'
-}
-
 function isBudget(row: unknown): row is Budget {
   return object(row) && nonempty(row.id) && typeof row.month === 'string' && validDate(row.month + '-01')
     && typeof row.categoryId === 'string' && (amount(row.amountFen) || row.amountFen === 0)
     && (row.recurringFen === undefined || row.recurringFen === null || row.recurringFen === 0 || amount(row.recurringFen))
 }
 
-function isTag(row: unknown): row is Tag {
-  return object(row) && nonempty(row.id) && nonempty(row.name)
-}
-
 function isTemplate(row: unknown): row is Template {
   return object(row) && nonempty(row.id) && nonempty(row.name) && member(billTypes, row.type)
-    && nonempty(row.categoryId) && nonempty(row.accountId) && typeof row.note === 'string'
+    && nonempty(row.categoryId) && typeof row.note === 'string'
     && (row.amountFen === undefined || amount(row.amountFen))
     && validAppearance(row)
     && (row.fixedAmount === undefined || (typeof row.fixedAmount === 'boolean' && (!row.fixedAmount || row.amountFen !== undefined)))
     && (row.pinned === undefined || typeof row.pinned === 'boolean')
     && (row.order === undefined || integer(row.order, 0, Number.MAX_SAFE_INTEGER))
-    && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
 }
 
 function validImage(row: Record<string, unknown>) {
@@ -83,12 +64,11 @@ function validImage(row: Record<string, unknown>) {
 
 function isBill(row: unknown): row is Bill {
   return object(row) && nonempty(row.id) && amount(row.amountFen) && member(billTypes, row.type)
-    && member(billSources, row.source) && nonempty(row.accountId) && nonempty(row.categoryId)
+    && member(billSources, row.source) && nonempty(row.categoryId)
     && validDate(row.date) && timestamp(row.createdAt) && typeof row.note === 'string'
     && validImage(row)
     && (row.templateId === undefined || ((row.source === 'manual' || row.source === 'subscription') && nonempty(row.templateId)))
     && (row.source === 'subscription' ? nonempty(row.subscriptionId) && row.type === 'expense' : row.subscriptionId === undefined)
-    && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
     && (row.excludeBudget === undefined || typeof row.excludeBudget === 'boolean')
 }
 
@@ -126,7 +106,7 @@ function isSubscription(row: unknown): row is Subscription {
     && (row.endDate === undefined || validDate(row.endDate))
     && validDate(row.nextRenewalDate) && integer(row.renewalDay, 1, 31)
     && optionalDate(row.trialEndDate) && optionalDate(row.lastUsedDate)
-    && nonempty(row.categoryId) && nonempty(row.accountId)
+    && nonempty(row.categoryId)
     && integer(row.reminderDays, 0, 365) && typeof row.note === 'string'
     && (row.totalPeriods === undefined || integer(row.totalPeriods, 1, 600))
     && validImage(row)
@@ -142,7 +122,7 @@ function isMonthlyReminder(row: unknown): row is MonthlyReminder {
   return object(row) && nonempty(row.id) && nonempty(row.title) && integer(row.dayOfMonth, 1, 31)
     && (row.time === undefined || validReminderTime(row.time))
     && member(billTypes, row.type) && nonempty(row.categoryId) && typeof row.enabled === 'boolean'
-    && (row.accountId === undefined || nonempty(row.accountId)) && (row.amountFen === undefined || amount(row.amountFen))
+    && (row.amountFen === undefined || amount(row.amountFen))
     && (row.note === undefined || typeof row.note === 'string')
     && (row.startMonth === undefined || (typeof row.startMonth === 'string' && validDate(row.startMonth + '-01')))
     && (row.handledMonth === undefined || (typeof row.handledMonth === 'string' && validDate(row.handledMonth + '-01')))
@@ -156,14 +136,15 @@ function readRows<T extends { id: string }>(
   return value
 }
 
-export function createBackup(data: WorkspaceBackup) {
-  return JSON.stringify({
+export function createBackup(data: Snapshot, compact = false) {
+  const payload = {
     format: 'zenpa-backup', version: APP_VERSION, schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(), data,
-  }, null, 2)
+  }
+  return compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2)
 }
 
-export function readBackup(json: string): WorkspaceBackup {
+export function readBackup(json: string): Snapshot {
   return parseBackup(json).data
 }
 
@@ -174,49 +155,23 @@ export function parseBackup(json: string) {
   if (!nonempty(file.version) || !timestamp(file.exportedAt)) throw new Error('备份文件缺少版本或导出时间')
   if (file.schemaVersion !== SCHEMA_VERSION) throw new Error('此备份的数据结构版本与当前版本不兼容')
   if (!object(file.data)) throw new Error('备份文件缺少数据')
-
-  if (!Array.isArray(file.data.books) || !nonempty(file.data.activeBookId)) throw new Error('备份中的账本列表无效')
-  const activeBookId = file.data.activeBookId
-  const books = file.data.books.map((book: unknown) => {
-    if (!object(book) || !nonempty(book.id) || !nonempty(book.name) || !object(book.data)) throw new Error('备份中的账本格式无效')
-    const { id, name } = book
-    if (!validAppearance(book)) throw new Error('备份中的账本外观有误')
-    return { id, name, icon: book.icon, iconLibrary: book.iconLibrary, color: book.color, data: readSnapshotData(book.data) }
-  })
-  if (!books.some(book => book.id === activeBookId) || new Set(books.map(book => book.id)).size !== books.length) {
-    throw new Error('备份中的账本标识有冲突')
-  }
-  const tableNames = ['bills', 'categories', 'accounts', 'subscriptions', 'renewals', 'transfers', 'budgets', 'tags', 'templates', 'gear'] as const
-  for (const table of tableNames) {
-    const ids = books.flatMap(book => book.data[table].map(row => row.id))
-    if (new Set(ids).size !== ids.length) throw new Error('备份中的账本间存在重复记录')
-  }
-  const defaultBookId = file.data.defaultBookId
-  if (defaultBookId !== undefined && !books.some(book => book.id === defaultBookId)) throw new Error('备份中的默认账本无效')
-  return { exportedAt: file.exportedAt, data: { activeBookId, defaultBookId: typeof defaultBookId === 'string' ? defaultBookId : undefined, books } }
+  return { exportedAt: file.exportedAt, data: readSnapshotData(file.data) }
 }
 
 function readSnapshotData(data: Record<string, unknown>): Snapshot {
   const bills = readRows(data.bills, isBill, '账单')
   const gear = readRows(data.gear, isGearItem, '装备')
   const categories = readRows(data.categories, isCategory, '分类')
-  const accounts = readRows(data.accounts, isAccount, '账户')
-  const transfers = readRows(data.transfers, isTransfer, '转账')
   const subscriptions = readRows(data.subscriptions, isSubscription, '契约')
   const renewals = readRows(data.renewals, isRenewal, '续费记录')
   const budgets = readRows(data.budgets, isBudget, '预算')
-  const tags = readRows(data.tags, isTag, '标签')
   const templates = readRows(data.templates, isTemplate, '模板')
   const settings = data.settings
-  const accountIds = new Set(accounts.map(row => row.id))
-  const activeAccountIds = new Set(accounts.filter(row => !row.disabled).map(row => row.id))
   const byCategory = new Map(categories.map(row => [row.id, row]))
   const bySubscription = new Map(subscriptions.map(row => [row.id, row]))
   const byRenewal = new Map(renewals.map(row => [row.id, row]))
   const byBill = new Map(bills.map(row => [row.id, row]))
-  if (!object(settings) || !nonempty(settings.defaultAccountId) || !accounts.some(row => row.id === settings.defaultAccountId && !row.disabled)) {
-    throw new Error('备份中的默认账户无效')
-  }
+  if (!object(settings)) throw new Error('备份中的设置无效')
   if (settings.suggestionsEnabled !== undefined && typeof settings.suggestionsEnabled !== 'boolean') {
     throw new Error('备份中的记账推荐设置无效')
   }
@@ -231,9 +186,8 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
       throw new Error('备份中的提醒设置无效')
     }
     const schedules = row.schedules === undefined ? undefined : readRows(row.schedules, isMonthlyReminder, '固定收支提醒')
-    if (schedules?.some(schedule => byCategory.get(schedule.categoryId)?.type !== schedule.type
-      || (schedule.accountId !== undefined && !accountIds.has(schedule.accountId)))) {
-      throw new Error('备份中的固定收支提醒关联了无效分类或账户')
+    if (schedules?.some(schedule => byCategory.get(schedule.categoryId)?.type !== schedule.type)) {
+      throw new Error('备份中的固定收支提醒关联了无效分类')
     }
     reminder = { time: row.time, enabledSince: row.enabledSince,
       dailyDismissedOn: row.dailyDismissedOn, missedDismissedOn: row.missedDismissedOn, ...(schedules ? { schedules } : {}) }
@@ -255,30 +209,22 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
     }
     budgetKeys.add(key)
   }
-  for (const transfer of transfers) {
-    if (!accountIds.has(transfer.fromAccountId) || !accountIds.has(transfer.toAccountId)) {
-      throw new Error('备份中的转账关联了无效账户')
-    }
-  }
-  const tagIds = new Set(tags.map(row => row.id))
   for (const template of templates) {
-    if (template.tagIds?.some(id => !tagIds.has(id))) throw new Error('备份中的模板关联了无效标签')
-    if (byCategory.get(template.categoryId)?.type !== template.type || !accountIds.has(template.accountId)) {
-      throw new Error('备份中的模板关联了无效分类或账户')
+    if (byCategory.get(template.categoryId)?.type !== template.type) {
+      throw new Error('备份中的模板关联了无效分类')
     }
   }
   for (const bill of bills) {
-    if (bill.tagIds?.some(id => !tagIds.has(id))) throw new Error('备份中的账单关联了无效标签')
-    if (byCategory.get(bill.categoryId)?.type !== bill.type || !accountIds.has(bill.accountId)) {
-      throw new Error('备份中的账单关联了无效分类或账户')
+    if (byCategory.get(bill.categoryId)?.type !== bill.type) {
+      throw new Error('备份中的账单关联了无效分类')
     }
     if (bill.subscriptionId && byRenewal.get(bill.id)?.subscriptionId !== bill.subscriptionId) {
       throw new Error('备份中的契约账单缺少续费记录')
     }
   }
   for (const item of subscriptions) {
-    if (byCategory.get(item.categoryId)?.type !== 'expense' || !(item.status === 'active' ? activeAccountIds : accountIds).has(item.accountId)) {
-      throw new Error('备份中的契约关联了无效分类或账户')
+    if (byCategory.get(item.categoryId)?.type !== 'expense') {
+      throw new Error('备份中的契约关联了无效分类')
     }
   }
   const cycles = new Map<string, Set<string>>()
@@ -308,11 +254,13 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
     const parent = gearIds.get(item.parentId)
     return !parent || parent.parentId || parent.kind !== 'computer' || item.kind !== 'hardware' || parent.endDate && (item.endDate ?? item.purchaseDate) > parent.endDate
   })) throw new Error('装备分类或配件归属有误')
-  const home = settings.home ?? defaultHome
-  if (!isHomePreferences(home)) throw new Error('备份中的首页设置无效')
-  return { bills, gear, transfers, budgets, tags, templates, categories, accounts, subscriptions, renewals, settings: {
-    defaultAccountId: settings.defaultAccountId, suggestionsEnabled: settings.suggestionsEnabled ?? true,
-    quickAmountsFen: [...new Set<number>(quickAmounts)], reminder, home, gearCategories,
+  const recentSearches = Array.isArray(settings.recentSearches)
+    ? settings.recentSearches.filter((row): row is string => typeof row === 'string').slice(0, 6)
+    : undefined
+  return { bills, gear, budgets, templates, categories, subscriptions, renewals, settings: {
+    suggestionsEnabled: settings.suggestionsEnabled ?? true,
+    quickAmountsFen: [...new Set<number>(quickAmounts)], reminder, gearCategories,
+    ...(recentSearches?.length ? { recentSearches } : {}),
   } }
 }
 
@@ -321,20 +269,17 @@ function csvCell(value: string, protect = true) {
   return '"' + safe.replaceAll('"', '""') + '"'
 }
 
-export function createCsv({ bills, accounts, categories }: Snapshot) {
+export function createCsv({ bills, categories }: Pick<Snapshot, 'bills' | 'categories'>) {
   const categoryMap = new Map(categories.map(row => [row.id, row]))
-  const accountNames = new Map(accounts.map(row => [row.id, row]))
   const sourceLabels = { manual: '手动', subscription: '契约', import: '导入', recognition: '自动识别' }
-  const header = '日期,收支类型,金额（元）,分类,项目,账户,账户类型,备注,来源,创建时间'
-  const rows = [...bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+  const header = '日期,收支类型,金额（元）,分类,项目,备注,来源,创建时间'
+  const rows = [...bills].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
     .map(bill => {
-      const account = accountNames.get(bill.accountId)
       const category = categoryMap.get(bill.categoryId)
       return [
         csvCell(bill.date), csvCell(billTypeLabels[bill.type]), csvCell(amountText(bill.amountFen), false),
-        csvCell(category?.name ?? ''), csvCell(itemOf(category, bill.itemId)?.name ?? ''), csvCell(account?.name ?? ''),
-        csvCell(account ? accountTypeLabels[account.type] : ''), csvCell(bill.note),
-        csvCell(sourceLabels[bill.source]), csvCell(bill.createdAt),
+        csvCell(category?.name ?? ''), csvCell(itemOf(category, bill.itemId)?.name ?? ''),
+        csvCell(bill.note), csvCell(sourceLabels[bill.source]), csvCell(bill.createdAt),
       ].join(',')
     })
   return '\uFEFF' + [header, ...rows].join('\r\n')

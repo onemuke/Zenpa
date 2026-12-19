@@ -1,8 +1,12 @@
 import { daysBetween, shiftMonth } from './format'
-import type { Snapshot } from './model'
+import type { Bill, Category } from './model'
 
-export function sunshine(data: Snapshot, today: string) {
-  const fog = data.categories.find(c => c.type === 'expense' && (c.id === 'fog' || c.name === '迷雾'))
+export function fogCategory(categories: readonly Category[]) {
+  return categories.find(c => c.type === 'expense' && (c.id === 'fog' || c.name === '迷雾'))
+}
+
+export function sunshine(data: { categories: readonly Category[]; bills: readonly Bill[] }, today: string) {
+  const fog = fogCategory(data.categories)
   if (!fog) return
   const dates = new Map<string, number>()
   for (const bill of data.bills) {

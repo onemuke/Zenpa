@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { categoryIconFallback, resolveIcon } from '../data/icon-catalog'
-import { billTypeLabels, type BillType, type Category, type CategoryItem, type Snapshot } from '../data/model'
+import { billTypeLabels, type BillType, type BookData, type Category, type CategoryItem } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
@@ -10,7 +10,7 @@ import { useRepository } from '../ui/RepositoryProvider'
 import { SortableList } from '../ui/SortableList'
 
 export function Categories({ data, back, notify, initialType = 'expense', created }: {
-  initialType?: BillType; created?: (id: string) => void; data: Snapshot; back: () => void; notify: (value: string) => void
+  initialType?: BillType; created?: (id: string) => void; data: BookData; back: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
   const [type, setType] = useState<BillType>(initialType)
@@ -51,7 +51,7 @@ export function Categories({ data, back, notify, initialType = 'expense', create
 }
 
 function CategoryEditor({ item, type, close, notify, data, created }: {
-  data: Snapshot; created?: (id: string) => void; item?: Category; type: BillType; close: () => void; notify: (value: string) => void
+  data: BookData; created?: (id: string) => void; item?: Category; type: BillType; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
   const [name, setName] = useState(item?.name ?? '')
@@ -125,19 +125,27 @@ function CategoryEditor({ item, type, close, notify, data, created }: {
 }
 
 function ItemEditor({ draft, items, close, update, data, categoryId, receiving }: {
-  data: Snapshot; categoryId?: string
+  data: BookData; categoryId?: string
   draft: CategoryItem; items: CategoryItem[]; close: () => void; receiving: boolean; update: (items: CategoryItem[], target?: string) => void
 }) {
+  const repository = useRepository()
   const [name, setName] = useState(draft.name)
   const [icon, setIcon] = useState(draft.icon)
   const [confirm, setConfirm] = useState(false)
   const [disabled, setDisabled] = useState(!!draft.disabled)
   const [targetId, setTargetId] = useState('')
+  const [billCount, setBillCount] = useState(0)
+  useEffect(() => {
+    if (!draft.id || !categoryId) { setBillCount(0); return }
+    let active = true
+    void repository.countItemBills(categoryId, draft.id).then(count => { if (active) setBillCount(count) })
+    return () => { active = false }
+  }, [repository, categoryId, draft.id])
   const targets = items.filter(row => row.id !== draft.id && !row.disabled)
   const target = targets.find(row => row.id === targetId)
   const uses = (rows: { categoryId: string; itemId?: string }[]) => draft.id
     ? rows.filter(row => row.categoryId === categoryId && row.itemId === draft.id).length : 0
-  const counts = [uses(data.bills), uses(data.templates), uses(data.subscriptions)]
+  const counts = [billCount, uses(data.templates), uses(data.subscriptions)]
   const labels = ['笔账单', '个模板', '个契约']
   const usage = counts.flatMap((count, i) => count ? [count + ' ' + labels[i]] : []).join('、')
   const duplicate = items.some(row => row.id !== draft.id && row.name === name.trim())

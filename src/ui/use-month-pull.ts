@@ -15,10 +15,18 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
     const element = page.current
     if (!element) return
     let gesture: { id: number; x: number; y: number; up: boolean; down: boolean; direction?: 'up' | 'down'; armed: boolean } | undefined
+    let listeningMove = false
+
+    function detachMove() {
+      if (!listeningMove) return
+      listeningMove = false
+      element!.removeEventListener('touchmove', move)
+    }
 
     function start(event: TouchEvent) {
       const touch = event.touches[0]
       gesture = undefined
+      detachMove()
       if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('[data-swipe-open], dialog'))) {
         reveal.set(0)
         setPull(undefined)
@@ -27,18 +35,22 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       const root = document.scrollingElement ?? document.documentElement
       const up = root.scrollHeight - root.clientHeight - root.scrollTop <= 2 && month > '0001-01'
       const down = root.scrollTop <= 2 && month < latest
-      if (up || down) gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, up, down, armed: false }
+      if (up || down) {
+        gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, up, down, armed: false }
+        listeningMove = true
+        element!.addEventListener('touchmove', move, { passive: false })
+      }
     }
     function move(event: TouchEvent) {
       const touch = event.touches[0]
       if (!gesture || event.touches.length !== 1 || touch.identifier !== gesture.id) return
       const dy = touch.clientY - gesture.y
       const dx = touch.clientX - gesture.x
-      if (!gesture.direction && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { gesture = undefined; return }
+      if (!gesture.direction && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { gesture = undefined; detachMove(); return }
       if (!gesture.direction) {
         if (Math.abs(dy) < 6) return
         const direction = dy < 0 ? 'up' : 'down'
-        if (!gesture[direction]) { gesture = undefined; return }
+        if (!gesture[direction]) { gesture = undefined; detachMove(); return }
         gesture.direction = direction
       }
       const direction = gesture.direction
@@ -56,19 +68,19 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
     function finish(event: TouchEvent) {
       const completed = gesture
       gesture = undefined
+      detachMove()
       reveal.set(0)
       setPull(undefined)
       if (event.type === 'touchend' && completed?.armed) onMonth(shiftMonth(month, completed.direction === 'up' ? -1 : 1))
     }
     element.addEventListener('touchstart', start, { passive: true })
-    element.addEventListener('touchmove', move, { passive: false })
-    element.addEventListener('touchend', finish)
-    element.addEventListener('touchcancel', finish)
+    element.addEventListener('touchend', finish, { passive: true })
+    element.addEventListener('touchcancel', finish, { passive: true })
     return () => {
+      detachMove()
       reveal.set(0)
       setPull(undefined)
       element.removeEventListener('touchstart', start)
-      element.removeEventListener('touchmove', move)
       element.removeEventListener('touchend', finish)
       element.removeEventListener('touchcancel', finish)
     }

@@ -1,21 +1,15 @@
 import { ICON_LIBRARY } from './icon-catalog'
-import type { HomePreferences } from './home-preferences'
 import type { IconAppearance } from './icon-catalog'
 
 export type CoverCrop = { x: number; y: number; zoom: number }
 
 export const APP_VERSION = '1.0.0-rc.1'
-export const SCHEMA_VERSION = 9
+export const SCHEMA_VERSION = 10
 
 export const billTypes = ['expense', 'income'] as const
 export type BillType = typeof billTypes[number]
 export const billTypeLabels = { expense: '支出', income: '收入' }
 export const billSources = ['manual', 'subscription', 'import', 'recognition'] as const
-export const accountTypes = ['cash', 'bank', 'wechat', 'alipay', 'credit', 'wallet', 'other'] as const
-export type AccountType = typeof accountTypes[number]
-export const accountTypeLabels: Record<AccountType, string> = {
-  cash: '现金', bank: '银行卡', wechat: '微信钱包', alipay: '支付宝', wallet: '电子钱包', credit: '信用卡', other: '自定义',
-}
 export const periods = [1, 3, 6, 12] as const
 export type Period = typeof periods[number] | `${number}d`
 export function validPeriod(value: unknown): value is Period {
@@ -42,18 +36,16 @@ export interface Bill {
   type: BillType
   itemId?: string
   categoryId: string
-  accountId: string
   date: string
   note: string
   createdAt: string
   source: typeof billSources[number]
   subscriptionId?: string
   templateId?: string
-  tagIds?: string[]
   imageId?: string
   excludeBudget?: boolean
 }
-export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'itemId' | 'categoryId' | 'accountId' | 'date' | 'note' | 'tagIds' | 'imageId' | 'excludeBudget'>
+export type BillInput = Pick<Bill, 'amountFen' | 'type' | 'itemId' | 'categoryId' | 'date' | 'note' | 'imageId' | 'excludeBudget'>
 
 export interface GearCategory extends IconAppearance {
   id: string
@@ -114,53 +106,21 @@ export interface Category extends IconAppearance {
   order: number
 }
 
-export interface Account extends IconAppearance {
-  id: string
-  name: string
-  type: AccountType
-  initialBalanceFen: number
-  icon: string
-  disabled: boolean
-  creditLimitFen?: number
-}
-
-export interface Transfer {
-  id: string
-  fromAccountId: string
-  toAccountId: string
-  amountFen: number
-  date: string
-  note: string
-  createdAt: string
-}
-export type TransferInput = Omit<Transfer, 'id' | 'createdAt'>
-
-export interface Tag {
-  id: string
-  name: string
-}
-
 export interface Template extends IconAppearance {
   id: string
   name: string
   type: BillType
   itemId?: string
   categoryId: string
-  accountId: string
   note: string
   amountFen?: number
   fixedAmount?: boolean
   icon?: string
-  tagIds?: string[]
   pinned?: boolean
   order?: number
 }
 
 export type TemplateInput = Omit<Template, 'id' | 'pinned' | 'order'>
-
-export function tagsFromBills(bills: Bill[]): Tag[] {
-  return [...new Set(bills.flatMap(row => row.tagIds ?? []))].map(id => ({ id, name: id }))
-}
 
 export interface Budget {
   id: string
@@ -186,7 +146,6 @@ export interface Subscription extends IconAppearance {
   renewalDay: number
   trialEndDate: string
   categoryId: string
-  accountId: string
   reminderDays: number
   itemId?: string
   totalPeriods?: number
@@ -214,7 +173,6 @@ export interface MonthlyReminder {
   time?: string
   type: BillType
   categoryId: string
-  accountId?: string
   amountFen?: number
   note?: string
   enabled: boolean
@@ -232,25 +190,33 @@ export interface ReminderSettings {
 
 export interface BookSettings {
   gearCategories: GearCategory[]
-  defaultAccountId: string
   suggestionsEnabled: boolean
   quickAmountsFen: number[]
   reminder: ReminderSettings
-  home: HomePreferences
+  recentSearches?: string[]
+}
+
+export interface DayStat {
+  date: string
+  count: number
+  incomeFen: number
+  expenseFen: number
 }
 
 export interface Snapshot {
   bills: Bill[]
   gear: GearItem[]
-  transfers: Transfer[]
   budgets: Budget[]
-  tags: Tag[]
   templates: Template[]
   categories: Category[]
-  accounts: Account[]
   subscriptions: Subscription[]
   renewals: Renewal[]
   settings: BookSettings
+}
+
+export type BookData = Omit<Snapshot, 'bills'> & {
+  dayStats: DayStat[]
+  billCount: number
 }
 
 function expense(id: string, name: string, icon: string, items: [string, string?, string?][] = []) {
@@ -292,42 +258,3 @@ defaultCategories.push(...[
   ['resale', '二手出售', 'resale'], ['bonus', '奖金', 'cash'], ['red-packet', '礼金', 'envelope'],
   ['reimbursement', '报销', 'receipt'], ['refund', '退款', 'return'], ['income-other', '其他', 'more'],
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))
-
-export const defaultAccounts: Account[] = [
-  { id: 'wechat', name: '微信', type: 'wechat', initialBalanceFen: 0, icon: 'brand-wechatpay', disabled: false },
-  { id: 'alipay', name: '支付宝', type: 'alipay', initialBalanceFen: 0, icon: 'brand-alipay', disabled: false },
-  { id: 'bank', name: '银行卡', type: 'bank', initialBalanceFen: 0, icon: 'bank', disabled: false },
-  { id: 'cash', name: '现金', type: 'cash', initialBalanceFen: 0, icon: 'cash', disabled: false },
-]
-
-export const accountIcons: Record<AccountType, string> = {
-  cash: 'cash', bank: 'bank', wechat: 'brand-wechatpay', alipay: 'brand-alipay',
-  credit: 'credit', wallet: 'wallet', other: 'wallet',
-}
-
-export function upgradeAccount(account: Omit<Account, 'icon' | 'disabled'>): Account {
-  const type = account.type === 'wallet' && (account.id === 'wechat' || account.id === 'alipay')
-    ? account.id : account.type
-  return { ...account, type, icon: accountIcons[type], disabled: false }
-}
-
-export const MAIN_BOOK_ID = 'personal'
-export const MAIN_BOOK_NAME = '日常生活'
-
-export interface Book extends IconAppearance {
-  id: string
-  name: string
-}
-
-export interface Workspace {
-  activeBookId: string
-  defaultBookId?: string
-  recentSearches: string[]
-  books: Book[]
-}
-
-export interface WorkspaceBackup {
-  activeBookId: string
-  defaultBookId?: string
-  books: (Book & { data: Snapshot })[]
-}

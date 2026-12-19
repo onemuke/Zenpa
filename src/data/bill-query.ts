@@ -2,13 +2,13 @@ import { parseAmount, validDate } from './format'
 import type { Bill, BillType } from './model'
 
 export const emptyFilters = {
-  type: 'all' as BillType | 'all', categoryId: '', accountId: '', tagId: '',
+  type: 'all' as BillType | 'all', categoryId: '',
   start: '', end: '', minimum: '', maximum: '', note: '',
 }
 export type BillFilters = typeof emptyFilters
 
 export function queryBills(bills: Bill[], month: string, filters: BillFilters) {
-  const { type, categoryId, accountId, tagId, start, end } = filters
+  const { type, categoryId, start, end } = filters
   const minimum = filters.minimum.trim() ? parseAmount(filters.minimum) : undefined
   const maximum = filters.maximum.trim() ? parseAmount(filters.maximum) : undefined
   const note = filters.note.trim().toLocaleLowerCase()
@@ -21,11 +21,9 @@ export function queryBills(bills: Bill[], month: string, filters: BillFilters) {
     (range ? (!start || bill.date >= start) && (!end || bill.date <= end) : bill.date.startsWith(month))
     && (type === 'all' || bill.type === type)
     && (!categoryId || bill.categoryId === categoryId)
-    && (!accountId || bill.accountId === accountId)
-    && (!tagId || bill.tagIds?.includes(tagId))
     && (minimum == null || bill.amountFen >= minimum)
     && (maximum == null || bill.amountFen <= maximum)
     && (!note || bill.note.toLocaleLowerCase().includes(note)),
-  ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+  ).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   return { results, error }
 }

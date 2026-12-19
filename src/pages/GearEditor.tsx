@@ -2,23 +2,24 @@ import { triggerFeedback } from '../native/feedback'
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
-import { useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { inputAmount, parseAmount } from '../data/format'
-import { gearBillCategory, gearKindForCategory, gearMetrics, vehicleCosts } from '../data/gear'
+import { gearBillCategory, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
-import { MAIN_BOOK_ID, type Bill, type GearInput, type GearItem, type Snapshot } from '../data/model'
+import type { Bill, BookData, GearInput, GearItem } from '../data/model'
 import { SwitchTabs } from '../ui/p4'
 import { DialogPresence } from '../ui/animation'
 import { Empty, Select, Sheet, useAction } from '../ui/controls'
 import { AppearancePicker, CategoryBadge, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsByCategory, useBillsByIds } from '../ui/use-bills'
 
 export function GearEditor({ data, item, bill, kind: initialKind, today, close, notify, parent, replace, action, saved, draft, editBill }: {
   editBill?: (bill: Bill) => void
   draft?: { pickBlob: (file: File) => Promise<string>; gear: Partial<GearInput>; select: (gear: GearInput) => void }
-  data: Snapshot; item?: GearItem; bill?: Bill; kind: string; today: string; close: () => void; notify: (message: string) => void
+  data: BookData; item?: GearItem; bill?: Bill; kind: string; today: string; close: () => void; notify: (message: string) => void
   parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired'; saved?: (item: GearItem) => void
 }) {
   const repository = useRepository()
@@ -58,21 +59,28 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const [syncSale, setSyncSale] = useState(false)
   const [saleCategoryId, setSaleCategoryId] = useState('')
   const [purchaseCategoryId, setPurchaseCategoryId] = useState('')
-  const saleCategory = gearBillCategory(data.categories, MAIN_BOOK_ID, kind, 'income')
-  const purchaseCategory = gearBillCategory(data.categories, MAIN_BOOK_ID, kind, 'expense')
+  const saleCategory = gearBillCategory(data.categories, kind, 'income')
+  const purchaseCategory = gearBillCategory(data.categories, kind, 'expense')
   const [dragging, setDragging] = useState(false)
   const task = useAction()
   const imageTask = useAction()
   const busy = task.busy || imageTask.busy
   const sold = status === 'sold' || disposition === 'sold'
-  const saleBill = item?.soldBillId ? data.bills.find(row => row.id === item.soldBillId) : undefined
-  const purchaseBill = pickedBill ?? (item?.purchaseBillIds?.length ? data.bills.find(row => item.purchaseBillIds?.includes(row.id)) : undefined)
+  const linkedIds = useMemo(
+    () => [...(item?.purchaseBillIds ?? []), ...(item?.soldBillId ? [item.soldBillId] : [])],
+    [item?.purchaseBillIds, item?.soldBillId],
+  )
+  const linkedBills = useBillsByIds(linkedIds, linkedIds.length > 0)
+  const saleBill = item?.soldBillId ? linkedBills.get(item.soldBillId) : undefined
+  const purchaseBill = pickedBill ?? item?.purchaseBillIds?.map(id => linkedBills.get(id)).find((row): row is Bill => !!row)
   const canPickFromBills = !item && !bill && !draft && !action && !replace
   const fixedPurchase = kind === 'vehicle' ? undefined : purchaseBill
   const saleAmount = saleBill?.amountFen ?? parseAmount(salePrice)
+  const carCategory = useMemo(() => vehicleCategory(data.categories), [data.categories])
+  const carBills = useBillsByCategory(carCategory?.id, '', endDate, action === 'sold' && item?.kind === 'vehicle' && !!carCategory)
   const preview = action === 'sold' && item && saleAmount !== null
     ? gearMetrics({ ...item, endDate, soldFen: saleAmount }, today, parts,
-      item.kind === 'vehicle' ? vehicleCosts(data, endDate).get(item.id)?.total : 0) : undefined
+      item.kind === 'vehicle' ? vehicleCosts(data, endDate, carBills).get(item.id)?.total : 0) : undefined
   const title = action === 'sold' ? '出售装备' : action === 'retired' ? '淘汰装备' : item ? '编辑装备'
     : replace ? '更换配件' : parent ? '新增配件' : bill || draft ? '加入装备库' : '新增装备'
 
@@ -302,7 +310,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
         setPurchaseDate(row.date)
         if (!imageId || imageId === pickedBill?.imageId) replaceImage(row.imageId)
-        const matchedKind = gearKindForCategory(cat, MAIN_BOOK_ID)
+        const matchedKind = gearKindForCategory(cat)
         const kind = matchedKind === 'device' && row.itemId === 'digital-2' ? 'hardware' : matchedKind
         if (!parent && kind && categories.some(c => c.id === kind)) setKind(kind)
         setSyncPurchase(false)
@@ -346,26 +354,42 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
 }
 
 export function GearBillPicker({ data, today, sale = false, pick, close }: {
-  data: Snapshot; today: string; sale?: boolean; pick: (bill: Bill) => void; close: () => void
+  data: BookData; today: string; sale?: boolean; pick: (bill: Bill) => void; close: () => void
 }) {
+  const repository = useRepository()
   const [billQuery, setBillQuery] = useState('')
   const [limit, setLimit] = useState(60)
+  const [pool, setPool] = useState<Bill[]>([])
   const { compactMoney } = useDisplayMoney()
+  const targetCategoryIds = useMemo(
+    () => sale
+      ? data.categories.filter(row => row.type === 'income').map(row => row.id)
+      : data.categories.filter(row => !!gearKindForCategory(row)).map(row => row.id),
+    [data.categories, sale],
+  )
+  const targetCategoryKey = targetCategoryIds.join('\0')
+  useEffect(() => {
+    let active = true
+    void repository.readBillsByCategories(targetCategoryIds, '', today).then(rows => {
+      if (active) setPool(rows)
+    })
+    return () => { active = false }
+  }, [repository, targetCategoryKey, today])
   const candidateBills = useMemo(() => {
     const collectedIds = new Set(data.gear.flatMap(row => [...(row.purchaseBillIds ?? []), row.soldBillId]))
     const byCat = new Map(data.categories.map(row => [row.id, row]))
     const term = searchKey(billQuery)
-    return data.bills
+    return pool
       .filter(row => {
         if (row.type !== (sale ? 'income' : 'expense') || row.subscriptionId || collectedIds.has(row.id) || row.date > today) return false
         const cat = byCat.get(row.categoryId)
-        const target = gearKindForCategory(cat, MAIN_BOOK_ID)
+        const target = gearKindForCategory(cat)
         if (!sale && (!target || (target === 'vehicle' && row.itemId !== 'vehicle-purchase'))) return false
         if (!term) return true
         return searchKey([row.date, row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
       })
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-  }, [sale, today, data.bills, data.gear, data.categories, billQuery])
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+  }, [sale, today, pool, data.gear, data.categories, billQuery])
   return <Sheet title={sale ? '选择出售收入' : '选择购入支出'} close={close}>
     <div className="sheet-scroll gear-fields">
       <label className="search-field"><Icon name="search" size={18} />

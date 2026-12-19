@@ -1,24 +1,26 @@
 import { useDisplayMoney } from '../native/preferences'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { budgetPace, budgetsForMonth, budgetUsage, dailyAllowance, monthlySpending } from '../data/budgets'
 import { daysInMonth, inputAmount, monthLabel, parseAmount } from '../data/format'
-import type { Bill, Budget, Snapshot } from '../data/model'
+import type { Bill, BookData, Budget } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { CategoryBills } from '../ui/CategoryBills'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
 import { CategoryBadge, FeatureIcon, Icon } from '../ui/icons'
 import { MonthToolbar } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsInRange } from '../ui/use-bills'
 
-export function Budgets({ data, today, month, onMonth, back, notify, editBill }: {
-  data: Snapshot; today: string; month: string; onMonth: (value: string) => void; back: () => void
+export function Budgets({ data, bills: sharedBills, today, month, onMonth, back, notify, editBill }: {
+  data: BookData; bills?: Bill[]; today: string; month: string; onMonth: (value: string) => void; back: () => void
   notify: (value: string) => void; editBill: (bill: Bill) => void
 }) {
   const { compactMoney } = useDisplayMoney()
   const [editing, setEditing] = useState<Budget | 'total' | 'category' | null>(null)
   const [detailId, setDetailId] = useState<string>()
+  const monthBills = useBillsInRange(month + '-01', month + '-31', !sharedBills, sharedBills)
   const rows = budgetsForMonth(data.budgets, month)
-  const spending = monthlySpending(data.bills, month)
+  const spending = useMemo(() => monthlySpending(monthBills, month), [monthBills, month])
   const pace = month === today.slice(0, 7) ? budgetPace(today) : undefined
   const total = rows.find(row => !row.categoryId)
   const categories = data.categories.filter(row => row.type === 'expense')
@@ -30,7 +32,10 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
   const amount = usage ? (usage.over ? -usage.remaining : usage.remaining) : spending.get('') ?? 0n
   const [integer, decimal] = compactMoney(amount).split('.')
   const detail = categoryBudgets.find(row => row.category.id === detailId)
-  const history = detail ? data.bills.filter(bill => bill.type === 'expense' && !bill.excludeBudget && bill.categoryId === detailId) : []
+  const detailBills = useMemo(
+    () => detail ? monthBills.filter(bill => bill.type === 'expense' && !bill.excludeBudget && bill.categoryId === detailId) : [],
+    [detail, detailId, monthBills],
+  )
 
   return <div className="budgets-page">
     <MonthToolbar month={month} onMonth={onMonth} back={back}>
@@ -74,8 +79,8 @@ export function Budgets({ data, today, month, onMonth, back, notify, editBill }:
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
     <DialogPresence>{detail && <CategoryBills budget category={{
       key: detail.category.id, category: detail.category, name: detail.category.name, amountFen: detail.usage.used,
-      bills: history.filter(bill => bill.date.startsWith(month)), percentage: detail.usage.rate,
-    }} categories={new Map([[detail.category.id, detail.category]])} allBills={history}
+      bills: detailBills, percentage: detail.usage.rate,
+    }} categories={new Map([[detail.category.id, detail.category]])}
       period={{ key: month, label: monthLabel(month), start: month + '-01', end: month + '-' + daysInMonth(month) }}
       granularity="month" type="expense" endMonth={month}
       allowance={pace && !detail.usage.over ? dailyAllowance(detail.usage.remaining, today) : undefined}
@@ -99,7 +104,7 @@ export function BudgetUsage({ usage, progress }: { usage: ReturnType<typeof budg
 }
 
 function BudgetEditor({ data, month, mode, close, notify }: {
-  data: Snapshot; month: string; mode: Budget | 'total' | 'category'; close: () => void; notify: (value: string) => void
+  data: BookData; month: string; mode: Budget | 'total' | 'category'; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
   const budget = typeof mode === 'object' ? mode : undefined

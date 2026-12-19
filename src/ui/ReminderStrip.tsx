@@ -14,12 +14,12 @@ function readDisplay(key: string, today: string) {
   return { seen: [] as string[], collapsed: false }
 }
 
-export function ReminderStrip({ book, today, rows, daily, record, skip, newBill }: {
-  book: string; today: string; rows: DueReminder[]; daily: ReturnType<typeof dailyReminder>
+export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
+  today: string; rows: DueReminder[]; daily: ReturnType<typeof dailyReminder>
   skip: (row: DueReminder) => void; record: (row: DueReminder) => void; newBill: (date: string) => void
 }) {
   const privacy = usePrivacyMode()
-  const key = 'zenpa-reminder-display-' + book
+  const key = 'zenpa-reminder-display'
   const [display, setDisplay] = useState(() => readDisplay(key, today))
   const [selected, select] = useState('')
   const drag = useRef<{ id: number; x: number; y: number }>(null)

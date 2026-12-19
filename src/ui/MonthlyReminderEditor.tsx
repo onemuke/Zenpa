@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { inputAmount, monthLabel, parseAmount } from '../data/format'
-import { billTypeLabels, type BillType, type MonthlyReminder, type Snapshot } from '../data/model'
+import { billTypeLabels, type BillType, type BookData, type MonthlyReminder } from '../data/model'
 import { defaultMonthlyTime } from '../data/reminders'
 import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence } from './animation'
@@ -11,7 +11,7 @@ import { SwitchTabs } from './p4'
 import { useRepository } from './RepositoryProvider'
 
 export function MonthlyReminderEditor({ item, data, today, close, notify }: {
-  item?: MonthlyReminder; data: Snapshot; today: string; close: () => void; notify: (value: string) => void
+  item?: MonthlyReminder; data: BookData; today: string; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
   const task = useAction()
@@ -37,7 +37,7 @@ export function MonthlyReminderEditor({ item, data, today, close, notify }: {
           const amountFen = amount.trim() ? parseAmount(amount) : undefined
           if (amountFen === null || amountFen === 0) throw new Error('请输入大于 0 的金额')
           await repository.saveMonthlyReminder({ title, startMonth, dayOfMonth: day, time, type, categoryId: category.id,
-            accountId: item?.accountId, amountFen, note, enabled: item?.enabled ?? true }, item?.id)
+            amountFen, note, enabled: item?.enabled ?? true }, item?.id)
           close()
           notify('提醒已保存')
           if (item?.enabled !== false) void requestZenpaNotifications(notify)

@@ -1,6 +1,5 @@
 import { daysBetween } from './format'
-import { MAIN_BOOK_ID } from './model'
-import type { Bill, Category, GearItem, GearStatus, Snapshot } from './model'
+import type { Bill, Category, GearItem, GearStatus } from './model'
 
 export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中', retired: '已淘汰', sold: '已出售' }
 
@@ -11,15 +10,13 @@ const purchases = [
   ['home', 'home'], ['other', 'shopping'],
 ]
 
-export function gearKindForCategory(category: Category | undefined, bookId: string) {
+export function gearKindForCategory(category: Category | undefined) {
   if (category?.type !== 'expense') return
-  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
-  return purchases.find(([, id]) => category.id === prefix + id)?.[0]
+  return purchases.find(([, id]) => category.id === id)?.[0]
 }
 
-export function gearBillCategory(categories: Category[], bookId: string, kind: string, type: 'expense' | 'income') {
-  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
-  const find = (id: string) => categories.find(row => !row.disabled && row.type === type && row.id === prefix + id)
+export function gearBillCategory(categories: Category[], kind: string, type: 'expense' | 'income') {
+  const find = (id: string) => categories.find(row => !row.disabled && row.type === type && row.id === id)
   if (type === 'income') return find('resale') ?? find('income-other')
   const target = ['computer', 'hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
   return find(purchases.find(([key]) => key === target)?.[1] ?? 'expense-other') ?? find('expense-other')
@@ -71,13 +68,17 @@ export interface VehicleCosts {
   groups: Map<string, { icon?: string; bills: Bill[] }>
 }
 
-export function vehicleCosts(data: Snapshot, today: string) {
+export function vehicleCategory(categories: readonly Category[]) {
+  return categories.find(row => gearKindForCategory(row) === 'vehicle')
+}
+
+export function vehicleCosts(data: { gear: readonly GearItem[]; categories: readonly Category[]; bills?: readonly Bill[] }, today: string, carBills?: readonly Bill[]) {
   const costs = new Map<string, VehicleCosts>()
   const vehicles = data.gear.filter(row => row.kind === 'vehicle')
-  const car = data.categories.find(row => gearKindForCategory(row, MAIN_BOOK_ID) === 'vehicle')
+  const car = vehicleCategory(data.categories)
   if (!vehicles.length || !car) return costs
   const items = new Map(car.items?.map(row => [row.id, row]))
-  for (const bill of data.bills) {
+  for (const bill of carBills ?? data.bills ?? []) {
     if (bill.categoryId !== car.id || bill.type !== 'expense' || bill.date > today) continue
     const project = items.get(bill.itemId ?? '')
     // 成交总价已包含首付及贷款本金，只累计明确的用车项目。

@@ -2,8 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import { budgetsForMonth } from '../data/budgets'
 import { inputAmount } from '../data/format'
-import type { Bill, Snapshot } from '../data/model'
-import { appendAmountKey, entryNoteHistory, evaluateAmountExpression, suggestEntryNotes } from '../data/quick-entry'
+import type { Bill, BookData } from '../data/model'
+import { appendAmountKey, evaluateAmountExpression } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import type { AmountAction } from './AmountKeys'
 import { BillAmountPanel, ExcludeBudgetTab } from './BillAmountPanel'
@@ -12,9 +12,10 @@ import { BillImagePreview } from './BillImagePreview'
 import { useImagePicker } from './StoredImage'
 import { DialogPresence, quickEditMotion } from './animation'
 import { Sheet, useAction, useEventCallback } from './controls'
+import { useNoteSuggestions } from './use-bills'
 
 export function QuickBillEdit({ bill, data, close, save }: {
-  bill: Bill; data: Snapshot; close: () => void
+  bill: Bill; data: BookData; close: () => void
   save: (changes: Pick<Bill, 'amountFen' | 'date' | 'note' | 'imageId' | 'excludeBudget'>) => Promise<void>
 }) {
   const task = useAction()
@@ -36,11 +37,7 @@ export function QuickBillEdit({ bill, data, close, save }: {
   const month = date.slice(0, 7)
   const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
   const showExcludeBudget = bill.type === 'expense' && (excludeBudget || monthBudgets.length > 0)
-  const noteHistory = useMemo(() => {
-    if (!noteFocused || !data.settings.suggestionsEnabled) return []
-    return entryNoteHistory(data.templates, data.bills, { type: bill.type, categoryId: bill.categoryId, itemId: bill.itemId, excludeId: bill.id })
-  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill.type, bill.categoryId, bill.itemId, bill.id])
-  const suggestions = useMemo(() => suggestEntryNotes(noteHistory, note), [noteHistory, note])
+  const suggestions = useNoteSuggestions(noteFocused && data.settings.suggestionsEnabled, note, data.templates, bill.categoryId, bill.itemId, bill)
 
   function focusAmount() {
     setNoteFocused(false)

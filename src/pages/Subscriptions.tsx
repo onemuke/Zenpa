@@ -16,7 +16,7 @@ import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { ExchangeRates } from '../ui/ExchangeRates'
 import { currencies, currencyLabels, periodLabel, validPeriod, statusLabels, statuses } from '../data/model'
-import type { Bill, Currency, Period, Snapshot, Subscription, SubscriptionStatus } from '../data/model'
+import type { Bill, BookData, Currency, Period, Subscription, SubscriptionStatus } from '../data/model'
 import {
   resumeDate, attentionNeeded, contractKind, countdown, remainingPeriods, monthSubscriptionEvents, monthSubscriptionSummary,
   subscriptionAppearance, subscriptionPresetGroups, subscriptionPresets, subscriptionRank, trialNotice, upcomingTickets,
@@ -30,6 +30,7 @@ import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/contr
 import { IconPicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { MonthPicker, P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsByIds } from '../ui/use-bills'
 
 const views = { overview: '总览', calendar: '日历' } as const
 const cycleUnit = (period: Period) => typeof period === 'string' ? periodLabel(period) : ({ 1: '月', 3: '季度', 6: '半年', 12: '年' })[period]
@@ -70,7 +71,7 @@ function compactDate(date: string, today: string) {
 
 export function Subscriptions({ data, today, jump = 0, notificationId, recorded, notify, all, navigate, editBill }: {
   all?: boolean; navigate: (target: 'subscriptions' | 'allContracts') => void
-  data: Snapshot; today: string; jump?: number; notificationId?: string; recorded: (bill: Bill, message?: string, undo?: BillUndoInfo) => void; notify: (text: string) => void
+  data: BookData; today: string; jump?: number; notificationId?: string; recorded: (bill: Bill, message?: string, undo?: BillUndoInfo) => void; notify: (text: string) => void
   editBill?: (bill: Bill) => void
 }) {
   const { money } = useDisplayMoney()
@@ -624,7 +625,7 @@ function PresetPicker({ select, close }: { select: (preset: SubscriptionPreset) 
 
 function SubscriptionEditor({ item, initialPreset, data, today, close, saved, openExisting, notify }: {
   notify: (message: string) => void
-  item?: Subscription; initialPreset?: SubscriptionPreset; data: Snapshot; today: string; close: () => void
+  item?: Subscription; initialPreset?: SubscriptionPreset; data: BookData; today: string; close: () => void
   saved: (item: Subscription) => void; openExisting?: (existing: Subscription) => void
 }) {
   const repository = useRepository()
@@ -668,8 +669,6 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
   const paidCount = data.renewals.filter(r => r.subscriptionId === item?.id).length
   const [itemId, setItemId] = useState(item?.itemId ?? initialPresetMatch?.itemId)
   const [categoryId, setCategory] = useState(item?.categoryId ?? initialPresetMatch?.categoryId ?? defaultCategoryId)
-  const accountId = item?.accountId ?? (data.accounts.find(row => !row.disabled && row.id === data.settings.defaultAccountId)?.id
-    ?? data.accounts.find(row => !row.disabled)?.id ?? '')
   const [reminder, setReminder] = useState(item?.reminderDays ?? 3)
   const [endDate, setEndDate] = useState(item?.endDate ?? '')
   const [totalPeriods, setTotalPeriods] = useState(item?.totalPeriods ? String(item.totalPeriods - paidCount) : '')
@@ -786,7 +785,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
           const updated = await repository.saveSubscription({
             name, icon: appearance.icon, color: appearance.color, amountMinor, currency, period,
             startedAt: startedAt || undefined, endDate: endDate || undefined, nextRenewalDate, renewalDay: isMonthly ? monthlyDay : undefined,
-            trialEndDate: item?.trialEndDate ?? '', categoryId, itemId, accountId,
+            trialEndDate: item?.trialEndDate ?? '', categoryId, itemId,
             reminderDays: reminder, totalPeriods: periodsValue, note: note.trim(), status: item?.status ?? 'active',
             lastUsedDate: item?.lastUsedDate ?? '',
             coverCrop,
@@ -979,7 +978,7 @@ const flipCloseTransition = { duration: 0.24, ease: motionEase } as const
 const rankSlots = Array.from({ length: 10 }, (_, index) => index + 1)
 
 function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit, recorded, editBill }: {
-  item: Subscription; data: Snapshot; today: string; origin: CardOrigin | null; focusEvent?: SubscriptionEvent | null
+  item: Subscription; data: BookData; today: string; origin: CardOrigin | null; focusEvent?: SubscriptionEvent | null
   close: () => void; edit: () => void; recorded: (bill: Bill, message?: string, undo?: BillUndoInfo) => void; editBill?: (bill: Bill) => void
 }) {
   const { money } = useDisplayMoney()
@@ -1049,7 +1048,8 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
     () => data.renewals.filter(row => row.subscriptionId === item.id).sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
     [data.renewals, item.id],
   )
-  const billsById = useMemo(() => new Map(data.bills.map(row => [row.id, row])), [data.bills])
+  const historyIds = useMemo(() => history.map(row => row.id), [history])
+  const billsById = useBillsByIds(historyIds)
   const active = item.status === 'active'
   const daysUntil = daysBetween(today, item.nextRenewalDate)
   const category = data.categories.find(row => row.id === item.categoryId)

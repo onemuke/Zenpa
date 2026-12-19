@@ -5,15 +5,16 @@ import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { coverStyle } from '../ui/CoverEditor'
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCosts, vehicleExpenses, type VehicleCosts } from '../data/gear'
+import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCategory, vehicleCosts, vehicleExpenses, type VehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
-import type { Bill, GearCategory, GearItem, Snapshot } from '../data/model'
+import type { Bill, BookData, GearCategory, GearItem } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Empty, Sheet, useAction } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsByCategory, useBillsByIds } from '../ui/use-bills'
 import { GearBillPicker, GearEditor } from './GearEditor'
 import { GearCategories } from './GearCategories'
 
@@ -27,7 +28,7 @@ function sortGroups(history: boolean): [string, Sort[]][] {
     ['日均成本', ['daily', 'cheap']], ['名称', ['name']]]
 }
 
-type GearProps = { data: Snapshot; today: string; notify: (message: string) => void; editBill: (bill: Bill) => void }
+type GearProps = { data: BookData; today: string; notify: (message: string) => void; editBill: (bill: Bill) => void }
 type Edit = { item?: GearItem; parent?: GearItem; replace?: GearItem; action?: 'sold' | 'retired' }
 function netCost(amount: number, price: (value: number) => string) {
   return (amount < 0 ? '净赚 ' : '净花费 ') + price(Math.abs(amount))
@@ -88,7 +89,10 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
   const kind = categories.find(row => row.id === filter)?.id ?? ''
   const groups = useMemo(() => gearGroups(gear), [gear])
   const byId = useMemo(() => new Map(gear.map(row => [row.id, row])), [gear])
-  const costs = useMemo(() => vehicleCosts(data, today), [data, today])
+  const carCategory = useMemo(() => vehicleCategory(data.categories), [data.categories])
+  const hasVehicles = useMemo(() => gear.some(row => row.kind === 'vehicle'), [gear])
+  const carBills = useBillsByCategory(carCategory?.id, '', today, visible && hasVehicles && !!carCategory)
+  const costs = useMemo(() => vehicleCosts(data, today, carBills), [data, today, carBills])
   const totals = useMemo(() => gearTotals(gear, costs), [gear, costs])
   const current = byId.get(selected)
   const term = searchKey(query)
@@ -246,8 +250,16 @@ function GearDetail({ data, today, item, parts, parent, costs, close, open, edit
   const { groups, total } = useMemo(() => vehicleExpenses(costs, monthOnly ? today.slice(0, 7) : undefined), [costs, monthOnly, today])
   const assembled = item.kind === 'computer' && !item.priceFen
   const { days, net, dailyFen, monthlyRunning, current, count } = gearMetrics(item, bundled ? parent.endDate ?? today : today, parts, costs?.total)
-  const purchases = data.bills.filter(row => item.purchaseBillIds?.includes(row.id)).sort((a, b) => a.date.localeCompare(b.date))
-  const sale = data.bills.find(row => row.id === item.soldBillId)
+  const linkedIds = useMemo(
+    () => [...(item.purchaseBillIds ?? []), ...(item.soldBillId ? [item.soldBillId] : [])],
+    [item.purchaseBillIds, item.soldBillId],
+  )
+  const linkedBills = useBillsByIds(linkedIds)
+  const purchases = useMemo(
+    () => (item.purchaseBillIds ?? []).flatMap(id => { const row = linkedBills.get(id); return row ? [row] : [] }).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0),
+    [item.purchaseBillIds, linkedBills],
+  )
+  const sale = item.soldBillId ? linkedBills.get(item.soldBillId) : undefined
   const links = sale ? [...purchases, sale] : purchases
   const hasFacts = parts.length > 0 || assembled || vehicle || !!item.note
   const restoreLabel = item.status === 'sold' ? '撤销出售' : '恢复持有'
@@ -412,7 +424,7 @@ function GearDetail({ data, today, item, parts, parent, costs, close, open, edit
 }
 
 function LinkRecord({ item, data, today, sale, close }: {
-  item: GearItem; data: Snapshot; today: string; sale: boolean; close: () => void
+  item: GearItem; data: BookData; today: string; sale: boolean; close: () => void
 }) {
   const repository = useRepository()
   const task = useAction()

@@ -1,12 +1,15 @@
 import { useDisplayMoney } from '../native/preferences'
-import { type CSSProperties, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { monthLabel, shortDate } from '../data/format'
+import { type CSSProperties, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { daysInMonth, monthLabel, shiftMonth, shortDate } from '../data/format'
 import { itemOf } from '../data/model'
 import type { Bill, BillType, Category } from '../data/model'
 import { categoryMonthlyTrend, itemBreakdown } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity, periodOptions } from '../data/statistics'
 import { BillToastTarget, Empty, Sheet } from './controls'
 import { CategoryBadge, Icon, IconBadge, RecordIcon } from './icons'
+import { useRepository } from './RepositoryProvider'
+
+const detailPageSize = 60
 
 function CategoryItems({ groups, itemId, select }: {
   groups: ReturnType<typeof itemBreakdown>; itemId?: string; select: (id?: string) => void
@@ -75,16 +78,19 @@ function CategoryTrend({ trend }: { trend: ReturnType<typeof categoryMonthlyTren
   </section>
 }
 
-export function CategoryBills({ budget = false, allowance, category, categories, allBills, endMonth, period, granularity, type, close, editBill }: {
-  budget?: boolean; allowance?: bigint; category: CategoryBreakdown; categories: Map<string, Category>; allBills: readonly Bill[]; endMonth: string
+export function CategoryBills({ budget = false, allowance, category, categories, endMonth, period, granularity, type, close, editBill }: {
+  budget?: boolean; allowance?: bigint; category: CategoryBreakdown; categories: Map<string, Category>; endMonth: string
   period: ReturnType<typeof periodOptions>[number]; granularity: StatsGranularity
   type: BillType; close: () => void; editBill: (bill: Bill) => void
 }) {
+  const repository = useRepository()
   const toastTarget = useContext(BillToastTarget)
   const { compactMoney, privacy } = useDisplayMoney()
   const [sort, setSort] = useState<'amount' | 'date'>('date')
   const [descending, setDescending] = useState(true)
   const [grouped, setGrouped] = useState(false)
+  const [limit, setLimit] = useState(detailPageSize)
+  const [trendBills, setTrendBills] = useState<Bill[]>([])
   const panel = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const list = panel.current
@@ -97,12 +103,40 @@ export function CategoryBills({ budget = false, allowance, category, categories,
   const rows = selected?.bills ?? category.bills
   const canGroup = !selected && groups.length > 0
   const showGroups = canGroup && grouped
-  function renderRows(bills: Bill[], inGroup = false) {
-    return [...bills].sort((a, b) => {
-      const byDate = b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+  const categoryIds = useMemo(
+    () => [...new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId))],
+    [category.category, category.bills],
+  )
+  const categoryIdsKey = categoryIds.join('\0')
+  useEffect(() => {
+    if (!categoryIds.length) { setTrendBills([]); return }
+    let active = true
+    const available = Math.min(12, (Number(endMonth.slice(0, 4)) - 1) * 12 + Number(endMonth.slice(5)))
+    const start = shiftMonth(endMonth, 1 - available) + '-01'
+    const end = endMonth + '-' + daysInMonth(endMonth)
+    void repository.readBillsByCategories(categoryIds, start, end).then(fetched => {
+      if (!active) return
+      setTrendBills(budget ? fetched.filter(row => row.type === 'expense' && !row.excludeBudget) : fetched)
+    })
+    return () => { active = false }
+  }, [repository, categoryIdsKey, endMonth, budget])
+
+  const sortBills = useMemo(() => {
+    return (bills: Bill[]) => [...bills].sort((a, b) => {
+      const byDate = (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
       const difference = sort === 'amount' ? b.amountFen - a.amountFen : byDate
       return (descending ? difference : -difference) || byDate
-    }).map(bill => {
+    })
+  }, [sort, descending])
+  const sortedRows = useMemo(() => sortBills(rows), [rows, sortBills])
+  const ungroupedRows = useMemo(
+    () => showGroups ? sortBills(rows.filter(bill => !itemOf(category.category, bill.itemId))) : [],
+    [showGroups, rows, category.category, sortBills],
+  )
+
+  const dateLabel = (date: string) => (granularity === 'week' ? Number(date.slice(0, 4)) + '年' : '') + shortDate(date)
+  function renderRows(bills: Bill[], inGroup = false) {
+    return bills.map(bill => {
       const parent = categories.get(bill.categoryId)
       const item = itemOf(parent, bill.itemId)
       const date = <><time dateTime={bill.date}>{dateLabel(bill.date)}</time>{bill.excludeBudget && ' · 不计预算'}</>
@@ -115,10 +149,10 @@ export function CategoryBills({ budget = false, allowance, category, categories,
     })
   }
   const trend = useMemo(() => {
-    const ids = new Set(category.category ? [category.category.id] : category.bills.map(row => row.categoryId))
-    return categoryMonthlyTrend(selected ? allBills.filter(bill => bill.itemId === selected.id) : allBills, type, ids, endMonth)
-  }, [allBills, type, category, endMonth, selected])
-  const dateLabel = (date: string) => (granularity === 'week' ? Number(date.slice(0, 4)) + '年' : '') + shortDate(date)
+    const ids = new Set(categoryIds)
+    const source = selected ? trendBills.filter(bill => bill.itemId === selected.id) : trendBills
+    return categoryMonthlyTrend(source, type, ids, endMonth)
+  }, [trendBills, type, categoryIds, endMonth, selected])
   const scope = granularity === 'year' ? period.label : granularity === 'month' ? monthLabel(period.key)
     : dateLabel(period.start) + ' – ' + dateLabel(period.end)
   return <Sheet title={category.name + (budget ? '预算明细' : '明细')} close={close} compact>
@@ -128,7 +162,7 @@ export function CategoryBills({ budget = false, allowance, category, categories,
         <strong>{compactMoney(selected?.amountFen ?? category.amountFen)}</strong>
       </div>
       {allowance !== undefined && <div className="budget-detail-daily">日均可花 <strong>{compactMoney(allowance)}</strong></div>}
-      {!!groups.length && <CategoryItems groups={groups} itemId={selected?.id} select={setItemId} />}
+      {!!groups.length && <CategoryItems groups={groups} itemId={selected?.id} select={id => { setItemId(id); setLimit(detailPageSize) }} />}
       {trend.maxFen > 0n && <CategoryTrend key={selected?.id} trend={trend} />}
       <div className="stats-detail-toolbar">
         <strong>明细</strong>
@@ -156,10 +190,16 @@ export function CategoryBills({ budget = false, allowance, category, categories,
               <strong>{group.name}</strong><small>{group.bills.length} 笔</small>
               <b>{compactMoney(group.amountFen)}</b><Icon name="caret-down" size={16} />
             </summary>
-            {renderRows(group.bills, true)}
+            {renderRows(sortBills(group.bills), true)}
           </details>)}
-          {renderRows(rows.filter(bill => !itemOf(category.category, bill.itemId)))}
-        </> : renderRows(rows)}
+          {renderRows(ungroupedRows)}
+        </> : <>
+          {renderRows(sortedRows.slice(0, limit))}
+          {sortedRows.length > limit && <button type="button" className="secondary-button search-more"
+            onClick={() => setLimit(value => value + detailPageSize)}>
+            显示更多（还有 {sortedRows.length - limit} 笔）
+          </button>}
+        </>}
       </div>
     </div>
     <div ref={toastTarget} />

@@ -5,7 +5,7 @@ import { Wordmark } from '../ui/Startup'
 import television from '../assets/zenpa-tv.webp'
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
-import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
 import { Categories } from './Categories'
 import { createZip, readZip } from '../data/archive'
@@ -13,10 +13,9 @@ import { createCsv } from '../data/backup'
 import { budgetPace, budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { compareReminders, defaultMonthlyTime, nextReminderDate, validReminderTime } from '../data/reminders'
 import { compactMoney, localDate, shortDate } from '../data/format'
-import { imageRepository, workspaceRepository } from '../data/repository'
+import { imageRepository } from '../data/repository'
 import { APP_VERSION } from '../data/model'
-import type { MonthlyReminder, Snapshot } from '../data/model'
-import { getAutoBackupState, listAutoBackups, observeAutoBackup, readAutoBackupFile, writeAutoBackup, type AutoBackupFile } from '../native/auto-backup'
+import type { Bill, BookData, MonthlyReminder } from '../data/model'
 import { exportBinaryFile, exportTextFile } from '../native/file-export'
 import { notificationsEnabled, notificationPermissionEvent, requestZenpaNotifications } from '../native/notifications'
 import { setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/preferences'
@@ -28,6 +27,7 @@ import { Templates } from './Templates'
 import { CategoryBadge, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { BudgetUsage } from './Budgets'
+import { useBillsInRange } from '../ui/use-bills'
 
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
 
@@ -46,8 +46,8 @@ const sectionGroups = [
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
-export function Profile({ data, today, section, navigate, notify, openLedger, availableUpdate, onOpenUpdate }: {
-  data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
+export function Profile({ data, currentMonthBills, today, section, navigate, notify, openLedger, availableUpdate, onOpenUpdate }: {
+  data: BookData; currentMonthBills?: Bill[]; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
   notify: (value: string, undoId?: string, failed?: boolean) => void; openLedger?: () => void
   availableUpdate?: ReleaseUpdate; onOpenUpdate?: (update: ReleaseUpdate) => void
 }) {
@@ -62,8 +62,8 @@ export function Profile({ data, today, section, navigate, notify, openLedger, av
   const reminder = data.settings.reminder
   const enabledCount = Number(!!reminder.enabledSince) + (reminder.schedules ?? []).filter(row => row.enabled).length
   const totals = [
-    { label: '记账天数', value: new Set(data.bills.map(row => row.date)).size, unit: '天' },
-    { label: '累计笔数', value: data.bills.length, unit: '笔' },
+    { label: '记账天数', value: data.dayStats.length, unit: '天' },
+    { label: '累计笔数', value: data.billCount, unit: '笔' },
   ]
 
   return (
@@ -80,7 +80,7 @@ export function Profile({ data, today, section, navigate, notify, openLedger, av
           })}
         </dl>
       </header>
-      <MonthlyBudget data={data} today={today} open={() => navigate('budgets')} />
+      <MonthlyBudget data={data} currentMonthBills={currentMonthBills} today={today} open={() => navigate('budgets')} />
       {sectionGroups.map(({ label, entries }) => (
         <section className="card profile-links" key={label} aria-label={label}>
           {entries.map(({ id, name, icon }) => <button className="record-row profile-entry" key={id}
@@ -97,18 +97,19 @@ export function Profile({ data, today, section, navigate, notify, openLedger, av
   )
 }
 
-function MonthlyBudget({ data, today, open }: { data: Snapshot; today: string; open: () => void }) {
+function MonthlyBudget({ data, currentMonthBills, today, open }: { data: BookData; currentMonthBills?: Bill[]; today: string; open: () => void }) {
   const privacy = usePrivacyMode()
   const month = today.slice(0, 7)
   const budgets = budgetsForMonth(data.budgets, month)
   const budget = budgets.find(row => !row.categoryId)
+  const monthBills = useBillsInRange(month + '-01', month + '-31', !!budget && !currentMonthBills, currentMonthBills)
   if (!budget) return <button type="button" className="card record-row profile-entry profile-budget-entry" onClick={open}>
     <span className="record-icon"><Icon name="gauge" /></span>
     <span className="row-copy"><strong>{budgets.length ? '本月分类预算 · ' + budgets.length + ' 项' : '设置本月预算'}</strong></span>
     <Icon name="caret-right" size={17} className="row-chevron" />
   </button>
 
-  const usage = budgetUsage(budget, monthlySpending(data.bills, month), budgetPace(today).percent)
+  const usage = budgetUsage(budget, monthlySpending(monthBills, month), budgetPace(today).percent)
   const { remaining, over } = usage
   return <button type="button" className="card profile-budget-card" data-over={over} onClick={open}>
     <span className="profile-budget-heading">
@@ -120,22 +121,14 @@ function MonthlyBudget({ data, today, open }: { data: Snapshot; today: string; o
   </button>
 }
 
-function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () => void; notify: (value: string) => void; importCsv: () => void }) {
+function Backup({ data, back, notify, importCsv }: { data: BookData; back: () => void; notify: (value: string) => void; importCsv: () => void }) {
   const repository = useRepository()
-  const backup = useSyncExternalStore(observeAutoBackup, getAutoBackupState)
-  const autoTask = useAction()
   const [restore, setRestore] = useState<Awaited<ReturnType<typeof readZip>> | null>(null)
   const [clearConfirm, setClearConfirm] = useState(false)
-  const [autoFiles, setAutoFiles] = useState<AutoBackupFile[]>([])
   const [operation, setOperation] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const task = useAction()
   const isNative = Capacitor.isNativePlatform()
-
-  useEffect(() => {
-    if (!isNative) return
-    void listAutoBackups().then(setAutoFiles)
-  }, [isNative, backup.at])
 
   const [storage, setStorage] = useState({ bytes: 0, count: 0 })
   useEffect(() => {
@@ -143,7 +136,10 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
     void imageRepository.stats().then(stats => { if (active) setStorage(stats) })
     return () => { active = false }
   }, [data])
-  const dataBytes = useMemo(() => new Blob([JSON.stringify(data)]).size, [data])
+  const dataBytes = useMemo(
+    () => data.billCount * 220 + data.gear.length * 320 + data.subscriptions.length * 380 + data.renewals.length * 140 + 8192,
+    [data.billCount, data.gear.length, data.subscriptions.length, data.renewals.length],
+  )
   const storageMb = (storage.bytes + dataBytes) / (1024 * 1024)
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
@@ -165,7 +161,7 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
             setOperation('正在准备备份…')
             const message = await exportBinaryFile(
               `钱波-备份-${localDate()}.zip`,
-              await createZip(await workspaceRepository.backupFiles()),
+              await createZip(await repository.backupFiles()),
               '分享或保存钱波备份',
             )
             notify(message)
@@ -201,38 +197,10 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>
       </section>
-      {isNative && <section className="card settings-card settings-group">
-        <h2 className="manage-label">自动备份</h2>
-        <div className="auto-backup">
-          <div className="row-copy">
-            <strong>{backup.failed ? '备份待重试' : backup.at ? '上次备份' : '尚未备份'}</strong>
-            {backup.at && <span>{new Date(backup.at).toLocaleString('zh-CN')}</span>}
-            <small>Documents/Zenpa/</small>
-          </div>
-          <button type="button" className="secondary-button" disabled={autoTask.busy}
-            onClick={() => void autoTask.run(async () => {
-              const ok = await writeAutoBackup(true)
-              if (ok) void listAutoBackups().then(setAutoFiles)
-              notify(ok ? '备份已保存' : '备份未完成')
-            })}>
-            {autoTask.busy ? '备份中…' : '立即备份'}
-          </button>
-        </div>
-        {autoFiles.length > 0 && <div className="auto-backup-files">
-          {autoFiles.map(file => <div key={file.name} className="auto-backup-file">
-            <span className="row-copy"><strong>{file.day}</strong><small>{file.name}</small></span>
-            <button type="button" className="secondary-button" disabled={task.busy}
-              onClick={() => void task.run(async () => {
-                setOperation('正在读取自动备份…')
-                setRestore(await readAutoBackupFile(file.name))
-              })}>恢复</button>
-          </div>)}
-        </div>}
-      </section>}
       <section className="card settings-card settings-group backup-storage">
         <div className="version-row">
           <span>本地数据占用</span>
-          <span>{data.bills.length} 笔 · {storage.count} 图 · {storageMb < 0.1 ? '< 0.1' : storageMb.toFixed(1)} MB</span>
+          <span>{data.billCount} 笔 · {storage.count} 图 · {storageMb < 0.1 ? '< 0.1' : storageMb.toFixed(1)} MB</span>
         </div>
       </section>
       {task.busy && <p className="quiet-row" role="status">{operation}</p>}
@@ -245,15 +213,15 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
       </section>
       <DialogPresence>{restore && <Confirm key="restore" title="覆盖并恢复本地数据？"
         description={<span className="restore-compare">
-          <span>当前账单 <b>{data.bills.length} 笔</b></span>
-          <span>备份账单 <b>{restore.data.books.reduce((sum, book) => sum + book.data.bills.length, 0)} 笔</b></span>
+          <span>当前账单 <b>{data.billCount} 笔</b></span>
+          <span>备份账单 <b>{restore.data.bills.length} 笔</b></span>
           <span>备份时间 <b>{new Date(restore.exportedAt).toLocaleString('zh-CN')}</b></span>
           <strong>恢复后将替换此设备上的全部账本数据。</strong>
         </span>}
         actionLabel="覆盖并恢复" close={() => setRestore(null)}
-        action={async () => { await workspaceRepository.restoreWorkspace(restore.data, restore.images); notify('账本已恢复') }} />}</DialogPresence>
+        action={async () => { await repository.restoreBackup(restore.data, restore.images); notify('账本已恢复') }} />}</DialogPresence>
       <DialogPresence>{clearConfirm && <Confirm key="clear-book" title="清空全部记录？"
-        description={`将删除 ${data.bills.length} 笔账单、转账、契约、装备、预算、模板和关联图片。保留账户、分类、提醒及其处理状态和其他设置。`}
+        description={`将删除 ${data.billCount} 笔账单、契约、装备、预算、模板和关联图片。保留分类、提醒和其他设置。`}
         actionLabel="清空全部记录" close={() => setClearConfirm(false)}
         action={async () => { await repository.clearBookData(); notify('全部记录已清空') }} />}</DialogPresence>
     </>
@@ -308,7 +276,7 @@ function About({ back, notify, availableUpdate, onOpenUpdate }: {
   </>
 }
 
-function Settings({ data, back, notify }: { data: Snapshot; back: () => void; notify: (value: string) => void }) {
+function Settings({ data, back, notify }: { data: BookData; back: () => void; notify: (value: string) => void }) {
   const [sound, setSound] = useState(soundEnabled)
   const [haptics, setHaptics] = useState(hapticsEnabled)
   const skipStartup = useSkipStartup()
@@ -365,7 +333,7 @@ function Settings({ data, back, notify }: { data: Snapshot; back: () => void; no
   )
 }
 
-function Reminders({ data, today, back, notify }: { data: Snapshot; today: string; back: () => void; notify: (value: string) => void }) {
+function Reminders({ data, today, back, notify }: { data: BookData; today: string; back: () => void; notify: (value: string) => void }) {
   const [allowed, setAllowed] = useState<boolean>()
   const repository = useRepository()
   const task = useAction()
@@ -412,7 +380,7 @@ function Reminders({ data, today, back, notify }: { data: Snapshot; today: strin
   </>
 }
 
-function MonthlyReminders({ data, today, notify }: { data: Snapshot; today: string; notify: (value: string) => void }) {
+function MonthlyReminders({ data, today, notify }: { data: BookData; today: string; notify: (value: string) => void }) {
   const repository = useRepository()
   const task = useAction()
   const [editing, setEditing] = useState<'new' | MonthlyReminder | null>(null)

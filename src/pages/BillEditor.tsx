@@ -1,7 +1,6 @@
-import { BillContract } from './ContractPayments'
 import { useDisplayMoney } from '../native/preferences'
 import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
@@ -10,8 +9,8 @@ import { dueReminderDate, pendingMonth } from '../data/reminders'
 import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { useImagePicker } from '../ui/StoredImage'
-import { MAIN_BOOK_ID, periodLabel, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
-import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
+import { periodLabel, type Bill, type BookData, type Category, type MonthlyReminder, type Template } from '../data/model'
+import { appendAmountKey, commonAmounts, entryFrom, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import type { AmountAction } from '../ui/AmountKeys'
 import { BillAmountPanel, ExcludeBudgetTab } from '../ui/BillAmountPanel'
@@ -21,22 +20,25 @@ import { Confirm, Sheet, useAction, useEventCallback } from '../ui/controls'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { Spark } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsInRange, useNoteSuggestions, useTemplateUsage } from '../ui/use-bills'
+import { BillContract } from './ContractPayments'
 import { ContractChoices, EntryTemplates, EntryTemplateSheet, SaleChoices } from './EntryChoices'
-import { Categories } from './Categories'
-import { GearEditor } from './GearEditor'
+
+const Categories = lazy(() => import('./Categories').then(module => ({ default: module.Categories })))
+const GearEditor = lazy(() => import('./GearEditor').then(module => ({ default: module.GearEditor })))
 
 const categorySections = [
   { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
 ] as const
 
-export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'accountId' | 'amountFen' | 'note'> & {
+export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'amountFen' | 'note'> & {
   date: string; itemId?: string; scheduleId?: string; templateId?: string
 }
 
 const panelDuration = .18
 
-export function BillEditor({ bookId, data, bill, preset, date: initialDate, close, saved, notify }: {
-  bookId: string; data: Snapshot; bill?: Bill; preset?: BillEditorPreset; date: string; close: () => void
+export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset, date: initialDate, close, saved, notify }: {
+  data: BookData; currentMonth?: string; currentMonthBills?: Bill[]; bill?: Bill; preset?: BillEditorPreset; date: string; close: () => void
   saved: (bill: Bill, undo: BillUndoInfo, burst: boolean) => void; notify: (text: string, undoId?: string) => void
 }) {
   const repository = useRepository()
@@ -47,7 +49,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const [itemId, setItemId] = useState(bill?.itemId ?? preset?.itemId)
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
   const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
-  const [accountId, setAccountId] = useState(bill?.accountId ?? preset?.accountId ?? data.settings.defaultAccountId)
   const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [excludeBudget, setExcludeBudget] = useState(!!bill?.excludeBudget)
@@ -70,20 +71,16 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const imageTask = useAction()
   const { reduced } = useAnimationPreference()
 
-  const prefix = bookId === MAIN_BOOK_ID ? '' : bookId + '-'
-  const isService = (row: Category) => row.id === prefix + 'services'
-  const isSale = (row: Category) => row.id === prefix + 'resale'
+  const isService = (row: Category) => row.id === 'services'
+  const isSale = (row: Category) => row.id === 'resale'
   const categories = useMemo(() => data.categories.filter(row => !row.disabled || row.id === bill?.categoryId), [data.categories, bill])
   const category = categories.find(row => row.id === categoryId)
   const type = category?.type ?? bill?.type ?? preset?.type ?? 'expense'
-  const availableAccounts = useMemo(() => data.accounts.filter(row => !row.disabled || row.id === bill?.accountId),
-    [data.accounts, bill?.accountId])
-  const quickTemplates = useMemo(() => bill ? [] : entryTemplates(data), [bill, data])
-  const chosenAccount = availableAccounts.find(row => row.id === accountId)
-    ?? availableAccounts.find(row => row.id === data.settings.defaultAccountId) ?? availableAccounts[0]
+  const usage = useTemplateUsage(!bill && data.templates.length > 1)
+  const quickTemplates = useMemo(() => bill ? [] : entryTemplates(data, usage), [bill, data, usage])
   const amount = evaluateAmountExpression(expression)
   const savedTemplate = bill && data.templates.find(row => row.type === type && row.categoryId === category?.id
-    && row.itemId === itemId && row.accountId === chosenAccount?.id && row.note === note.trim()
+    && row.itemId === itemId && row.note === note.trim()
     && (row.amountFen === amount || (row.id === bill.templateId && !row.fixedAmount && amount === bill.amountFen)))
   const collected = !!bill && data.gear.some(item => item.purchaseBillIds?.includes(bill.id))
   const gearDirection = collected ? 'expense' : bill && data.gear.some(item => item.soldBillId === bill.id) ? 'income' : undefined
@@ -92,7 +89,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const needsCalculation = /[+-]/.test(expression)
   const today = localDate()
   const changed = bill && (itemId !== bill.itemId || type !== bill.type || category?.id !== bill.categoryId || amount !== bill.amountFen
-    || chosenAccount?.id !== bill.accountId || date !== bill.date || note.trim() !== bill.note
+    || date !== bill.date || note.trim() !== bill.note
     || imageId !== bill.imageId || excludeBudget !== !!bill.excludeBudget)
   const projects = category?.items?.filter(row => !row.disabled || row.id === bill?.itemId) ?? []
   const project = projects.find(row => row.id === itemId)
@@ -102,15 +99,15 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       setTemplateId(undefined)
     }
   }, [itemId, project])
-  const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId), bookId) : undefined
+  const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId)) : undefined
   const gearKind = rawGearKind === 'vehicle' && !collected && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
   const selectedId = category?.id
-  const purchaseKind = !bill && gearKindForCategory(category, bookId)
+  const purchaseKind = !bill && gearKindForCategory(category)
   const gearChoice = purchaseKind === 'device' && itemId === 'digital-2' ? 'hardware'
     : purchaseKind !== 'vehicle' && purchaseKind
   const showContracts = category && !bill && category.type === 'expense' && (purchaseKind === 'vehicle'
     ? itemId === 'vehicle-loan'
-    : isService(category) || ['digital-game', 'education', 'ai'].some(id => category.id === prefix + id)
+    : isService(category) || ['digital-game', 'education', 'ai'].includes(category.id)
       || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId))
   const month = date.slice(0, 7)
   const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
@@ -120,20 +117,35 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     const due = dueReminderDate(row, new Date())
     return due ? due.startsWith(month) : month === today.slice(0, 7)
   })
-  const amounts = useMemo(() => selectedId && !bill ? commonAmounts(data.bills, selectedId, today, itemId) : [], [data.bills, selectedId, today, bill, itemId])
+  const yearAgo = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
+  const recentByCategory = useMemo(() => new Map<string, Promise<Bill[]>>(), [today])
+  const [recentCategoryState, setRecentCategoryState] = useState<{ categoryId: string; bills: Bill[] }>()
+  useEffect(() => {
+    if (bill || !selectedId) return
+    let active = true
+    const recent = recentByCategory.get(selectedId) ?? repository.readBillsByCategory(selectedId, yearAgo, today)
+    recentByCategory.set(selectedId, recent)
+    void recent.then(rows => {
+      if (active) setRecentCategoryState({ categoryId: selectedId, bills: rows })
+    })
+    return () => { active = false }
+  }, [repository, bill, selectedId, yearAgo, today, recentByCategory])
+  const recentCategoryBills = recentCategoryState && recentCategoryState.categoryId === selectedId ? recentCategoryState.bills : []
+  const amounts = useMemo(
+    () => selectedId && !bill ? commonAmounts(recentCategoryBills, selectedId, today, itemId) : [],
+    [recentCategoryBills, selectedId, today, bill, itemId],
+  )
+  const categoryBudget = type === 'expense' && selectedId && !bill
+    ? monthBudgets.find(row => row.categoryId === selectedId) : undefined
+  const sharedMonthBills = currentMonth === month ? currentMonthBills : undefined
+  const budgetMonthBills = useBillsInRange(month + '-01', month + '-31', !!categoryBudget && !sharedMonthBills, sharedMonthBills)
   const remaining = useMemo(() => {
-    if (type !== 'expense' || !selectedId || bill) return
-    const budget = monthBudgets.find(row => row.categoryId === selectedId)
-    if (!budget) return
-    const spending = monthlySpending(data.bills, month)
-    return budgetUsage(budget, spending).remaining
-  }, [month, type, selectedId, monthBudgets, data.bills, bill])
+    if (!categoryBudget) return
+    const spending = monthlySpending(budgetMonthBills, month)
+    return budgetUsage(categoryBudget, spending).remaining
+  }, [month, categoryBudget, budgetMonthBills])
   const balance = remaining !== undefined ? remaining - BigInt(excludeBudget ? 0 : amount ?? 0) : undefined
-  const noteHistory = useMemo(() => {
-    if (!noteFocused || !data.settings.suggestionsEnabled || !selectedId) return []
-    return entryNoteHistory(data.templates, data.bills, { type, categoryId: selectedId, itemId, excludeId: bill?.id })
-  }, [noteFocused, data.settings.suggestionsEnabled, data.templates, data.bills, bill?.id, selectedId, itemId, type])
-  const suggestions = useMemo(() => suggestEntryNotes(noteHistory, note), [noteHistory, note])
+  const suggestions = useNoteSuggestions(noteFocused && data.settings.suggestionsEnabled, note, data.templates, selectedId, itemId, bill)
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
   const hasQuickAmounts = !!(category && !noteFocused && !bill && !link && quickAmounts.length > 0)
@@ -264,14 +276,12 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     task.clearError()
     if (next.type === 'schedule') {
       const row = next.schedule
-      setAccountId(row.accountId ?? data.settings.defaultAccountId)
       setNote(row.note || row.title)
       prefill(row.amountFen ?? amount ?? undefined)
     } else if (next.type === 'renew') {
       const row = next.subscription
       setItemId(row.itemId ?? (row.categoryId === selectedId ? itemId : undefined))
       setCategoryId(row.categoryId)
-      setAccountId(row.accountId)
       setNote([row.name, row.note].filter(Boolean).join(' · ').slice(0, 200))
       if (!expression || (link?.type === 'renew' && replaceAmount)) prefill(toCnyFen(row.amountMinor, row.currency))
     } else if (next.type === 'subscribe') {
@@ -298,12 +308,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     void task.run(async () => {
       if (amount === null) throw new Error(needsCalculation ? '请检查金额算式' : '请输入大于 0 的金额')
       if (exceedsEntryLimit) throw new Error(entryAmountLimit)
-      if (!chosenAccount) throw new Error('请选择账户')
       if (!validDate(date)) throw new Error('请选择日期')
       const input = {
-        type, categoryId: category.id, itemId, amountFen: amount, accountId: chosenAccount.id, date, note: note.trim(), imageId,
+        type, categoryId: category.id, itemId, amountFen: amount, date, note: note.trim(), imageId,
         excludeBudget: type === 'expense' ? excludeBudget : false,
-        tagIds: templateId ? data.templates.find(row => row.id === templateId)?.tagIds : undefined,
       }
       const result = link ? await repository.saveLinkedEntry(input, link)
         : await repository.saveBillWithUndo(input, bill, templateId)
@@ -320,7 +328,6 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       setTemplateId(template.id)
       setItemId(template.itemId)
       setCategoryId(template.categoryId)
-      setAccountId(template.accountId)
       setNote(template.note)
       prefill(amountFen)
       focusAmount()
@@ -394,7 +401,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   }
 
   function saveTemplate() {
-    if (!category || !chosenAccount || savedTemplate) return
+    if (!category || savedTemplate) return
     const trimmed = note.trim()
     void task.run(async () => {
       if (amount === null) throw new Error('请输入大于 0 的金额')
@@ -407,8 +414,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         name = base.slice(0, 32 - suffix.length) + suffix
       }
       await repository.saveTemplate({
-        name, type, categoryId: category.id, itemId, accountId: chosenAccount.id, amountFen: amount,
-        note: trimmed, tagIds: bill?.tagIds?.filter(id => data.tags.some(tag => tag.id === id)),
+        name, type, categoryId: category.id, itemId, amountFen: amount, note: trimmed,
       })
       setToast({ text: '已存为模板' })
     })
@@ -457,7 +463,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
           {bill ? <div className="editor-actions">
             <button type="button" className="editor-tool" aria-label={savedTemplate ? '已存为模板' : '存为模板'}
               title={savedTemplate ? '已存为模板 · ' + savedTemplate.name : '存为模板'} data-saved={!!savedTemplate}
-              disabled={!!savedTemplate || task.busy || !category || !chosenAccount} onClick={saveTemplate}>
+              disabled={!!savedTemplate || task.busy || !category} onClick={saveTemplate}>
               <Icon name="bookmark-add" active={!!savedTemplate} size={22} />
               <Icon className="editor-tool-mark" name={savedTemplate ? 'check' : 'plus'} size={14} />
             </button>
@@ -567,7 +573,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
         </m.div>}</AnimatePresence>
       </form>
     </Sheet>
-    <DialogPresence settlement={settlement}>
+    <Suspense fallback={null}><DialogPresence settlement={settlement}>
       {(panel === 'expense' || panel === 'income') && <Sheet key="categories" title="分类管理" fullHeight close={closePanel}>
         <div className="sheet-scroll entry-template-settings" data-profile-section="categories">
           <Categories data={data} initialType={panel} back={closePanel} notify={text => setToast({ text })}
@@ -603,7 +609,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     </DialogPresence>
     <DialogPresence>{bill && gearKind && panel === 'gear' && <GearEditor key="bill-gear"
       data={data} bill={bill} kind={gearKind} today={today} close={() => setPanel(undefined)}
-      notify={text => setToast({ text })} />}</DialogPresence>
+      notify={text => setToast({ text })} />}</DialogPresence></Suspense>
     <DialogPresence>{panel === 'date' && <BillDateSheet key="editor-date" date={date} selectDate={value => {
       if (link?.type === 'schedule' && !value.startsWith(month)) setLink(undefined)
       setDate(value)

@@ -36,19 +36,22 @@ function notificationId(group: number, key: string, used: Set<number>) {
   return id
 }
 
-export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions' | 'bills'>, bookId: string, now: Date | string) {
+export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscriptions'> & { dayStats: readonly { date: string }[] }, now: Date | string) {
   const today = typeof now === 'string' ? now : localDate(now)
   const reminder = data.settings.reminder
   const used = new Set<number>()
   const plan: PlannedNotification[] = []
   const at = (day: string, time: string) => new Date(day + 'T' + time + ':00')
   if (reminder.enabledSince) {
-    const recorded = new Set(data.bills.map(row => row.date))
-    for (let offset = 0; offset < 60; offset++) {
+    const recorded = new Set<string>()
+    for (let i = data.dayStats.length - 1; i >= 0 && data.dayStats[i].date >= today; i--) {
+      recorded.add(data.dayStats[i].date)
+    }
+    for (let offset = 0; offset < 7; offset++) {
       const date = shiftDate(today, offset)
       if (recorded.has(date) || date === reminder.dailyDismissedOn || date < reminder.enabledSince) continue
       plan.push({
-        id: notificationId(1, bookId + ':' + date, used),
+        id: notificationId(1, date, used),
         title: '每日记账提醒', body: '记一笔今天的收支',
         schedule: { at: at(date, reminder.time) }, extra: { route: 'ledger' },
       })
@@ -60,7 +63,7 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
     const day = nextReminderDate(reminderRow, today)
     const nextMonthDay = monthlyReminderDate(shiftMonth(day.slice(0, 7), 1), reminderRow.dayOfMonth)
     plan.push({
-      id: notificationId(2, bookId + ':' + reminderRow.id, used),
+      id: notificationId(2, reminderRow.id, used),
       title: '固定收支提醒', body: '今天记得记录「' + reminderRow.title + '」',
       schedule: { at: at(day, time) }, nextMonth: at(nextMonthDay, time), extra: { route: 'ledger' },
     })
@@ -72,7 +75,7 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
     if (day < today) continue
     const daysLeft = day === item.nextRenewalDate ? 0 : item.reminderDays
     plan.push({
-      id: notificationId(3, bookId + ':' + item.id, used),
+      id: notificationId(3, item.id, used),
       title: '契约到期提醒', body: '「' + item.name + '」' + (daysLeft ? '将在 ' + daysLeft + ' 天后扣款' : '今天扣款'),
       schedule: { at: at(day, '09:30') }, extra: { route: 'subscriptions', subscriptionId: item.id },
     })
@@ -81,8 +84,12 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
 }
 
 let reconcile = Promise.resolve()
-export function syncZenpaNotifications(plan: PlannedNotification[]) {
+let lastPlan = ''
+export function syncZenpaNotifications(plan: PlannedNotification[], force = false) {
   if (!Capacitor.isNativePlatform()) return
+  const signature = JSON.stringify(plan)
+  if (!force && signature === lastPlan) return
+  lastPlan = signature
   reconcile = reconcile.then(async () => {
     const { display } = await LocalNotifications.checkPermissions()
     if (display !== 'granted') {
@@ -110,5 +117,7 @@ export function syncZenpaNotifications(plan: PlannedNotification[]) {
     const installed = new Set(notifications.filter(row => desired.get(row.id)?.extra.signature === row.extra?.signature).map(row => row.id))
     const next = [...desired.values()].filter(row => !installed.has(row.id) && (!row.schedule?.at || row.schedule.at > now))
     if (next.length) await LocalNotifications.schedule({ notifications: next })
-  }).catch(() => { /* Reconcile on the next update or resume. */ })
+  }).catch(() => {
+    if (lastPlan === signature) lastPlan = ''
+  })
 }

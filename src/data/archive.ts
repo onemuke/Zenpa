@@ -1,10 +1,10 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { createBackup, parseBackup } from './backup'
 import { imageHash, referencedImages } from './image'
-import type { WorkspaceBackup } from './model'
+import type { Snapshot } from './model'
 
 export interface BackupFiles {
-  data: WorkspaceBackup
+  data: Snapshot
   images: Map<string, Blob>
 }
 

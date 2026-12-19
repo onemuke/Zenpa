@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProper
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, compactMoney, shiftMonth, monthLabel, summarize } from '../data/format'
-import type { Bill, Snapshot } from '../data/model'
+import type { Bill, BookData } from '../data/model'
 import type { dailyReminder, DueReminder } from '../data/reminders'
 import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
@@ -81,14 +81,14 @@ function DeckStand() {
   </svg>
 }
 
-export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, reminderBook, actions, chart, highlight }: {
-  data: Snapshot; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
+export function Ledger({ data, bills, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
+  data: BookData; bills: Bill[]; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: DueReminder[]; skipReminder: (row: DueReminder) => void; recordReminder: (row: DueReminder) => void
   dailyPrompt: ReturnType<typeof dailyReminder>
-  reminderBook?: string
+  showReminders?: boolean
 }) {
   const page = useRef<HTMLDivElement>(null)
   const { reduced } = useAnimationPreference()
@@ -99,7 +99,10 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     }
   }, [highlight])
   const current = today.slice(0, 7)
-  const latest = useMemo(() => data.bills.reduce((last, bill) => bill.date.slice(0, 7) > last ? bill.date.slice(0, 7) : last, current), [data.bills, current])
+  const latest = useMemo(() => {
+    const lastDay = data.dayStats.at(-1)?.date.slice(0, 7)
+    return lastDay && lastDay > current ? lastDay : current
+  }, [data.dayStats, current])
   const [tuning, setTuning] = useState<'up' | 'down'>()
   const tuneMonth = useCallback((value: string) => {
     if (value === month) return
@@ -107,7 +110,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
     onMonth(value)
   }, [month, onMonth])
   const { pull, scan, offset } = useMonthPull(page, month, latest, tuneMonth)
-  const { results: monthBills } = useMemo(() => queryBills(data.bills, month, emptyFilters), [data.bills, month])
+  const { results: monthBills } = useMemo(() => queryBills(bills, month, emptyFilters), [bills, month])
   const totals = useMemo(() => summarize(monthBills), [monthBills])
   const [balance, balanceCents] = compactMoney(totals.balance).split('.')
   const scores = summaryCards.map(card => {
@@ -232,7 +235,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
                   {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
                     transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
                 </div>
-                {month === current && reminderBook && <ReminderStrip key={today} book={reminderBook} today={today}
+                {month === current && showReminders && <ReminderStrip key={today} today={today}
                   rows={reminders} daily={dailyPrompt} record={recordReminder} skip={skipReminder} newBill={newBill} />}
               </div>
               <div className="ledger-balance" data-sign={balanceSign} data-long={!privacy && fit > 6.5 || undefined}>
@@ -260,7 +263,7 @@ export function Ledger({ data, month, today, onMonth, newBill, editBill, shortcu
         <DeckStand />
       </section>
     </header>
-    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} />
+    {monthBills.length ? <LedgerDays key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
     : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
       <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
     </Empty>}

@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 import { LayoutGroup, m } from 'motion/react'
 import { monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
-import type { Bill, BillType, Category, Snapshot } from '../data/model'
+import type { Bill, BillType, BookData, Category } from '../data/model'
 import { periodFocus, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
@@ -14,6 +14,7 @@ import { Empty } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
 import { CategoryBills } from '../ui/CategoryBills'
 import { LedgerBackButton, SwitchTabs } from '../ui/p4'
+import { useBillsInRange } from '../ui/use-bills'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
@@ -48,26 +49,27 @@ function amountSize(text: string) {
 }
 
 export default function Statistics({ data, today, back, editBill, initial }: {
-  data: Snapshot; today: string; back: () => void; editBill: (bill: Bill) => void
+  data: BookData; today: string; back: () => void; editBill: (bill: Bill) => void
   initial?: { month: string; type: BillType }
 }) {
   const { compactMoney } = useDisplayMoney()
   const [type, setType] = useState<BillType>(initial?.type ?? 'expense')
   const [granularity, setGranularity] = useState<StatsGranularity>('month')
-  const [focus, setFocus] = useState(() => initial ? periodFocus('month', initial.month, data.bills, today) : today)
+  const [focus, setFocus] = useState(() => initial ? periodFocus('month', initial.month, data.dayStats, today) : today)
   const [showTrend, setShowTrend] = useState(true)
   const [detailKey, setDetailKey] = useState<string>()
   const { reduced } = useAnimationPreference()
   const rail = useRef<HTMLDivElement>(null)
   const lastGranularity = useRef<StatsGranularity>(undefined)
-  const periods = useMemo(() => periodOptions(granularity, data.bills, today, focus), [granularity, data.bills, today, focus])
+  const periods = useMemo(() => periodOptions(granularity, data.dayStats, today, focus), [granularity, data.dayStats, today, focus])
   const period = periods.find(option => option.start <= focus && option.end >= focus)!
   function selectPeriod(key: string) {
-    if (key !== period.key) setFocus(periodFocus(granularity, key, data.bills, today))
+    if (key !== period.key) setFocus(periodFocus(granularity, key, data.dayStats, today))
   }
-  const stats = useMemo(() => periodStatistics(granularity, period.key, type, data.bills, data.categories, today),
-    [granularity, period.key, type, data.bills, data.categories, today])
-  const radar = useMemo(() => radarCategories(stats, type, data.categories, data.bills), [stats, type, data.categories, data.bills])
+  const periodBills = useBillsInRange(period.start, period.end)
+  const stats = useMemo(() => periodStatistics(granularity, period.key, type, periodBills, data.categories, today),
+    [granularity, period.key, type, periodBills, data.categories, today])
+  const radar = useMemo(() => radarCategories(stats, type, data.categories, periodBills), [stats, type, data.categories, periodBills])
   const status = radarStatus(stats)
   const categories = useMemo(() => new Map(data.categories.map(category => [category.id, category])), [data.categories])
   const category = stats.ranking.find(row => row.key === detailKey) ?? radar.find(row => row.key === detailKey)
@@ -138,7 +140,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
       </div>
       {showTrend ?
         <Trend key={granularity + period.key + type} stats={stats} today={today} yearly={granularity === 'year'}
-          onSelect={key => setFocus(granularity === 'year' ? periodFocus('month', key, data.bills, today) : key)}
+          onSelect={key => setFocus(granularity === 'year' ? periodFocus('month', key, data.dayStats, today) : key)}
           type={type} categories={categories} editBill={editBill} />
         : <Radar key={granularity + period.key + type} rows={radar} total={stats.totalFen} open={openCategory} />}
     </m.section>
@@ -158,7 +160,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
       </button>) : <Empty icon={<Icon name="chart" />} title={'这段时间还没有' + typeLabel} />}
     </section>
     <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories}
-      allBills={data.bills} type={type} period={period} granularity={granularity}
+      type={type} period={period} granularity={granularity}
       endMonth={(period.start <= today && today <= period.end ? today : period.end).slice(0, 7)}
       close={() => setDetailKey(undefined)} editBill={editBill} />}</DialogPresence>
   </div>

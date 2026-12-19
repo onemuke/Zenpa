@@ -1,22 +1,22 @@
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useMemo, useState } from 'react'
-import type { Bill } from '../data/model'
+import type { DayStat } from '../data/model'
 import { periodAverage } from '../data/statistics'
-import { statementTotals } from '../data/statements'
+import { statementTotalsFromDays } from '../data/statements'
 import { Icon } from '../ui/icons'
 import { LedgerBackButton, Spark, SwitchTabs } from '../ui/p4'
 
 const zero = { income: 0n, expense: 0n, balance: 0n }
 
-export function Statements({ bills, today, month, back, openMonth }: {
-  bills: Bill[]; today: string; month: string; back: () => void; openMonth: (month: string) => void
+export function Statements({ dayStats, today, month, back, openMonth }: {
+  dayStats: readonly DayStat[]; today: string; month: string; back: () => void; openMonth: (month: string) => void
 }) {
   const { compactMoney, amountText, privacy } = useDisplayMoney()
   const currentYear = today.slice(0, 4)
   const [year, setYear] = useState(month.slice(0, 4))
   const [annual, setAnnual] = useState(false)
-  const { total, months, years } = useMemo(() => statementTotals(bills), [bills])
+  const { total, months, years } = useMemo(() => statementTotalsFromDays(dayStats), [dayStats])
   const yearOptions = [...new Set([...years.keys(), month.slice(0, 4), currentYear])].sort().reverse()
   const monthCount = year === currentYear ? Number(today.slice(5, 7)) : 12
   const rows = annual ? yearOptions : Array.from({ length: monthCount }, (_, index) =>

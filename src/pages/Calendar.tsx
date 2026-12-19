@@ -3,7 +3,7 @@ import { DialogPresence } from '../ui/animation'
 import { useMemo, useRef, useState } from 'react'
 import { calendarMonth, calendarSpending } from '../data/calendar'
 import { amountText, compactMoney, shiftMonth } from '../data/format'
-import type { Bill, BillType, MonthlyReminder, Snapshot } from '../data/model'
+import type { Bill, BillType, BookData, MonthlyReminder } from '../data/model'
 import { compareReminders, monthlyReminderDate, pendingMonth, type DueReminder } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
@@ -27,16 +27,16 @@ function Total({ label, value, privacy }: { label: string; value: bigint; privac
   </strong></span>
 }
 
-export function Calendar({ data, month, today, selected, onSelect, onMonth, back, actions, editBill, recordReminder, skipReminder, due, notify }: {
+export function Calendar({ data, bills, month, today, selected, onSelect, onMonth, back, actions, highlightId, editBill, recordReminder, skipReminder, due, notify }: {
   notify: (message: string) => void
-  data: Snapshot; month: string; today: string; selected: string; onSelect: (date: string) => void
-  onMonth: (month: string) => void; back: () => void; actions: LedgerActions; editBill: (bill: Bill) => void
+  data: BookData; bills: Bill[]; month: string; today: string; selected: string; onSelect: (date: string) => void
+  onMonth: (month: string) => void; back: () => void; actions: LedgerActions; highlightId?: string; editBill: (bill: Bill) => void
   due: DueReminder[]; recordReminder: (row: DueReminder) => void; skipReminder: (row: DueReminder) => void
 }) {
   const [editing, setEditing] = useState<MonthlyReminder | 'new' | null>(null)
   const privacy = usePrivacyMode()
   const start = useRef<{ x: number; y: number } | null>(null)
-  const calendar = useMemo(() => calendarMonth(month, data.bills), [month, data.bills])
+  const calendar = useMemo(() => calendarMonth(month, bills), [month, bills])
   const spending = useMemo(() => calendarSpending(calendar, today), [calendar, today])
   const current = today.slice(0, 7)
   const latest = month < current ? calendar.days.filter(row => row.records.length).at(-1) : undefined
@@ -97,7 +97,7 @@ export function Calendar({ data, month, today, selected, onSelect, onMonth, back
     <DialogPresence>{editing && <MonthlyReminderEditor item={editing === 'new' ? undefined : editing}
       today={focused} data={data} notify={notify} close={() => setEditing(null)} />}</DialogPresence>
     <section className="calendar-day-details" aria-label="当天账单">
-      <LedgerDays key={focused} emptyDate={focused} bills={day.records} data={data} today={today} editBill={editBill} actions={actions}
+      <LedgerDays key={focused} emptyDate={focused} bills={day.records} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlightId}
         reminderButton={<button type="button" className="bill-day-add calendar-add-reminder"
           aria-label={`新增每月 ${day.day} 日提醒`} onClick={() => setEditing('new')}><Icon name="bell" size={17} /></button>}>
         {reminders.get(focused)?.map(row => {

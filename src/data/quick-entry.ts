@@ -1,33 +1,36 @@
 import { localDate, MAX_AMOUNT, money, parseAmount } from './format'
 import { searchKey } from './global-search'
 import { itemOf } from './model'
-import type { Bill, BillInput, BillType, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
+import type { Bill, BillInput, Category, GearInput, GearItem, MonthlyReminder, Period, Snapshot, Subscription, Template } from './model'
 
-export function entryNoteHistory(templates: Template[], bills: Bill[], query: {
-  type: BillType; categoryId: string; itemId?: string; excludeId?: string
-}) {
-  function matches(row: Template | Bill) {
-    return row.type === query.type && row.categoryId === query.categoryId && (!query.itemId || row.itemId === query.itemId)
-  }
+export interface CategoryNoteSummary {
+  itemId?: string
+  text: string
+  key: string
+  count: number
+  latest: string
+  previous?: string
+}
 
-  const saved = templates.filter(matches)
+export function entryNoteHistory(templates: Template[], rows: CategoryNoteSummary[], categoryId: string, itemId?: string, exclude?: Bill) {
+  const saved = templates.filter(row => row.categoryId === categoryId && (!itemId || row.itemId === itemId))
   const savedNotes = new Set(saved.flatMap(row => [row.note.trim(), row.name.trim()]))
   const history = new Map<string, { text: string; count: number; latest: string }>()
-  for (const bill of bills) {
-    if (!matches(bill) || (query.excludeId && bill.id === query.excludeId)) continue
-    const text = bill.note.trim()
-    const key = searchKey(text)
-    if (!key || savedNotes.has(text)) continue
-    const previous = history.get(key)
-    const latest = bill.source === 'import' ? bill.date : bill.createdAt
-    history.set(key, {
-      text: previous && previous.latest > latest ? previous.text : text,
-      latest: previous && previous.latest > latest ? previous.latest : latest,
-      count: (previous?.count ?? 0) + 1,
-    })
+  for (const row of rows) {
+    if ((itemId && row.itemId !== itemId) || savedNotes.has(row.text)) continue
+    const skip = exclude?.categoryId === categoryId && exclude.itemId === row.itemId && exclude.note.trim() === row.text
+    const count = row.count - Number(skip)
+    if (!count) continue
+    const latest = skip && row.latest === (exclude.source === 'import' ? exclude.date : exclude.createdAt)
+      ? row.previous! : row.latest
+    const prev = history.get(row.key)
+    if (!prev) history.set(row.key, { text: row.text, latest, count })
+    else {
+      prev.count += count
+      if (latest > prev.latest) { prev.latest = latest; prev.text = row.text }
+    }
   }
-
-  return [...history.entries()].sort(([, a], [, b]) => b.latest.localeCompare(a.latest) || b.count - a.count)
+  return [...history.entries()].sort(([, a], [, b]) => (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0) || b.count - a.count)
 }
 
 export function suggestEntryNotes(history: ReturnType<typeof entryNoteHistory>, input: string) {
@@ -66,26 +69,18 @@ export function appendAmountKey(value: string, key: string, wholeDigits: number)
   return value + key
 }
 
-export function orderTemplates<T extends Template>(templates: T[], bills: Bill[]) {
-  if (templates.length < 2) return [...templates]
-  const usage = new Map<string, { count: number; latest: string }>()
-  for (const bill of bills) {
-    if (!bill.templateId) continue
-    const previous = usage.get(bill.templateId)
-    usage.set(bill.templateId, {
-      count: (previous?.count ?? 0) + 1,
-      latest: previous && previous.latest > bill.createdAt ? previous.latest : bill.createdAt,
-    })
-  }
+export type TemplateUsage = Map<string, { count: number; latest: string }>
+
+export function orderTemplates<T extends Template>(templates: T[], usage: TemplateUsage) {
   return [...templates].sort((a, b) => {
     const first = usage.get(a.id)
     const second = usage.get(b.id)
     return Number(!!b.pinned) - Number(!!a.pinned)
       || (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)
       || (second?.count ?? 0) - (first?.count ?? 0)
-      || (second?.latest ?? '').localeCompare(first?.latest ?? '')
+      || ((first?.latest ?? '') < (second?.latest ?? '') ? 1 : (first?.latest ?? '') > (second?.latest ?? '') ? -1 : 0)
       || a.name.localeCompare(b.name, 'zh-CN')
-      || a.id.localeCompare(b.id)
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   })
 }
 
@@ -102,18 +97,18 @@ export function orderQuickCategories(categories: Category[], bills: Bill[]) {
     const first = usage.get(a.id)
     const second = usage.get(b.id)
     return (second?.count ?? 0) - (first?.count ?? 0)
-      || (second?.latest ?? '').localeCompare(first?.latest ?? '')
+      || ((first?.latest ?? '') < (second?.latest ?? '') ? 1 : (first?.latest ?? '') > (second?.latest ?? '') ? -1 : 0)
       || a.order - b.order
       || a.name.localeCompare(b.name, 'zh-CN')
-      || a.id.localeCompare(b.id)
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   })
 }
 
 export function entryFrom(source: Bill | Template, today = localDate()): Omit<BillInput, 'amountFen'> & { amountFen?: number } {
   return {
-    type: source.type, date: today, categoryId: source.categoryId, itemId: source.itemId, accountId: source.accountId,
+    type: source.type, date: today, categoryId: source.categoryId, itemId: source.itemId,
     note: source.note, ...('excludeBudget' in source && source.excludeBudget ? { excludeBudget: true } : {}),
-    tagIds: [...(source.tagIds ?? [])], amountFen: source.amountFen,
+    amountFen: source.amountFen,
   }
 }
 
@@ -124,14 +119,13 @@ export type EntryLink =
   | { type: 'subscribe'; name: string; period: Period }
   | { type: 'schedule'; schedule: MonthlyReminder }
 
-export function usableTemplate(data: Snapshot, row: Template) {
-  return data.accounts.some(account => account.id === row.accountId && !account.disabled)
-    && data.categories.some(category => category.id === row.categoryId && category.type === row.type
-      && !category.disabled && !itemOf(category, row.itemId)?.disabled)
+export function usableTemplate(data: Pick<Snapshot, 'categories'>, row: Template) {
+  return data.categories.some(category => category.id === row.categoryId && category.type === row.type
+    && !category.disabled && !itemOf(category, row.itemId)?.disabled)
 }
 
-export function entryTemplates(data: Snapshot) {
-  return orderTemplates(data.templates.filter(row => usableTemplate(data, row)), data.bills)
+export function entryTemplates(data: Pick<Snapshot, 'categories' | 'templates'>, usage: TemplateUsage) {
+  return orderTemplates(data.templates.filter(row => usableTemplate(data, row)), usage)
 }
 
 export const templateLimit = 6
@@ -154,6 +148,6 @@ export function commonAmounts(bills: Bill[], categoryId: string, today: string, 
     counts.set(bill.amountFen, entry)
   }
   return [...counts].filter(([, row]) => row.count >= 2)
-    .sort(([, a], [, b]) => b.count - a.count || b.latest.localeCompare(a.latest))
+    .sort(([, a], [, b]) => b.count - a.count || (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0))
     .slice(0, 4).map(([amount]) => amount)
 }

@@ -32,7 +32,7 @@ function periodRange(granularity: StatsGranularity, key: string) {
   return { start: key, end: shiftDate(key, Math.min(6, daysBetween(key, lastDate))) }
 }
 
-export function periodFocus(granularity: StatsGranularity, key: string, bills: readonly Bill[], today: string) {
+export function periodFocus(granularity: StatsGranularity, key: string, bills: readonly { date: string }[], today: string) {
   const { start, end } = periodRange(granularity, key)
   if (today >= start && today <= end) return today
   let latest = ''
@@ -42,7 +42,7 @@ export function periodFocus(granularity: StatsGranularity, key: string, bills: r
   return latest || end
 }
 
-export function periodOptions(granularity: StatsGranularity, bills: readonly Bill[], today: string, selectedDate = today) {
+export function periodOptions(granularity: StatsGranularity, bills: readonly { date: string }[], today: string, selectedDate = today) {
   const current = periodKeyFor(granularity, today)
   const year = Number(today.slice(0, 4))
   const month = Number(today.slice(5, 7))
@@ -114,7 +114,7 @@ export function periodStatistics(
     if (amountFen > maxPointFen) maxPointFen = amountFen
     const shortLabel = weekly ? weekdays[index] : yearly ? `${index + 1}月` : unit
     const label = weekly ? `${shortLabel} ${shortDate(key.slice(-10))}` : yearly ? shortLabel : shortDate(key)
-    const topBills = rows.sort((a, b) => b.amountFen - a.amountFen || b.date.localeCompare(a.date)).slice(0, 3)
+    const topBills = rows.sort((a, b) => b.amountFen - a.amountFen || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 3)
     return { key, label, shortLabel, amountFen, topBills, count: rows.length }
   })
 

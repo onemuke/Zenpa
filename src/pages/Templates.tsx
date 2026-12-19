@@ -6,26 +6,28 @@ import { useMemo, useState } from 'react'
 import { inputAmount, localDate, money, parseAmount } from '../data/format'
 import { maxEntryAmountFen, orderTemplates, templateIcon, templateLimit } from '../data/quick-entry'
 import { billTypeLabels, itemOf } from '../data/model'
-import type { BillType, Snapshot, Template } from '../data/model'
+import type { BillType, BookData, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
 import { NameWithIcon } from '../ui/NameWithIcon'
 import { Icon, IconBadge, CategoryBadge } from '../ui/icons'
+import { useBillsInRange, useTemplateUsage } from '../ui/use-bills'
 
 type TemplateDraft = { itemId?: string; name: string; type: BillType; categoryId: string; amountFen: number; note: string; count: number }
 
 export function Templates({ data, back, notify, backLabel }: {
-  data: Snapshot; back: () => void; notify: (value: string) => void; backLabel?: string
+  data: BookData; back: () => void; notify: (value: string) => void; backLabel?: string
 }) {
   const { money: displayMoney, privacy } = useDisplayMoney()
   const [editing, setEditing] = useState<Template | TemplateDraft | 'new' | null>(null)
+  const today = localDate()
+  const cutoff = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
+  const recentBills = useBillsInRange(cutoff, today)
   const suggestions = useMemo<TemplateDraft[]>(() => {
-    const today = localDate()
-    const cutoff = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
     const cats = new Map(data.categories.map(row => [row.id, row]))
     const existing = new Set(data.templates.map(row => `${row.type}:${row.categoryId}:${row.itemId ?? ""}:${row.amountFen ?? ''}:${row.note.trim()}`))
     const groups = new Map<string, TemplateDraft>()
-    for (const bill of data.bills) {
+    for (const bill of recentBills) {
       if (bill.date < cutoff || bill.date > today || bill.amountFen > maxEntryAmountFen || bill.subscriptionId) continue
       const cat = cats.get(bill.categoryId)
       if (!cat || cat.disabled || itemOf(cat, bill.itemId)?.disabled) continue
@@ -40,7 +42,7 @@ export function Templates({ data, back, notify, backLabel }: {
       })
     }
     return [...groups.values()].filter(row => row.count >= 3).sort((a, b) => b.count - a.count).slice(0, 6)
-  }, [data.bills, data.categories, data.templates])
+  }, [recentBills, cutoff, today, data.categories, data.templates])
 
   return <>
     <SubHeader title="记账模板" back={back} backLabel={backLabel} action={<button type="button" className="primary-button header-action"
@@ -68,12 +70,13 @@ export function Templates({ data, back, notify, backLabel }: {
   </>
 }
 
-function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Template) => void }) {
+function TemplateList({ data, edit }: { data: BookData; edit: (template: Template) => void }) {
   const { money } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
   const [replacing, setReplacing] = useState<Template>()
-  const templates = orderTemplates(data.templates, data.bills)
+  const usage = useTemplateUsage(data.templates.length >= 2)
+  const templates = useMemo(() => orderTemplates(data.templates, usage), [data.templates, usage])
   const pins = templates.filter(row => row.pinned)
   if (!templates.length) return <section className="card"><Empty icon={<Icon name="bookmark" />} title="还没有模板" /></section>
   return <>
@@ -133,7 +136,7 @@ function TemplateList({ data, edit }: { data: Snapshot; edit: (template: Templat
 }
 
 function TemplateEditor({ data, item, draft, close, notify }: {
-  data: Snapshot; item?: Template; draft?: TemplateDraft; close: () => void; notify: (value: string) => void
+  data: BookData; item?: Template; draft?: TemplateDraft; close: () => void; notify: (value: string) => void
 }) {
   const repository = useRepository()
   const seed = item ?? draft
@@ -151,7 +154,6 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const currentCategory = categories.find(row => row.id === category) ?? categories[0]
   const projects = currentCategory?.items?.filter(row => !row.disabled || row.id === item?.itemId) ?? []
   const symbol = itemOf(currentCategory, itemId)?.icon ?? currentCategory?.icon
-  const accountId = item?.accountId ?? data.settings.defaultAccountId
 
   return <>
     <Sheet title={item ? '编辑模板' : '新建模板'} close={close} busy={task.busy}>
@@ -162,7 +164,7 @@ function TemplateEditor({ data, item, draft, close, notify }: {
           if (amountFen === null || amountFen === 0) throw new Error('请输入大于 0 的金额')
           if (!currentCategory) throw new Error('请选择分类')
           await repository.saveTemplate({
-            name, type, categoryId: currentCategory.id, itemId, accountId, amountFen, fixedAmount, note: note.trim(),
+            name, type, categoryId: currentCategory.id, itemId, amountFen, fixedAmount, note: note.trim(),
             icon,
           }, item?.id)
           close()

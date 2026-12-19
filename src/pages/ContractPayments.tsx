@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { inputAmount, nextRenewal, parseAmount, toCnyFen } from '../data/format'
-import { periodLabel, periods, type Bill, type Period, type Renewal, type Snapshot, type Subscription } from '../data/model'
+import { periodLabel, periods, type Bill, type BookData, type Period, type Renewal, type Subscription } from '../data/model'
 import { remainingPeriods, suggestedDue } from '../data/subscriptions'
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useRepository } from '../ui/RepositoryProvider'
+import { useBillsByIds } from '../ui/use-bills'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
 import { Icon, IconBadge } from '../ui/icons'
 import { DialogPresence } from '../ui/animation'
+
+const pickPageSize = 60
 
 export function PeriodPicker({ value, change }: { value: Period; change: (period: Period) => void }) {
   const days = typeof value === 'string'
@@ -30,7 +33,7 @@ export function PeriodPicker({ value, change }: { value: Period; change: (period
   </div>
 }
 
-type Props = { data: Snapshot; today: string; close: () => void }
+type Props = { data: BookData; today: string; close: () => void }
 export function PaymentHistory({ data, item, today, close, editBill, initial }: Props & {
   item: Subscription; editBill?: (bill: Bill) => void; initial?: Renewal
 }) {
@@ -41,38 +44,115 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
   const [paid, setPaid] = useState(today)
   const [amount, setAmount] = useState(inputAmount(toCnyFen(item.amountMinor, item.currency)))
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [month, setMonth] = useState('')
+  const [limit, setLimit] = useState(pickPageSize)
   const [choices, setChoices] = useState<Map<string, string>>(new Map())
+  const [pickedMap, setPickedMap] = useState<Map<string, Bill>>(new Map())
+  const [candidates, setCandidates] = useState<Bill[]>([])
+  const [hasMore, setHasMore] = useState(false)
   const [remove, setRemove] = useState(false)
   const task = useAction()
   const repository = useRepository()
-  const history = data.renewals.filter(r => r.subscriptionId === item.id).sort((a,b) => b.dueDate.localeCompare(a.dueDate))
-  const bills = new Map(data.bills.map(b => [b.id, b]))
+  const history = useMemo(
+    () => data.renewals.filter(r => r.subscriptionId === item.id).sort((a, b) => a.dueDate < b.dueDate ? 1 : a.dueDate > b.dueDate ? -1 : 0),
+    [data.renewals, item.id],
+  )
+  const historyIds = useMemo(() => history.map(r => r.id), [history])
+  const bills = useBillsByIds(historyIds)
   const row = history.find(r => r.id === rowId)
   const bill = rowId ? bills.get(rowId) : undefined
   useEffect(() => {
-    if (rowId && !row) { setRowId(undefined); setMode('list'); setChoices(new Map()) }
+    if (rowId && !row) { setRowId(undefined); setMode('list'); setChoices(new Map()); setPickedMap(new Map()) }
     if (row) setDue(row.dueDate)
   }, [rowId, row?.dueDate])
-  const picking = mode === 'pick' || mode === 'review'
-  const excluded = new Set(picking ? data.gear.flatMap(g => g.purchaseBillIds ?? []) : [])
-  const available = (picking ? data.bills : []).filter(b => b.type === 'expense' && !b.subscriptionId && !excluded.has(b.id))
-    .sort((a,b) => Number(b.categoryId === item.categoryId) - Number(a.categoryId === item.categoryId) || b.date.localeCompare(a.date))
-  const candidates = available.filter(b => b.date.startsWith(month) && b.note.toLowerCase().includes(query.trim().toLowerCase()))
+
+  const excluded = useMemo(() => new Set(data.gear.flatMap(g => g.purchaseBillIds ?? [])), [data.gear])
+  const categoryNames = useMemo(() => new Map(data.categories.map(c => [c.id, c.name])), [data.categories])
+  const monthOptions = useMemo(() => {
+    const months = new Set<string>()
+    for (const day of data.dayStats) {
+      if (day.expenseFen > 0) months.add(day.date.slice(0, 7))
+    }
+    return [...months].sort().reverse()
+  }, [data.dayStats])
+
+  useEffect(() => {
+    if (mode !== 'pick') return
+    let cancelled = false
+    const needle = deferredQuery.trim().toLowerCase()
+    const start = month ? month + '-01' : ''
+    const end = month ? month + '-31' : '\uffff'
+    const matchesBill = (b: Bill) =>
+      b.type === 'expense' && !b.subscriptionId && !excluded.has(b.id)
+      && (!needle || b.note.toLowerCase().includes(needle))
+
+    void (async () => {
+      const sameCategory: Bill[] = []
+      const otherCategory: Bill[] = []
+      let more = false
+      const target = limit + 1
+
+      // First scan same-category expenses in reverse date order (matching original sort priority).
+      await repository.scanBillsReverse({ start, end, categoryId: item.categoryId, chunkSize: 300 }, rows => {
+        if (cancelled) return false
+        for (const b of rows) {
+          if (!matchesBill(b)) continue
+          if (sameCategory.length < target) sameCategory.push(b)
+          else { more = true; return false }
+        }
+        return sameCategory.length < target
+      })
+      if (cancelled) return
+
+      if (sameCategory.length < target) {
+        const remaining = target - sameCategory.length
+        await repository.scanBillsReverse({ start, end, chunkSize: 500 }, rows => {
+          if (cancelled) return false
+          for (const b of rows) {
+            if (b.categoryId === item.categoryId || !matchesBill(b)) continue
+            if (otherCategory.length < remaining) otherCategory.push(b)
+            else { more = true; return false }
+          }
+          return otherCategory.length < remaining
+        })
+      }
+      if (cancelled) return
+
+      const combined = [...sameCategory, ...otherCategory]
+      if (combined.length > limit) {
+        more = true
+        combined.length = limit
+      }
+      setCandidates(combined)
+      setHasMore(more)
+    })()
+
+    return () => { cancelled = true }
+  }, [mode, repository, item.categoryId, month, deferredQuery, limit, excluded, data.dayStats])
+
   function list() {
     task.clearError()
     setMode('list')
     setRowId(undefined)
     setChoices(new Map())
+    setPickedMap(new Map())
     setQuery('')
     setMonth('')
+    setLimit(pickPageSize)
   }
   function back() {
     if (mode === 'review') { setMode('pick'); task.clearError() }
     else if (mode === 'list') close()
     else list()
   }
-  const selected = available.filter(b => choices.has(b.id)).map(bill => ({ bill, dueDate: choices.get(bill.id)! }))
+  const selected = useMemo(
+    () => [...choices.entries()].flatMap(([id, dueDate]) => {
+      const b = pickedMap.get(id)
+      return b ? [{ bill: b, dueDate }] : []
+    }),
+    [choices, pickedMap],
+  )
   function save() {
     void task.run(async () => {
       if (mode === 'review' && selected.length !== choices.size) throw new Error('账单已变更，请重新选择')
@@ -104,14 +184,14 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           {!history.length && <Empty title="还没有缴费记录" icon={<Icon name="receipt"/>}/>}
         </>}
         {mode === 'add' && <>
-          <button className="primary-button" onClick={() => setMode('pick')}>选择已有账单</button>
+          <button className="primary-button" onClick={() => { setLimit(pickPageSize); setMode('pick') }}>选择已有账单</button>
           <button className="secondary-button" onClick={() => { setDue(suggestedDue(item,today)); setMode('new') }}>新增缴费并记账</button>
         </>}
         {mode === 'edit' && row && <>
           <strong>{row.paidDate} 实付 · {money(row.amountFen)}</strong>
           <label className="field">所属期次<DateField title="所属期次" value={due} future onChange={setDue}/></label>
           {bill && editBill && <button className="secondary-button" onClick={() => editBill(bill)}>查看账单</button>}
-          <button className="secondary-button" onClick={() => setMode('pick')}>{bill ? '更换关联账单' : '重新关联账单'}</button>
+          <button className="secondary-button" onClick={() => { setLimit(pickPageSize); setMode('pick') }}>{bill ? '更换关联账单' : '重新关联账单'}</button>
           <button className="secondary-button danger-text" onClick={() => setRemove(true)}>{bill ? '解除关联' : '移除缴费记录'}</button>
         </>}
         {mode === 'new' && <>
@@ -120,17 +200,20 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           <label className="field">所属期次<DateField title="所属期次" value={due} future onChange={setDue}/></label>
         </>}
         {mode === 'pick' && <>
-          <label className="search-field"><Icon name="search"/><input type="search" placeholder="搜索账单备注" value={query} onChange={e => setQuery(e.target.value)}/></label>
-          <Select value={month} aria-label="账单月份" onChange={e => setMonth(e.target.value)}>
-            <option value="">全部月份</option>{[...new Set(available.map(b => b.date.slice(0,7)))].sort().reverse().map(m => <option key={m}>{m}</option>)}
+          <label className="search-field"><Icon name="search"/><input type="search" placeholder="搜索账单备注" value={query} onChange={e => { setQuery(e.target.value); setLimit(pickPageSize) }}/></label>
+          <Select value={month} aria-label="账单月份" onChange={e => { setMonth(e.target.value); setLimit(pickPageSize) }}>
+            <option value="">全部月份</option>{monthOptions.map(m => <option key={m}>{m}</option>)}
           </Select>
           {candidates.map(b => <button key={b.id} className="payment-ticket" aria-pressed={choices.has(b.id)} onClick={() => {
             const next = new Map(row ? [] : choices)
-            if (choices.has(b.id)) next.delete(b.id)
-            else next.set(b.id, row ? due : suggestedDue(item,b.date))
+            const nextPicked = new Map(row ? [] : pickedMap)
+            if (choices.has(b.id)) { next.delete(b.id); nextPicked.delete(b.id) }
+            else { next.set(b.id, row ? due : suggestedDue(item,b.date)); nextPicked.set(b.id, b) }
             setChoices(next)
-          }}><span>{b.note || data.categories.find(c => c.id === b.categoryId)?.name}<small>{b.date}</small></span>
+            setPickedMap(nextPicked)
+          }}><span>{b.note || categoryNames.get(b.categoryId)}<small>{b.date}</small></span>
             <b>{money(b.amountFen)}</b><Icon name={choices.has(b.id) ? 'check-circle' : 'plus'} size={18}/></button>)}
+          {hasMore && <button type="button" className="secondary-button" onClick={() => setLimit(v => v + pickPageSize)}>显示更多</button>}
           {!candidates.length && <Empty title="没有可关联的支出" icon={<Icon name="receipt"/>}/>}
         </>}
         {((mode === 'new' || mode === 'edit') && due === item.nextRenewalDate || mode === 'review' && selected.some(e => e.dueDate === item.nextRenewalDate)) &&
@@ -149,7 +232,7 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           {mode === 'list' ? '添加记录' : mode === 'pick' ? '核对期次 · ' + choices.size : mode === 'review' ? '确认关联' : mode === 'edit' ? '保存期次' : '确认记账'}</button>
       </footer>}
     </Sheet>
-    <DialogPresence>{remove && row && <RemovePayment data={data} item={item} row={row} close={() => setRemove(false)} done={list}/>}</DialogPresence>
+    <DialogPresence>{remove && row && <RemovePayment data={data} item={item} row={row} hasBill={!!bill} close={() => setRemove(false)} done={list}/>}</DialogPresence>
   </>
 }
 
@@ -160,15 +243,14 @@ function Following({ item, count }: { item: Subscription; count: number }) {
     ? '确认后下次扣款 ' + nextRenewalDate : '本期缴费后结束'}</strong>
 }
 
-function canRestore(data: Snapshot, row: Renewal) {
+function canRestore(data: BookData, row: Renewal) {
   return !data.renewals.some(r => r.subscriptionId === row.subscriptionId && r.dueDate > row.dueDate)
 }
 
-function RemovePayment({ data, item, row, close, done }: Omit<Props,'today'> & { item: Subscription; row: Renewal; done: () => void }) {
+function RemovePayment({ data, item, row, hasBill, close, done }: Omit<Props,'today'> & { item: Subscription; row: Renewal; hasBill: boolean; done: () => void }) {
   const repository = useRepository()
   const [restore,setRestore] = useState(false)
   const [del,setDel] = useState(false)
-  const hasBill = data.bills.some(b => b.id === row.id)
   return <Confirm title={'移除「' + item.name + '」缴费记录？'} close={close}
     description={<>{row.dueDate} 期{hasBill && !del && ' · 保留原账单'}
       {canRestore(data,row) && <label className="payment-check"><input type="checkbox" checked={restore} onChange={e => setRestore(e.target.checked)}/>恢复本期待缴</label>}
@@ -207,6 +289,6 @@ export function BillContract({ bill, data, close, done }: Omit<Props,'today'> & 
       <footer className="sheet-footer"><button className="primary-button" disabled={!item || task.busy || (item.id === origin?.id && due === previous?.dueDate)}
         onClick={() => item && void task.run(async () => { await repository.managePayments(item,[{bill,dueDate:due}],previous,restore); done() })}>确认关联</button></footer>
     </Sheet>
-    <DialogPresence>{remove && previous && origin && <RemovePayment item={origin} data={data} row={previous} close={() => setRemove(false)} done={done}/>}</DialogPresence>
+    <DialogPresence>{remove && previous && origin && <RemovePayment item={origin} data={data} row={previous} hasBill close={() => setRemove(false)} done={done}/>}</DialogPresence>
   </>
 }

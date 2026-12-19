@@ -1,4 +1,4 @@
-import type { WorkspaceBackup } from './model'
+import type { Snapshot } from './model'
 
 const maxFileSize = 20 * 1024 * 1024
 const maxSide = 960
@@ -42,12 +42,10 @@ export async function imageHash(blob: Blob) {
   return Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function referencedImages(data: WorkspaceBackup) {
+export function referencedImages(data: Snapshot) {
   const ids = new Set<string>()
-  for (const book of data.books) {
-    for (const rows of [book.data.bills, book.data.gear, book.data.subscriptions]) {
-      for (const row of rows) if (row.imageId) ids.add(row.imageId)
-    }
+  for (const rows of [data.bills, data.gear, data.subscriptions]) {
+    for (const row of rows) if (row.imageId) ids.add(row.imageId)
   }
   return ids
 }

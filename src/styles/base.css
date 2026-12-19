@@ -5,7 +5,9 @@
 html, body { overflow-x: clip; overscroll-behavior: none; }
 input:not([readonly]):not([disabled]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]),
 textarea:not([readonly]):not([disabled]),
-[contenteditable="true"] {
+[contenteditable="true"],
+[role="alert"],
+.about-version {
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
 img { -webkit-user-drag: none; }

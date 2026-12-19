@@ -7,19 +7,19 @@ export interface BillUndoInfo {
 }
 
 export interface BillUndoRecord extends BillUndoInfo {
-  bookId: string
+  key: 'latest'
   before: Bill[]
   after: Bill[]
   link?: { type: 'purchase' | 'sale'; item: GearItem }
     | { type: 'gearSync'; items: Array<{ before: GearItem; after: GearItem }> }
-    | { type: 'renew' | 'subscribe'; item: Subscription; dueDate: string; previousStatus?: Subscription['status']; previousAccountId?: string }
+    | { type: 'renew' | 'subscribe'; item: Subscription; dueDate: string; previousStatus?: Subscription['status'] }
     | { type: 'schedule'; id: string; month: string; previous?: string }
 }
 
 export function billFingerprint(bill?: Bill) {
   return bill && JSON.stringify([
-    bill.id, bill.amountFen, bill.type, bill.categoryId, bill.itemId, bill.accountId, bill.date, bill.note,
-    bill.source, bill.createdAt, bill.subscriptionId, bill.templateId, bill.tagIds ?? [], bill.imageId || undefined,
+    bill.id, bill.amountFen, bill.type, bill.categoryId, bill.itemId, bill.date, bill.note,
+    bill.source, bill.createdAt, bill.subscriptionId, bill.templateId, bill.imageId || undefined,
     bill.excludeBudget || undefined,
   ])
 }

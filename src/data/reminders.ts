@@ -1,5 +1,5 @@
 import { daysInMonth, localDate, shiftMonth } from './format'
-import type { Bill, MonthlyReminder, ReminderSettings } from './model'
+import type { MonthlyReminder, ReminderSettings } from './model'
 
 export const defaultMonthlyTime = '09:30'
 export const defaultReminder: ReminderSettings = { time: '21:00', enabledSince: null }
@@ -16,9 +16,25 @@ export function compareReminders(a: MonthlyReminder, b: MonthlyReminder) {
   return a.dayOfMonth - b.dayOfMonth || (a.time ?? defaultMonthlyTime).localeCompare(b.time ?? defaultMonthlyTime)
 }
 
-export function dailyReminder(settings: ReminderSettings, bills: Bill[], now: Date) {
+export function nextReminderCheck(now: Date, settings?: ReminderSettings) {
   const today = localDate(now)
-  if (!settings.enabledSince || settings.enabledSince > today || bills.some(bill => bill.date === today)) return undefined
+  const month = today.slice(0, 7)
+  const midnight = new Date(now)
+  let next = midnight.setHours(24, 0, 0, 0)
+  const consider = (time: string) => {
+    const at = new Date(today + 'T' + time + ':00').getTime()
+    if (at > now.getTime() && at < next) next = at
+  }
+  if (settings?.enabledSince && settings.enabledSince <= today && settings.dailyDismissedOn !== today) consider(settings.time)
+  for (const row of settings?.schedules ?? []) {
+    if (pendingMonth(row, month) && monthlyReminderDate(month, row.dayOfMonth) === today) consider(row.time ?? defaultMonthlyTime)
+  }
+  return next
+}
+
+export function dailyReminder(settings: ReminderSettings, records: readonly { date: string }[], now: Date) {
+  const today = localDate(now)
+  if (!settings.enabledSince || settings.enabledSince > today || records.some(row => row.date === today)) return undefined
 
   const yesterday = new Date(today + 'T00:00:00Z')
   yesterday.setUTCDate(yesterday.getUTCDate() - 1)
@@ -26,7 +42,7 @@ export function dailyReminder(settings: ReminderSettings, bills: Bill[], now: Da
   const time = localTime(now)
   const dueToday = time >= settings.time && settings.dailyDismissedOn !== today
   const dueMissed = missedDate >= settings.enabledSince && settings.missedDismissedOn !== today
-    && !bills.some(bill => bill.date === missedDate)
+    && !records.some(row => row.date === missedDate)
   if (!dueToday && !dueMissed) return undefined
   return { today, dueToday, missedDate: dueMissed ? missedDate : undefined }
 }
