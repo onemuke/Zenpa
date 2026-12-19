@@ -148,6 +148,7 @@ button.gear-linked { justify-content: space-between; text-align: left; }
 }
 .gear-cover[data-dragging="true"] { outline: 4px solid var(--yellow); }
 .gear-cover > svg { position: absolute; bottom: 0; right: 0; background: var(--yellow); padding: 2px; }
+.gear-fields[data-computer-entry] { height: 450px; align-content: start; }
 .gear-form .switch-tabs { margin: 2px 4px; width: auto; }
 .gear-platform-field { display: grid; gap: 6px; min-width: 0; }
 .gear-platform-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 1px 2px 2px 0; }

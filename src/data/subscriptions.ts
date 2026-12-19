@@ -156,14 +156,15 @@ export function contractKind(name: string, icon: string) {
 }
 
 export const subscriptionPresetGroups = [
-  { id: 'common', label: '常用' },
-  { id: 'game', label: '游戏' },
+  { id: 'all', label: '全部' },
   { id: 'ai', label: 'AI' },
   { id: 'media', label: '影音' },
-  { id: 'life', label: '生活/贷款' },
+  { id: 'game', label: '游戏' },
+  { id: 'life', label: '生活' },
+  { id: 'loan', label: '分期' },
 ] as const
 export type SubscriptionPresetGroup = typeof subscriptionPresetGroups[number]['id']
-type PresetCategoryGroup = Exclude<SubscriptionPresetGroup, 'common'>
+type PresetCategoryGroup = Exclude<SubscriptionPresetGroup, 'all'>
 
 export interface SubscriptionPreset {
   name: string
@@ -183,25 +184,25 @@ const presetServices: readonly (readonly [
 ])[] = [
   ['游戏月卡', 'game', 'CNY', '30d', 'game', 3000, true, 'digital-game'],
   ['游戏大月卡', 'game', 'CNY', '30d', 'game', 6800, false, 'digital-game'],
-  ['PlayStation Plus', 'brand-playstation', 'USD', 12, 'game', 7999, false, 'digital-game'],
-  ['Switch Online', 'brand-nintendo', 'USD', 12, 'game', 1999, false, 'digital-game'],
+  ['PlayStation Plus', 'brand-playstation', 'USD', 12, 'game', undefined, false, 'digital-game'],
+  ['Switch Online', 'brand-nintendo', 'USD', 12, 'game', undefined, false, 'digital-game'],
   ['Steam', 'brand-steam', 'CNY', 1, 'game', undefined, false, 'digital-game'],
-  ['Claude', 'brand-claude', 'USD', 1, 'ai', 2000, true],
-  ['ChatGPT', 'brand-chatgpt', 'USD', 1, 'ai', 2000, true],
+  ['Claude Pro', 'brand-claude', 'USD', 1, 'ai', 2000, true],
+  ['ChatGPT Plus', 'brand-chatgpt', 'USD', 1, 'ai', 2000, true],
   ['Google AI Pro', 'brand-gemini', 'USD', 1, 'ai', 1999],
-  ['Perplexity', 'brand-perplexity', 'USD', 1, 'ai', 2000],
+  ['Perplexity Pro', 'brand-perplexity', 'USD', 1, 'ai', 2000],
   ['B站大会员', 'brand-bilibili', 'CNY', 1, 'media', 1500, true],
   ['QQ音乐', 'brand-qqmusic', 'CNY', 1, 'media', 1500],
   ['网易云音乐', 'brand-netease', 'CNY', 1, 'media', 1500],
   ['腾讯视频', 'brand-tencentvideo', 'CNY', 1, 'media', 2500],
   ['爱奇艺', 'brand-iqiyi', 'CNY', 1, 'media', 2500],
   ['微信读书', 'brand-weread', 'CNY', 1, 'media', 1900],
-  ['YouTube', 'brand-youtube', 'USD', 1, 'media', 1399],
-  ['Spotify', 'brand-spotify', 'USD', 1, 'media', 1199],
-  ['Netflix', 'brand-netflix', 'USD', 1, 'media', 1549],
-  ['房贷', 'home', 'CNY', 1, 'life', undefined, true, 'home'],
-  ['车贷', 'car', 'CNY', 1, 'life', undefined, false, 'car'],
-  ['消费分期', 'credit', 'CNY', 1, 'life'],
+  ['YouTube', 'brand-youtube', 'USD', 1, 'media', 1599],
+  ['Spotify', 'brand-spotify', 'USD', 1, 'media', 1299],
+  ['Netflix', 'brand-netflix', 'USD', 1, 'media', 1999],
+  ['房贷', 'home', 'CNY', 1, 'loan', undefined, true, 'home'],
+  ['车贷', 'car', 'CNY', 1, 'loan', undefined, false, 'car'],
+  ['消费分期', 'credit', 'CNY', 1, 'loan'],
   ['房租', 'home', 'CNY', 1, 'life', undefined, false, 'home'],
   ['宽带话费', 'phone', 'CNY', 1, 'life', 5900],
   ['水电物业', 'zap', 'CNY', 1, 'life', undefined, false, 'home'],

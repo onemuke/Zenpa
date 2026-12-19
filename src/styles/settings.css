@@ -144,7 +144,6 @@ button.setting-toggle { background: transparent; border: 0; border-top: 1px soli
 .fx-grid { display: grid; gap: 8px; font-variant-numeric: tabular-nums; }
 .fx-grid label { display: grid; grid-template-columns: minmax(0,1fr) auto 34%; align-items: center; gap: 7px; font-size: .89rem; }
 .fx-grid input { width: 100%; min-width: 0; min-height: 44px; text-align: right; padding: 6px; background: white; border: var(--outline); border-radius: 0; }
-.contract-rate { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; background: none; border: 0; font-weight: 750; }
 .auto-backup-files { display: grid; gap: 6px; border-top: 1px dashed var(--ink); margin-top: 10px; padding-top: 10px; }
 .auto-backup-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .auto-backup-file .secondary-button { min-height: 44px; padding-inline: 12px; }

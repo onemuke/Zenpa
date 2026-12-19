@@ -11,7 +11,7 @@ import type { BillUndoInfo } from '../data/bill-undo'
 import { searchKey } from '../data/global-search'
 import { MonthGrid } from '../ui/MonthGrid'
 import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputAmount, money, nextRenewal, observeCnyRates, parseAmount, shiftMonth, shortDate, toCnyFen } from '../data/format'
-import { resolveIcon } from '../data/icon-catalog'
+import { iconCatalog, isBrandIcon, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
 import { ExchangeRates } from '../ui/ExchangeRates'
@@ -74,7 +74,6 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
   editBill?: (bill: Bill) => void
 }) {
   const { money } = useDisplayMoney()
-  const { reduced } = useAnimationPreference()
   const fxRates = useSyncExternalStore(observeCnyRates, getCnyRates, getCnyRates)
   const [tab, setTab] = useState<keyof typeof views>('overview')
   const view = all ? 'all' : tab
@@ -91,8 +90,6 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
   const [month, setMonth] = useState(today.slice(0, 7))
   const [pendingOnly, setPendingOnly] = useState(false)
   const [day, setDay] = useState<string | null>(null)
-  const stage = useRef<HTMLElement>(null)
-  const upcoming = useRef<HTMLElement>(null)
 
   const { subscriptions, renewals } = data
   const currentMonth = today.slice(0, 7)
@@ -104,7 +101,6 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
   const upcomingTicketsForWeek = tickets.filter(ticket => ticket.daysUntil <= 7)
   const attention = tickets.find(({ subscription }) => attentionNeeded(subscription, renewals, today))
   const attentionId = attention?.subscription.id
-  const targetDue = !!attention && attention.daysUntil <= 7
   const focusJump = useRef(0)
   useEffect(() => {
     if (!jump) { focusJump.current = 0; return }
@@ -113,14 +109,8 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
     const target = subscriptions.find(s => s.id === notificationId)
     setTicketId(target?.id ?? attentionId ?? '')
     if (target) { setSelectedId(target.id); setSelectedOrigin(null); setSelectedEvent(null); setEdit(null) }
-    const frame = requestAnimationFrame(() => {
-      focusJump.current = jump
-      const target = targetDue ? upcoming.current : stage.current
-      target?.focus({ preventScroll: true })
-      target?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [jump, notificationId, subscriptions, attentionId, targetDue, reduced])
+    focusJump.current = jump
+  }, [jump, notificationId, subscriptions, attentionId])
 
   function jumpToPending() {
     triggerFeedback('select')
@@ -205,7 +195,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
         </div>
       </section>}
 
-      <section className="subscription-binder" ref={stage} tabIndex={-1} aria-labelledby="subscription-binder-title">
+      <section className="subscription-binder" aria-labelledby="subscription-binder-title">
         <div className="binder-section-heading">
           <h2 id="subscription-binder-title" className="binder-heading">我的契约</h2>
           {tickets.length > 1 && <div className="subscription-arrows">
@@ -242,7 +232,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
           </div>}
       </section>
 
-      {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" ref={upcoming} tabIndex={-1} aria-label="逾期及未来 7 天">
+      {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" aria-label="逾期及未来 7 天">
         {upcomingTicketsForWeek.length > 1 && <div className="binder-section-heading">
           <h2 className="binder-heading">逾期及未来 7 天</h2>
           <strong>{upcomingTicketsForWeek.length} 项 · {upcomingTicketsForWeek.some(t => t.subscription.currency !== 'CNY') && '≈'}{money(upcomingTicketsForWeek.reduce((sum, row) => sum + row.amountFen, 0))}</strong>
@@ -593,6 +583,45 @@ function presetPriceTag(preset: SubscriptionPreset) {
   return money(preset.amountMinor, preset.currency).replace(/\.00$/, '')
 }
 
+function matchesPreset(preset: SubscriptionPreset, query: string) {
+  const aliases = isBrandIcon(preset.icon) ? iconCatalog[preset.icon][3] : ''
+  return searchKey(preset.name + ' ' + aliases).includes(query)
+}
+
+function PresetPrice({ preset }: { preset: SubscriptionPreset }) {
+  const price = presetPriceTag(preset)
+  return <small>{price ? <><b>{price}</b> /{cycleUnit(preset.period)}</> : periodLabel(preset.period)}</small>
+}
+
+function PresetPicker({ select, close }: { select: (preset: SubscriptionPreset) => void; close: () => void }) {
+  const [group, setGroup] = useState<SubscriptionPresetGroup>('all')
+  const [query, setQuery] = useState('')
+  const key = searchKey(query)
+  const choices = subscriptionPresets.filter(preset =>
+    (group === 'all' || preset.group === group) && matchesPreset(preset, key))
+  return <Sheet title="选择契约模板" close={close}>
+    <div className="sheet-scroll contract-templates">
+      <label className="search-field"><Icon name="search" size={18}/>
+        <input type="search" aria-label="搜索模板" placeholder="搜索模板" value={query}
+          onChange={event => { setQuery(event.currentTarget.value); setGroup('all') }}/>
+      </label>
+      <div className="contract-template-groups" role="group" aria-label="模板分类">
+        {subscriptionPresetGroups.map(g => <button type="button" key={g.id} aria-pressed={group === g.id}
+          onClick={() => setGroup(g.id)}>{g.label}</button>)}
+      </div>
+      <div className="contract-template-grid" key={group + ':' + key}>
+        {choices.map(preset => <button type="button" key={preset.name} onClick={() => select(preset)}
+          style={{ '--preset-tint': resolveIcon(preset).palette.tint } as CSSProperties}>
+          <RecordIcon name={preset.icon} size={40}/>
+          <strong>{preset.name}</strong>
+          <PresetPrice preset={preset}/>
+        </button>)}
+        {!choices.length && <div className="full-field"><Empty icon={<Icon name="search"/>} title="没有匹配的模板"/></div>}
+      </div>
+    </div>
+  </Sheet>
+}
+
 function SubscriptionEditor({ item, initialPreset, data, today, close, saved, openExisting, notify }: {
   notify: (message: string) => void
   item?: Subscription; initialPreset?: SubscriptionPreset; data: Snapshot; today: string; close: () => void
@@ -612,7 +641,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
   const initialPresetMatch = initialPreset ? resolvePresetCategory(initialPreset) : undefined
   const [name, setName] = useState(item?.name ?? initialPreset?.name ?? '')
   const [searchPresets, setSearchPresets] = useState(false)
-  const [presetGroup, setPresetGroup] = useState<SubscriptionPresetGroup>('common')
+  const [pickingPreset, setPickingPreset] = useState(false)
   const [customAppearance, setCustomAppearance] = useState<{ icon: string; color?: IconColor }>()
   const [fxOpen, setFxOpen] = useState(false)
   const [coverTab, setCoverTab] = useState<'icon' | 'cover'>(item?.imageId ? 'cover' : 'icon')
@@ -645,6 +674,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
   const [endDate, setEndDate] = useState(item?.endDate ?? '')
   const [totalPeriods, setTotalPeriods] = useState(item?.totalPeriods ? String(item.totalPeriods - paidCount) : '')
   const [note, setNote] = useState(item?.note ?? '')
+  const amountId = useId()
   const amountInput = useRef<HTMLInputElement>(null)
   const task = useAction()
   const imageTask = useAction()
@@ -684,13 +714,10 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
     close()
   }
 
-  const trimmedName = name.trim().toLowerCase()
+  const trimmedName = searchKey(name)
   const matchedPresets = !item && searchPresets && trimmedName
-    ? subscriptionPresets.filter(row => row.name.toLowerCase().includes(trimmedName))
+    ? subscriptionPresets.filter(preset => matchesPreset(preset, trimmedName)).slice(0, 4)
     : []
-  const visiblePresets = matchedPresets.length
-    ? matchedPresets
-    : subscriptionPresets.filter(row => presetGroup === 'common' ? row.common : row.group === presetGroup)
 
   function selectPeriod(value: Period) {
     if (value === period) return
@@ -712,6 +739,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
 
   function applyPreset(preset: SubscriptionPreset) {
     triggerFeedback('select')
+    setPickingPreset(false)
     setName(preset.name)
     setSearchPresets(false)
     setCustomAppearance(undefined)
@@ -768,33 +796,40 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
         })
       }}>
         <div className="sheet-scroll subscription-editor-fields">
-          <div className="subscription-name-row">
+          <div className="subscription-name-row" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setSearchPresets(false)
+          }} onKeyDown={event => {
+            if (event.nativeEvent.isComposing || !matchedPresets.length) return
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              setSearchPresets(false)
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.contract-suggestions button')]
+              const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+              buttons[event.key === 'ArrowDown' ? (index + 1) % buttons.length : index <= 0 ? buttons.length - 1 : index - 1].focus()
+            }
+          }}>
             <button className="subscription-icon-trigger" type="button" aria-label="更换图标或封面" title="更换图标或封面"
               disabled={task.busy} onClick={() => setPickingAppearance(true)}>
               <SubscriptionBadge appearance={{ ...appearance, imageId }} size={36} />
             </button>
-            <input required maxLength={40} aria-label="契约名称" placeholder="契约名称" value={name}
+            <input required maxLength={40} aria-label="契约名称" placeholder="契约名称" autoComplete="off" value={name}
+              onFocus={() => setSearchPresets(!subscriptionPresets.some(preset => preset.name === name))}
               onChange={event => { setName(event.currentTarget.value); setSearchPresets(true) }} />
+            {!item && <button type="button" className="contract-template-trigger" onClick={() => {
+              setSearchPresets(false)
+              setPickingPreset(true)
+            }}><Icon name="book" size={17}/>模板</button>}
+            {!!matchedPresets.length && <div className="contract-suggestions" role="group" aria-label="匹配的契约模板">
+              {matchedPresets.map(preset => <button type="button" key={preset.name}
+                onMouseDown={event => event.preventDefault()} onClick={() => applyPreset(preset)}>
+                <RecordIcon name={preset.icon} size={26}/>
+                <strong>{preset.name}</strong>
+                <PresetPrice preset={preset}/>
+              </button>)}
+            </div>}
           </div>
-          {!item && <section className="subscription-presets" aria-label="快捷预设">
-            <div className="subscription-preset-groups" role="tablist" aria-label="预设分类">
-              {subscriptionPresetGroups.map(group => <button key={group.id} type="button" role="tab"
-                aria-selected={presetGroup === group.id && !matchedPresets.length}
-                onClick={() => { triggerFeedback('select'); setPresetGroup(group.id); setSearchPresets(false) }}>{group.label}</button>)}
-            </div>
-            <div className="subscription-preset-list" role="group" aria-label="常见契约">
-              {visiblePresets.map(preset => {
-                const tag = presetPriceTag(preset)
-                return <button className="secondary-button" type="button" key={preset.name}
-                  aria-pressed={name.trim() === preset.name}
-                  onClick={() => applyPreset(preset)}>
-                  <IconBadge appearance={preset} size={18} />
-                  <span>{preset.name}</span>
-                  {tag && <small>{tag}</small>}
-                </button>
-              })}
-            </div>
-          </section>}
 
           {duplicate && <div className="duplicate-contract-hint" role="status">
             <span>已有同名契约「{duplicate.name}」</span>
@@ -802,22 +837,19 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
           </div>}
 
           <div className="subscription-amount-field">
-            <label className="field">
-              <span className="subscription-field-heading">
-                <span>每期金额</span>
-                {currency !== 'CNY' && cnyFen > 0 && <small>≈ {money(cnyFen).replace(/\.00$/, '')}</small>}
-              </span>
-              <input ref={amountInput} required inputMode="decimal" placeholder="0" value={amount}
-                onChange={event => { amountTouched.current = true; setAmount(event.currentTarget.value) }} />
-            </label>
+            <div className="subscription-field-heading full-field">
+              <label htmlFor={amountId}>每期金额</label>
+              {currency !== 'CNY' && <button type="button" className="contract-rate" aria-label="修改参考汇率" onClick={() => setFxOpen(true)}>
+                <span>{cnyFen > 0 ? '约 ' + money(cnyFen) : '汇率'}</span>
+                <Icon name="caret-right" size={12}/>
+              </button>}
+            </div>
+            <input id={amountId} ref={amountInput} required inputMode="decimal" placeholder="0" value={amount}
+              onChange={event => { amountTouched.current = true; setAmount(event.currentTarget.value) }} />
             <OptionField title="选择币种" aria-label="币种" columns={2} value={currency}
               options={currencies.map(code => ({ value: code, label: code, hint: currencyLabels[code] }))}
               onChange={next => { amountTouched.current = true; setCurrency(next as Currency) }} />
           </div>
-
-          {currency !== 'CNY' && <button type="button" className="contract-rate" onClick={() => setFxOpen(true)}>
-            外币汇率 · 1 {currency} ≈ ¥{getCnyRates()[currency]}<Icon name="caret-right" size={15} />
-          </button>}
 
           <PeriodPicker value={period} change={selectPeriod}/>
           <div className="contract-dates">
@@ -867,67 +899,70 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
         </button></footer>
       </form>
     </Sheet>
+    <DialogPresence>{pickingPreset && <PresetPicker select={applyPreset} close={() => setPickingPreset(false)}/>}</DialogPresence>
     <DialogPresence>{fxOpen && <ExchangeRates subscriptions={data.subscriptions} currency={currency} close={() => setFxOpen(false)} notify={notify} />}</DialogPresence>
     <DialogPresence>{pickingAppearance && <Sheet key="subscription-appearance" title="卡面与图标" busy={imageTask.busy}
       close={() => setPickingAppearance(false)}>
-      <div className={'sheet-scroll subscription-appearance' + (coverTab === 'icon' ? ' icon-library' : '')} onPaste={event => {
+      <div className="subscription-appearance" onPaste={event => {
         const file = Array.from(event.clipboardData.files).find(item => item.type.startsWith('image/'))
           ?? Array.from(event.clipboardData.items).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
         if (file || (event.target instanceof Element && event.target.closest('.subscription-cover-paste'))) event.preventDefault()
         if (file) { setCoverTab('cover'); attachCover(file) }
       }}>
-        <SwitchTabs label="卡面方式" options={{ icon: '图标', cover: '自定义封面' }} value={coverTab} onChange={setCoverTab}/>
-        {coverTab === 'cover' ? <section className="subscription-cover-picker"  aria-label="契约封面" data-dragging={coverDragging} onDragOver={event => {
-          if (!event.dataTransfer.types.includes('Files')) return
-          event.preventDefault()
-          setCoverDragging(true)
-        }} onDragLeave={event => {
-          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setCoverDragging(false)
-        }} onDrop={event => {
-          event.preventDefault()
-          setCoverDragging(false)
-          const files = Array.from(event.dataTransfer.files)
-          attachCover(files.find(file => file.type.startsWith('image/')) ?? files[0])
-        }}>
-          <div className="subscription-cover-target">
-            {imageId ? <button type="button" className="cover-adjust" onClick={() => adjust(imageId)}>
-              <StoredImage imageId={imageId} alt="" draggable={false} /><span className="subscription-cover-hint">调整封面</span>
-            </button> : <>
-              <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
-                contentEditable={!imageTask.busy} onBeforeInput={event => event.preventDefault()}
-                onInput={event => event.currentTarget.replaceChildren()} />
-              <div className="subscription-cover-actions subscription-cover-inline">
-                <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageTask.busy ? '处理中…' : '选图'}
-                  <input type="file" accept="image/*" aria-label="选图" disabled={imageTask.busy} onChange={pickCover} />
-                </label>
-                <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
-                  <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
-                </label>
-              </div>
-              <span className="subscription-cover-desktop-hint" aria-hidden="true">也可粘贴或拖入图片</span>
-            </>}
-          </div>
-          {imageId && <div className="subscription-cover-actions">
-            <label className="secondary-button upload-field"><Icon name="upload" size={16} />换图
-              <input type="file" accept="image/*" aria-label="换图" disabled={imageTask.busy} onChange={pickCover} />
-            </label>
-            <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
-              <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
-            </label>
-            <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
-              onClick={() => { replaceImage(undefined); imageTask.clearError() }}>清除封面</button>
-          </div>}
-          {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
-        </section>
-        : <IconPicker tabs brandFirst value={appearance.icon} onChange={icon => {
-          replaceImage(undefined)
-          setCustomAppearance({ icon })
-          setPickingAppearance(false)
-        }}/>}
+        <div className="sheet-scroll icon-library">
+          <SwitchTabs label="卡面方式" options={{ icon: '图标', cover: '自定义封面' }} value={coverTab} onChange={setCoverTab}/>
+          {coverTab === 'cover' ? <section className="subscription-cover-picker" aria-label="契约封面" data-dragging={coverDragging} onDragOver={event => {
+            if (!event.dataTransfer.types.includes('Files')) return
+            event.preventDefault()
+            setCoverDragging(true)
+          }} onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setCoverDragging(false)
+          }} onDrop={event => {
+            event.preventDefault()
+            setCoverDragging(false)
+            const files = Array.from(event.dataTransfer.files)
+            attachCover(files.find(file => file.type.startsWith('image/')) ?? files[0])
+          }}>
+            <div className="subscription-cover-target">
+              {imageId ? <button type="button" className="cover-adjust" onClick={() => adjust(imageId)}>
+                <StoredImage imageId={imageId} alt="" draggable={false} /><span className="subscription-cover-hint">调整封面</span>
+              </button> : <>
+                <div className="subscription-cover-paste" role="textbox" aria-label="粘贴图片" inputMode="none" spellCheck={false}
+                  contentEditable={!imageTask.busy} onBeforeInput={event => event.preventDefault()}
+                  onInput={event => event.currentTarget.replaceChildren()} />
+                <div className="subscription-cover-actions subscription-cover-inline">
+                  <label className="secondary-button upload-field"><Icon name="upload" size={16} />{imageTask.busy ? '处理中…' : '选图'}
+                    <input type="file" accept="image/*" aria-label="选图" disabled={imageTask.busy} onChange={pickCover} />
+                  </label>
+                  <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
+                    <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
+                  </label>
+                </div>
+                <span className="subscription-cover-desktop-hint" aria-hidden="true">也可粘贴或拖入图片</span>
+              </>}
+            </div>
+            {imageId && <div className="subscription-cover-actions">
+              <label className="secondary-button upload-field"><Icon name="upload" size={16} />换图
+                <input type="file" accept="image/*" aria-label="换图" disabled={imageTask.busy} onChange={pickCover} />
+              </label>
+              <label className="secondary-button upload-field"><RecordIcon name="camera" size={17} />拍照
+                <input type="file" accept="image/*" capture="environment" aria-label="拍照" disabled={imageTask.busy} onChange={pickCover} />
+              </label>
+              <button type="button" className="secondary-button danger-text" disabled={imageTask.busy}
+                onClick={() => { replaceImage(undefined); imageTask.clearError() }}>清除封面</button>
+            </div>}
+            {imageTask.error && <p className="form-error" role="alert">{imageTask.error}</p>}
+          </section>
+          : <IconPicker tabs brandFirst value={appearance.icon} onChange={icon => {
+            replaceImage(undefined)
+            setCustomAppearance({ icon })
+            setPickingAppearance(false)
+          }}/>}
+        </div>
+        {coverTab === 'cover' && <footer className="sheet-footer">
+          <button type="button" className="primary-button" disabled={imageTask.busy} onClick={() => setPickingAppearance(false)}>完成</button>
+        </footer>}
       </div>
-      {coverTab === 'cover' && <footer className="sheet-footer">
-        <button type="button" className="primary-button" disabled={imageTask.busy} onClick={() => setPickingAppearance(false)}>完成</button>
-      </footer>}
     </Sheet>}</DialogPresence>
     <DialogPresence>{confirmDiscard && <Confirm key="subscription-discard" title="放弃未保存的修改？"
       description="已修改的内容不会被保存。"

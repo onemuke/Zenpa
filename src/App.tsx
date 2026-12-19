@@ -24,8 +24,10 @@ import { triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
 import { skipStartupEnabled, usePrivacyMode } from './native/preferences'
+import { checkForUpdate, dismissedUpdateVersion, shouldAutoCheckUpdate, type ReleaseUpdate } from './native/update'
 import { QuickBillEdit } from './ui/QuickBillEdit'
 import { Startup } from './ui/Startup'
+import { UpdateDialog } from './ui/UpdateDialog'
 import { EntryTemplateSheet } from './pages/EntryChoices'
 import { BillEditor } from './pages/BillEditor'
 import type { BillEditorPreset } from './pages/BillEditor'
@@ -163,6 +165,9 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const movedBill = useRef<{ undoId: string; id: string; date: string } | undefined>(undefined)
   const ledgerScroll = useRef(0)
   const [ledgerSession, setLedgerSession] = useState(0)
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseUpdate>()
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
+  const autoCheckedUpdate = useRef(false)
   const ready = !!data
 
   useLayoutEffect(() => {
@@ -220,6 +225,23 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     const timer = window.setTimeout(() => { void writeAutoBackup() }, 3000)
     return () => window.clearTimeout(timer)
   }, [data, workspace, startupActive])
+
+  useEffect(() => {
+    if (!ready || startupActive || autoCheckedUpdate.current || !shouldAutoCheckUpdate()) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      if (autoCheckedUpdate.current) return
+      autoCheckedUpdate.current = true
+      void checkForUpdate().then(result => {
+        if (!active || result.status !== 'available') return
+        setAvailableUpdate(result.update)
+        if (dismissedUpdateVersion() !== result.update.version) {
+          setUpdateDialogOpen(true)
+        }
+      })
+    }, 2500)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [ready, startupActive])
 
   const subscriptions = data?.subscriptions
   const settings = data?.settings
@@ -462,6 +484,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
           return
         }
         if (!active) triggerFeedback('select')
+        if (hasNotices) setNotificationContract(undefined)
         if (!active || hasNotices) navigate(id, undefined, hasNotices)
       }}>
       <span className="nav-icon">
@@ -505,6 +528,10 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   }), [openEditor, quickAction.busy, highlight?.id, repeat, remove])
 
   const editBill = useCallback((bill: Bill) => openEditor({ bill }), [openEditor])
+  const openUpdate = useCallback((update: ReleaseUpdate) => {
+    setAvailableUpdate(update)
+    setUpdateDialogOpen(true)
+  }, [])
   const openLedger = useCallback(() => navigate('ledger'), [navigate])
   const recordReminder = useCallback(({ id, dueDate, type, categoryId, accountId, amountFen, note, title }: DueReminder) => openEditor({
     preset: { scheduleId: id, date: dueDate, type, categoryId, accountId, amountFen, note: note || title },
@@ -553,7 +580,8 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={openLedger} />
+                <Profile data={data} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                  availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />
               </div>}
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
@@ -568,7 +596,8 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month, type: 'expense' }}
                   back={openLedger} editBill={editBill} />}
-                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger} />}
+                {page === 'profile' && profile && <Profile data={data} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                  availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />}
               </m.div>}
             </Suspense>
           )}
@@ -636,6 +665,8 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
           openEditor({ bill })
         }} />}</DialogPresence>
       </Suspense>
+      <DialogPresence>{updateDialogOpen && availableUpdate && <UpdateDialog key={availableUpdate.version}
+        update={availableUpdate} close={() => setUpdateDialogOpen(false)} />}</DialogPresence>
       <DialogPresence settlement={highlight?.settlement}>{data && editor && <BillEditor key={editor.session} bookId={book.id} data={data} bill={editor.bill} date={editor.date ?? today}
         preset={editor.preset} close={() => setEditor(null)} saved={saved} notify={notify} />}</DialogPresence>
       </BillToastTarget.Provider>

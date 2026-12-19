@@ -40,9 +40,10 @@ const currencySymbols: Partial<Record<Currency, string>> = {
   CNY: '¥', USD: '$', EUR: '€', GBP: '£', HKD: 'HK$', JPY: 'JP¥', TRY: '₺',
 }
 
+// ExchangeRate-API · 2026-12-19 · https://open.er-api.com/v6/latest/CNY
 export const defaultCnyRates: Record<Currency, number> = {
-  CNY: 1, USD: 7.12, HKD: 0.91, EUR: 8.23, JPY: 0.047, GBP: 9.48,
-  TWD: 0.23, SGD: 5.48, CAD: 5.13, AUD: 4.65, KRW: 0.0051, TRY: 0.17,
+  CNY: 1, USD: 6.71033, HKD: 0.856421, EUR: 7.17021, JPY: 0.041484, GBP: 8.5692,
+  TWD: 0.2029, SGD: 5.1552, CAD: 4.65062, AUD: 4.33015, KRW: 0.005007, TRY: 0.1304,
 }
 
 const fxKey = 'zenpa:fx-rates'

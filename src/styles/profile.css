@@ -26,6 +26,9 @@
   background: var(--p4-bars) left bottom / 100% 4px no-repeat, var(--ink);
   color: white; transform: rotate(-3deg); font-variant-numeric: tabular-nums;
 }
+.about-update-button {
+  margin-top: 14px; min-width: 148px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
 [data-profile-section] .sheet-heading { background: var(--p4-check) 0 0 / 16px 16px, var(--ink); color: var(--yellow); }
 [data-profile-section] .sheet-heading h2 { transform: skewX(-7deg); font-weight: 900; }
 [data-profile-section] .sheet-heading button { color: var(--ink); background: white; }

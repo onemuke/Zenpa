@@ -20,6 +20,7 @@ import { getAutoBackupState, listAutoBackups, observeAutoBackup, readAutoBackupF
 import { exportBinaryFile, exportTextFile } from '../native/file-export'
 import { notificationsEnabled, notificationPermissionEvent, requestZenpaNotifications } from '../native/notifications'
 import { setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/preferences'
+import { checkForUpdate, type ReleaseUpdate } from '../native/update'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, SubHeader, useAction } from '../ui/controls'
@@ -45,15 +46,16 @@ const sectionGroups = [
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
-export function Profile({ data, today, section, navigate, notify, openLedger }: {
+export function Profile({ data, today, section, navigate, notify, openLedger, availableUpdate, onOpenUpdate }: {
   data: Snapshot; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
-  notify: (value: string) => void; openLedger?: () => void
+  notify: (value: string, undoId?: string, failed?: boolean) => void; openLedger?: () => void
+  availableUpdate?: ReleaseUpdate; onOpenUpdate?: (update: ReleaseUpdate) => void
 }) {
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup data={data} back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
   if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} openLedger={openLedger} />
-  if (section === 'about') return <About back={() => navigate()} />
+  if (section === 'about') return <About back={() => navigate()} notify={notify} availableUpdate={availableUpdate} onOpenUpdate={onOpenUpdate} />
   if (section === 'reminders') return <Reminders data={data} today={today} back={() => navigate()} notify={notify} />
   if (section === 'settings') return <Settings data={data} back={() => navigate()} notify={notify} />
 
@@ -86,6 +88,7 @@ export function Profile({ data, today, section, navigate, notify, openLedger }: 
             <span className="record-icon"><Icon name={icon} /></span>
             <span className="row-copy"><strong>{name}</strong></span>
             {id === 'reminders' && enabledCount > 0 && <small className="reminder-count">{enabledCount} 项开启</small>}
+            {id === 'about' && availableUpdate && <small className="reminder-count">有新版本</small>}
             <Icon name="caret-right" size={16} className="row-chevron" />
           </button>)}
         </section>
@@ -257,7 +260,35 @@ function Backup({ data, back, notify, importCsv }: { data: Snapshot; back: () =>
   )
 }
 
-function About({ back }: { back: () => void }) {
+function About({ back, notify, availableUpdate, onOpenUpdate }: {
+  back: () => void
+  notify: (value: string, undoId?: string, failed?: boolean) => void
+  availableUpdate?: ReleaseUpdate
+  onOpenUpdate?: (update: ReleaseUpdate) => void
+}) {
+  const [checking, setChecking] = useState(false)
+
+  async function handleCheck() {
+    if (availableUpdate && onOpenUpdate) {
+      onOpenUpdate(availableUpdate)
+      return
+    }
+    if (checking) return
+    setChecking(true)
+    try {
+      const result = await checkForUpdate()
+      if (result.status === 'available') {
+        onOpenUpdate?.(result.update)
+      } else if (result.status === 'latest') {
+        notify('已是最新版本')
+      } else {
+        notify('暂时无法检查更新，请稍后重试', undefined, true)
+      }
+    } finally {
+      setChecking(false)
+    }
+  }
+
   return <>
     <SubHeader title="关于钱波" back={back} />
     <section className="about-zenpa">
@@ -268,6 +299,11 @@ function About({ back }: { back: () => void }) {
       <h2>钱波</h2>
       <p>感受金钱的电波</p>
       <div className="about-version">v{APP_VERSION}</div>
+      <button type="button"
+        className={availableUpdate ? 'primary-button about-update-button' : 'secondary-button about-update-button'}
+        disabled={checking} onClick={() => void handleCheck()}>
+        {checking ? '检查中…' : availableUpdate ? `发现新版本 v${availableUpdate.version}` : '检查更新'}
+      </button>
     </section>
   </>
 }

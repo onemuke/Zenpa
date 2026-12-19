@@ -66,6 +66,20 @@
 .field > input::placeholder, .search-field input::placeholder { color: #727368; }
 .form-error { color: #912b24; background: #fff0ed; border-radius: 10px; padding: 9px 10px; font-size: .875rem; overflow-wrap: anywhere; }
 .confirm-body { display: grid; gap: 10px; padding-block: 18px; line-height: 1.55; overflow-wrap: anywhere; }
+.update-dialog-body { gap: 12px; }
+.update-version-compare {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-self: start;
+  padding: 5px 10px; background: var(--yellow-soft); border: var(--outline); font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.update-notes {
+  white-space: pre-wrap; max-height: 36dvh; overflow-y: auto; padding: 10px 12px;
+  background: #fffdf4; border: 1px solid var(--border); font-size: .9rem; line-height: 1.6;
+}
+.update-page-link {
+  justify-self: start; min-height: 44px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); font-size: .875rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px;
+}
 .payment-context { display: grid; gap: 3px; padding: 12px; border-radius: 11px; background: #f8f6e9; overflow-wrap: anywhere; }
 .payment-context span { color: var(--muted); font-size: .875rem; }
 

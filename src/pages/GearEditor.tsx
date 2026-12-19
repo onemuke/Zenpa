@@ -180,7 +180,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
           event.preventDefault()
           attachImage(files.find(file => file.type.startsWith('image/')) ?? files[0])
         }}>
-        <div className="sheet-scroll gear-fields">
+        <div className="sheet-scroll gear-fields" data-computer-entry={canPickFromBills && kind === 'computer' && !purchaseBill || undefined}>
           {action ? <div className="gear-action-title">
             <strong>{name}</strong>
             {!!bundled && <p>{bundled} 件配件将随整机一起{action === 'sold' ? '出售' : '淘汰'}</p>}
