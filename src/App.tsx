@@ -153,6 +153,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
   const editorSequence = useRef(0)
   const { reduced } = useAnimationPreference()
   const [calendarDate, setCalendarDate] = useState('')
+  const [notificationContract, setNotificationContract] = useState<string>()
   const [reminderJump, setReminderJump] = useState(0)
   const [toastTarget, setToastTarget] = useState<HTMLDivElement | null>(null)
   const [toast, setToast] = useState<{ text: string; undoId?: string; failed?: boolean; posted?: boolean; exitHint?: boolean }>()
@@ -291,6 +292,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
       setPage(target)
       setProfile(section)
       setProfileBudgetMonth(target === 'budgets' && page === 'profile' ? today.slice(0, 7) : undefined)
+      if (!reminders) setNotificationContract(undefined)
       setReminderJump(value => reminders ? value + 1 : 0)
     })
   })
@@ -325,17 +327,18 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
     return () => { void listener.then(handle => handle.remove()) }
   }, [])
 
-  const onNotification = useEffectEvent((route: unknown) => {
+  const onNotification = useEffectEvent((route: unknown, subscriptionId?: string) => {
     if (route !== 'ledger' && route !== 'subscriptions') return
     setSearchOpen(false)
     setEditor(null)
     setQuickEdit(undefined)
     setTemplateOpen(false)
+    setNotificationContract(subscriptionId)
     navigate(route, undefined, route === 'subscriptions')
   })
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
-    const listener = LocalNotifications.addListener('localNotificationActionPerformed', event => onNotification(event.notification.extra?.route))
+    const listener = LocalNotifications.addListener('localNotificationActionPerformed', event => onNotification(event.notification.extra?.route, event.notification.extra?.subscriptionId))
     return () => { void listener.then(handle => handle.remove()).catch(() => {}) }
   }, [])
 
@@ -539,7 +542,7 @@ function BookApp({ workspace, mode, startupActive, ledgerRef, finish }: { worksp
               {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
-                <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notify={notify}
+                <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notificationId={notificationContract} notify={notify}
                   recorded={recorded} editBill={editBill} />
               </div>}
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"

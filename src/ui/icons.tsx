@@ -157,7 +157,7 @@ export function CategoryBadge({ category, type, ...props }: {
   return <IconBadge appearance={category} fallback={categoryIconFallback(category?.type ?? type)} {...props} />
 }
 
-export function IconPicker({ value, onChange, color, tabs }: { tabs?: boolean; value: string; onChange: (value: RecordIconId) => void; color?: IconColor }) {
+export function IconPicker({ value, onChange, color, tabs, brandFirst }: { brandFirst?: boolean; tabs?: boolean; value: string; onChange: (value: RecordIconId) => void; color?: IconColor }) {
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState<IconGroup | 'all'>('all')
   const terms = search.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean)
@@ -174,7 +174,7 @@ export function IconPicker({ value, onChange, color, tabs }: { tabs?: boolean; v
           onChange={event => setSearch(event.currentTarget.value)} />
       </label>
       {tabs ? <div className="icon-group-tabs" role="group" aria-label="图标分组">
-        {(['all', ...Object.keys(iconGroups)] as (IconGroup | 'all')[]).map(key =>
+        {(['all', ...(brandFirst ? ['brand', ...Object.keys(iconGroups).filter(k => k !== 'brand')] : Object.keys(iconGroups))] as (IconGroup | 'all')[]).map(key =>
           <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(key)}>
             {key === 'all' ? '全部' : iconGroups[key]}
           </button>)}

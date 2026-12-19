@@ -1,9 +1,10 @@
+import { PeriodPicker } from './ContractPayments'
 import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { useEffect, useState } from 'react'
 import { gearGroups, gearMetrics } from '../data/gear'
 import { searchKey } from '../data/global-search'
-import { periodLabels, periods, type Period, type Snapshot, type Template } from '../data/model'
+import { type Period, type Snapshot, type Template } from '../data/model'
 import { templateIcon, type EntryLink } from '../data/quick-entry'
 import { upcomingTickets } from '../data/subscriptions'
 import { Empty, Sheet } from '../ui/controls'
@@ -126,10 +127,7 @@ export function ContractChoices({ data, today, select, close, direct, categoryId
           <button type="button" className="secondary-button" onClick={() => select({ type: 'renew', subscription: duplicate })}>使用已有</button>
         </div>}
         <div className="field">扣费周期
-          <div className="subscription-periods" role="group" aria-label="扣费周期">
-            {periods.map(value => <button key={value} type="button" aria-pressed={value === period}
-              onClick={() => setPeriod(value)}>{periodLabels[value]}</button>)}
-          </div>
+          <PeriodPicker value={period} change={setPeriod}/>
         </div>
       </div>
       <footer className="sheet-footer">
@@ -138,15 +136,13 @@ export function ContractChoices({ data, today, select, close, direct, categoryId
       </footer>
     </form> : <>
       <div className="sheet-scroll entry-choice">
-        {tickets.map(({ subscription, amountFen, due }) => {
-          const paid = !due && data.renewals.some(row => row.subscriptionId === subscription.id &&
-            (row.paidDate === today || row.dueDate.startsWith(today.slice(0, 7)) && subscription.nextRenewalDate.slice(0, 7) > today.slice(0, 7)))
-          return <button key={subscription.id} type="button" className="record-row" disabled={paid}
+        {tickets.map(({ subscription, due }) => {
+          return <button key={subscription.id} type="button" className="record-row"
             onClick={() => select({ type: 'renew', subscription })}>
             <IconBadge appearance={subscription} />
             <span className="row-copy"><strong>{subscription.name}</strong>
-              <small>{paid ? '已扣 · 下次 ' : due ? '待扣 · ' : '提前扣款 · '}{subscription.nextRenewalDate}</small></span>
-            <b>{money(amountFen)}</b><Icon name="caret-right" size={15} />
+              <small>{due ? '待扣 · ' : '提前扣款 · '}{subscription.nextRenewalDate}</small></span>
+            <b>{money(subscription.amountMinor,subscription.currency)}</b><Icon name="caret-right" size={15} />
           </button>
         })}
         <button className="primary-button" type="button" onClick={() => setCreating(true)}><Icon name="plus" />新增契约</button>

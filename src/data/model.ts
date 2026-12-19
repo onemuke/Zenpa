@@ -16,9 +16,14 @@ export type AccountType = typeof accountTypes[number]
 export const accountTypeLabels: Record<AccountType, string> = {
   cash: '现金', bank: '银行卡', wechat: '微信钱包', alipay: '支付宝', wallet: '电子钱包', credit: '信用卡', other: '自定义',
 }
-export const periods = ['30d', 1, 3, 6, 12] as const
-export type Period = typeof periods[number]
-export const periodLabels: Record<Period, string> = { '30d': '30天', 1: '月付', 3: '季付', 6: '半年', 12: '年付' }
+export const periods = [1, 3, 6, 12] as const
+export type Period = typeof periods[number] | `${number}d`
+export function validPeriod(value: unknown): value is Period {
+  return periods.some(period => period === value) || typeof value === 'string' && /^[1-9]\d{0,3}d$/.test(value)
+}
+export function periodLabel(value: Period) {
+  return typeof value === 'string' ? value.slice(0, -1) + '天' : ({ 1: '每月', 3: '每季', 6: '半年', 12: '每年' })[value]
+}
 export const statuses = ['active', 'paused', 'cancelled'] as const
 export type SubscriptionStatus = typeof statuses[number]
 export const statusLabels: Record<SubscriptionStatus, string> = {
@@ -175,6 +180,7 @@ export interface Subscription extends IconAppearance {
   amountMinor: number
   currency: Currency
   period: Period
+  stoppedAt?: string
   startedAt?: string
   nextRenewalDate: string
   renewalDay: number
@@ -193,6 +199,7 @@ export type SubscriptionInput = Omit<Subscription, 'id' | 'renewalDay'> & { rene
 
 // A confirmed cycle stays recorded even if its bill is deleted.
 export interface Renewal {
+  originalSource?: Exclude<Bill['source'], 'subscription'>
   id: string
   subscriptionId: string
   dueDate: string

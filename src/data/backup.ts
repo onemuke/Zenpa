@@ -2,7 +2,7 @@ import { remainingPeriods } from './subscriptions'
 import { defaultHome, isHomePreferences } from './home-preferences'
 import {
   itemOf, APP_VERSION, SCHEMA_VERSION, accountTypes, accountTypeLabels, billSources, billTypes, billTypeLabels,
-  currencies, defaultGearCategories, gearStatuses, periods, statuses,
+  currencies, defaultGearCategories, gearStatuses, validPeriod, statuses,
 } from './model'
 import type { Account, Bill, Budget, Category, GearCategory, GearItem, MonthlyReminder, Renewal, Snapshot, Subscription, Tag, Template, Transfer, WorkspaceBackup } from './model'
 import { ICON_LIBRARY, isIconColor, isRecordIcon } from './icon-catalog'
@@ -86,7 +86,7 @@ function isBill(row: unknown): row is Bill {
     && member(billSources, row.source) && nonempty(row.accountId) && nonempty(row.categoryId)
     && validDate(row.date) && timestamp(row.createdAt) && typeof row.note === 'string'
     && validImage(row)
-    && (row.templateId === undefined || (row.source === 'manual' && nonempty(row.templateId)))
+    && (row.templateId === undefined || ((row.source === 'manual' || row.source === 'subscription') && nonempty(row.templateId)))
     && (row.source === 'subscription' ? nonempty(row.subscriptionId) && row.type === 'expense' : row.subscriptionId === undefined)
     && (row.tagIds === undefined || (Array.isArray(row.tagIds) && row.tagIds.every(nonempty)))
     && (row.excludeBudget === undefined || typeof row.excludeBudget === 'boolean')
@@ -120,7 +120,8 @@ function isGearItem(row: unknown): row is GearItem {
 
 function isSubscription(row: unknown): row is Subscription {
   return object(row) && validCover(row) && nonempty(row.id) && nonempty(row.name) && icon(row.icon) && validAppearance(row) && amount(row.amountMinor)
-    && member(currencies, row.currency) && member(periods, row.period) && member(statuses, row.status)
+    && member(currencies, row.currency) && validPeriod(row.period)
+    && (row.stoppedAt === undefined || validDate(row.stoppedAt)) && member(statuses, row.status)
     && (row.startedAt === undefined || validDate(row.startedAt))
     && (row.endDate === undefined || validDate(row.endDate))
     && validDate(row.nextRenewalDate) && integer(row.renewalDay, 1, 31)
@@ -133,6 +134,7 @@ function isSubscription(row: unknown): row is Subscription {
 
 function isRenewal(row: unknown): row is Renewal {
   return object(row) && nonempty(row.id) && nonempty(row.subscriptionId)
+    && (row.originalSource === undefined || member(['manual', 'import', 'recognition'], row.originalSource))
     && validDate(row.dueDate) && validDate(row.paidDate) && amount(row.amountFen)
 }
 
@@ -270,8 +272,7 @@ function readSnapshotData(data: Record<string, unknown>): Snapshot {
     if (byCategory.get(bill.categoryId)?.type !== bill.type || !accountIds.has(bill.accountId)) {
       throw new Error('备份中的账单关联了无效分类或账户')
     }
-    if (bill.subscriptionId && bySubscription.has(bill.subscriptionId)
-      && byRenewal.get(bill.id)?.subscriptionId !== bill.subscriptionId) {
+    if (bill.subscriptionId && byRenewal.get(bill.id)?.subscriptionId !== bill.subscriptionId) {
       throw new Error('备份中的契约账单缺少续费记录')
     }
   }

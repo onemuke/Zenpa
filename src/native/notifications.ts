@@ -74,7 +74,7 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
     plan.push({
       id: notificationId(3, bookId + ':' + item.id, used),
       title: '契约到期提醒', body: '「' + item.name + '」' + (daysLeft ? '将在 ' + daysLeft + ' 天后扣款' : '今天扣款'),
-      schedule: { at: at(day, '09:30') }, extra: { route: 'subscriptions' },
+      schedule: { at: at(day, '09:30') }, extra: { route: 'subscriptions', subscriptionId: item.id },
     })
   }
   return plan
@@ -98,7 +98,7 @@ export function syncZenpaNotifications(plan: PlannedNotification[]) {
     const now = new Date()
     const saved = new Map(notifications.map(row => [row.id, row.extra?.signature]))
     const desired = new Map(plan.map(({ nextMonth, ...notification }) => {
-      const sign = () => JSON.stringify([notification.title, notification.body, notification.schedule, exact])
+      const sign = () => JSON.stringify([notification.title, notification.body, notification.schedule, notification.extra, exact])
       if (nextMonth && notification.schedule?.at && notification.schedule.at <= now && saved.get(notification.id) !== sign()) {
         notification.schedule = { at: nextMonth }
       }

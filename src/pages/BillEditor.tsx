@@ -1,3 +1,4 @@
+import { BillContract } from './ContractPayments'
 import { useDisplayMoney } from '../native/preferences'
 import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +10,7 @@ import { dueReminderDate, pendingMonth } from '../data/reminders'
 import { gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { useImagePicker } from '../ui/StoredImage'
-import { MAIN_BOOK_ID, periodLabels, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
+import { MAIN_BOOK_ID, periodLabel, type Bill, type Category, type MonthlyReminder, type Snapshot, type Template } from '../data/model'
 import { appendAmountKey, commonAmounts, entryFrom, entryNoteHistory, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, suggestEntryNotes, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import type { AmountAction } from '../ui/AmountKeys'
@@ -136,13 +137,15 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
   const hasSuggestions = suggestions.length > 0
   const quickAmounts = expression ? [] : amounts
   const hasQuickAmounts = !!(category && !noteFocused && !bill && !link && quickAmounts.length > 0)
-  const hasTabs = !!(category && !noteFocused && (showExcludeBudget || (balance !== undefined && !bill)
+  const savedContract = bill?.subscriptionId && data.subscriptions.find(s => s.id === bill.subscriptionId)
+  const canLinkBill = bill && type === 'expense' && !gearDirection && data.subscriptions.length > 0
+  const hasTabs = !!(category && !noteFocused && (canLinkBill || showExcludeBudget || (balance !== undefined && !bill)
     || (!bill && (link || gearChoice || showContracts || isSale(category) || schedules.length > 0))))
   const linkLabel = link?.type === 'schedule' ? (month === today.slice(0, 7) ? '本月' : month) + ' · ' + link.schedule.title
     : link?.type === 'purchase' ? '入库 · ' + link.gear.name
     : link?.type === 'sale' ? '出售 · ' + link.gear.name
     : link?.type === 'renew' ? '扣款 · ' + link.subscription.name + ' · ' + link.subscription.nextRenewalDate
-    : link?.type === 'subscribe' ? '新增 · ' + link.name + ' · ' + periodLabels[link.period] : ''
+    : link?.type === 'subscribe' ? '新增 · ' + link.name + ' · ' + periodLabel(link.period) : ''
   const revealProject = useCallback((button: HTMLButtonElement | null) => {
     button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [])
@@ -270,7 +273,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       setCategoryId(row.categoryId)
       setAccountId(row.accountId)
       setNote([row.name, row.note].filter(Boolean).join(' · ').slice(0, 200))
-      prefill(toCnyFen(row.amountMinor, row.currency))
+      if (!expression || (link?.type === 'renew' && replaceAmount)) prefill(toCnyFen(row.amountMinor, row.currency))
     } else if (next.type === 'subscribe') {
       setNote(next.name)
     } else if (next.type === 'sale') {
@@ -488,6 +491,10 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
             autoFocusAmount={!!bill || !!preset}
             onFocusAmount={focusAmount}
             tabs={hasTabs && <div key={'tabs-' + category.id} className="editor-tabs" role="group" aria-label="记账附加项">
+              {canLinkBill && <button type="button" className="editor-tab editor-tab-contract" onClick={() => {
+                if (changed) setToast({ text: '请先保存账单修改' })
+                else setPanel('contract')
+              }}><Icon name="receipt" size={14}/><span>{savedContract ? '契约 · ' + savedContract.name : '关联契约'}</span></button>}
               {!bill && (link ? <div className="editor-tab editor-tab-group" data-kind={link.type}>
                 {link.type === 'schedule' ? <span className="editor-tab-main"><Icon name="check-circle" size={14} active /><span>{linkLabel}</span></span>
                   : <button type="button" className="editor-tab-main"
@@ -579,7 +586,9 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
       {panel === 'templates' && <EntryTemplateSheet key="templates" close={closePanel} templates={quickTemplates}
         data={data} busy={task.busy || imageTask.busy} select={saveQuickTemplate} />}
       {panel === 'sale' && <SaleChoices key="sale" data={data} today={today} select={selectLink} close={closePanel} direct={unlink} />}
-      {panel === 'contract' && category && <ContractChoices key="contract" data={data} today={today} note={note}
+      {panel === 'contract' && bill && <BillContract key="bill-link" data={data} bill={bill} close={closePanel}
+        done={() => { close(); notify('已更新缴费记录') }}/>}
+      {panel === 'contract' && !bill && category && <ContractChoices key="contract" data={data} today={today} note={note}
         categoryId={isService(category) ? undefined : category.id} initial={link?.type === 'subscribe' ? link : undefined}
         select={selectLink} close={closePanel} direct={unlink} />}
       {panel === 'gear' && gearChoice && <GearEditor key="purchase" data={data} today={today} kind={gearChoice} close={closePanel}
@@ -604,7 +613,7 @@ export function BillEditor({ bookId, data, bill, preset, date: initialDate, clos
     <DialogPresence>{bill && panel === 'delete' && <Confirm key="bill-delete" title="删除这笔账单？"
       description={<>
         <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, money(bill.amountFen)].filter(Boolean).join(' · ')}</strong>
-        {data.renewals.some(row => row.id === bill.id) && <span className="editor-renewal-note">续费记录会保留。</span>}
+        {data.renewals.some(row => row.id === bill.id) && <span className="editor-renewal-note">缴费记录会保留。</span>}
       </>}
       actionLabel="删除账单" close={() => setPanel(undefined)}
       action={async () => {
