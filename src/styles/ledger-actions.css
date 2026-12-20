@@ -87,49 +87,21 @@
 }
 .swipe-repeat-mark > span { font-size: .8em; }
 .ledger-swipe-actions button:active { translate: 2px 2px; box-shadow: none; }
-.ledger-swipe[data-bill-highlight] .ledger-swipe-face::after {
-  content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-4deg);
-  background: linear-gradient(115deg, #fff19a, var(--yellow) 65%, #fff9b3);
-  animation: highlight-bill 275ms 200ms ease-out both;
-}
-@keyframes highlight-bill {
-  from { transform: translateX(-100%) skewX(-4deg); }
-  34%, 56% { transform: translateX(0) skewX(-4deg); opacity: 1; }
-  to { opacity: 0; }
-}
 .toast-anchor[data-posted]:not([data-secondary]) { bottom: calc(var(--bottom-nav-clearance) - 14px); }
 .toast-anchor[data-posted] .toast {
   padding-block: 3px;
   font-weight: 900;
 }
-.toast-anchor[data-posted] .toast::before { box-shadow: 3px 3px #ff3b9a, 5px 5px var(--ink); }
-.toast-anchor[data-posted] .toast > svg { width: 22px; height: 22px; color: var(--yellow); }
-.toast-anchor[data-stamping] .toast { animation: stamp-in 280ms 190ms ease-out backwards; }
-.toast-anchor[data-stamping] .toast > svg { animation: star-hit 185ms 280ms ease-out backwards; }
-@keyframes stamp-in {
-  from { opacity: 0; transform: translateY(-28px) scale(1.6) rotate(-12deg); }
-  38% { opacity: 1; transform: translateY(3px) scale(1.06, .84) rotate(3deg); }
-  65% { transform: translateY(-4px) scale(1.06) rotate(-3deg); }
-  85% { transform: scale(.98) rotate(1deg); }
+.toast-anchor[data-posted] .toast::before { background: var(--ink); }
+.toast-anchor[data-posted] .toast > svg { width: 18px; height: 18px; color: var(--yellow); }
+.toast-anchor[data-stamping] .toast { animation: posted-fade 140ms 500ms ease-out backwards; }
+@keyframes posted-fade {
+  from { visibility: hidden; opacity: 0; }
+  to { visibility: visible; opacity: 1; }
 }
-.ledger-swipe[data-bill-highlight] {
-  scroll-margin-block: calc(var(--safe-top) + 8px) calc(var(--bottom-nav-clearance) + 42px);
-}
-.ledger-swipe[data-bill-highlight] .ledger-row-main > * {
-  pointer-events: none;
-  animation: row-hit 245ms 190ms var(--motion-ease) backwards;
-}
-@keyframes row-hit { from { transform: translateX(-24px); opacity: 0; } 64% { transform: translateX(4px); opacity: 1; } }
-.ledger-swipe[data-bill-highlight] .row-money > bdi {
-  pointer-events: none;
-  transform-origin: right center; animation: amount-pop 215ms 265ms ease-out;
-}
-@keyframes amount-pop {
-  35% { translate: 0 -4px; scale: 1.09; }
-  70% { translate: 0 1px; scale: 1.03 .95; }
-}
-.ledger-total-income .ledger-total-amount[data-refreshed] { animation: income-rise 270ms 150ms var(--motion-ease); }
-.ledger-total-expense .ledger-total-amount[data-refreshed] { animation: expense-hit 270ms 150ms var(--motion-ease); }
+
+.ledger-total-income .ledger-total-amount[data-refreshed] { animation: income-rise 270ms 310ms var(--motion-ease); }
+.ledger-total-expense .ledger-total-amount[data-refreshed] { animation: expense-hit 270ms 310ms var(--motion-ease); }
 @keyframes income-rise {
   42% { scale: 1.07; translate: 0 -14%; }
 }
@@ -137,7 +109,55 @@
   30% { translate: 0 -9%; }
   52% { scale: 1.06 .9; translate: 0 9%; }
 }
-:root[data-reduced-motion="true"] .ledger-swipe[data-bill-highlight] .ledger-swipe-face::after { background: var(--yellow); }
+.ledger-page:has([data-bill-highlight]) .news-track { animation-play-state: paused; }
+.ledger-swipe[data-bill-highlight] {
+  scroll-margin-block: calc(var(--safe-top) + 8px) calc(var(--bottom-nav-clearance) + 42px);
+  z-index: 4;
+}
+:root[data-reduced-motion="false"] .bill-day-rows:has(> [data-bill-highlight]) {
+  position: relative; z-index: 4; overflow: visible;
+}
+.bill-day-rows:has(> [data-bill-highlight]) > .ledger-swipe:not([data-bill-highlight]) { overflow: clip; }
+/* 整张票在 190ms 拍下，短暂停住，再把视线交给顶部总额。 */
+.ledger-swipe[data-bill-highlight] .ledger-swipe-face {
+  animation: bill-land 340ms 50ms backwards;
+}
+@keyframes bill-land {
+  from { opacity: 0; transform: translateY(-38px) rotate(-5deg) scale(1.04, 1.45); }
+  17% { opacity: 1; transform: translateY(-26px) rotate(-3deg) scale(1.04, 1.34); animation-timing-function: ease-in; }
+  41%, 52% { transform: translateY(4px) scale(1.025, .84); }
+  72% { transform: translateY(-3px) rotate(-.6deg) scale(1.012, 1.09); }
+  88% { transform: translateY(1px) scaleY(.97); }
+  to { transform: none; }
+}
+:root[data-reduced-motion="false"] .ledger-swipe[data-bill-highlight]::after {
+  content: ""; position: absolute; z-index: -1; inset: -52px -12px; pointer-events: none;
+  background: url('../assets/bill-impact.svg') center / 100% 100% no-repeat;
+  animation: bill-impact 210ms 185ms both;
+}
+@keyframes bill-impact {
+  from { opacity: 0; transform: scale(.84, .55); }
+  16%, 48% { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.04, 1.18); }
+}
+.ledger-swipe[data-bill-highlight] .row-money { position: relative; isolation: isolate; }
+.ledger-swipe[data-bill-highlight] .ledger-swipe-face::after,
+.ledger-swipe[data-bill-highlight] .row-money::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  animation: bill-highlight 880ms both;
+}
+.ledger-swipe[data-bill-highlight] .ledger-swipe-face::after {
+  inset: 0 -2px;
+  box-shadow: 0 0 0 3px var(--ink), 3px 5px 0 2px var(--ink);
+  background: linear-gradient(110deg, #ffffff7a, transparent 70%), var(--bill-color);
+}
+.ledger-swipe[data-bill-highlight] .row-money::before {
+  inset: 6px -7px 6px -5px; transform: skewX(-10deg); background: var(--ink);
+}
+@keyframes bill-highlight {
+  0%, 62% { opacity: 1; }
+  100% { opacity: 0; }
+}
 :root[data-reduced-motion="true"] .ledger-swipe-face,
 :root[data-reduced-motion="true"] .ledger-swipe-actions { transition: none; }
 .quick-bill-edit { display: grid; gap: 12px; background: var(--yellow-soft); }

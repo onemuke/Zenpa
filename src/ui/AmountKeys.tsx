@@ -59,8 +59,7 @@ export const AmountKeys = memo(function AmountKeys({ press, busy, canComplete, d
           <path d="M2 16 14 3 38 2 34 26 13 28Z" fill="white" />
           <path d="M18 9 28 20M29 9 17 21" stroke="currentColor" strokeWidth="4" />
         </svg>
-        : key === 'Enter' ? <><span>{calculate ? '=' : '完成'}</span><Spark className="editor-complete-spark" />
-          <i className="key-burst" aria-hidden="true"><Spark /><Spark /><Spark /><Spark /><Spark /><Spark /></i></>
+        : key === 'Enter' ? <><span>{calculate ? '=' : '完成'}</span><Spark className="editor-complete-spark" /></>
         : key === '+' || key === '-' ? <span>
           <svg viewBox="0 0 40 36" width="40" height="36" aria-hidden="true">
             <path d={key === '+' ? 'M20 3 31 1 27 11 39 9 35 20 23 22 19 33 8 35 12 24 1 26 5 15 16 13Z'

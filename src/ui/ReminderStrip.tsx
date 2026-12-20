@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { compactMoney, shortDate } from '../data/format'
 import { type DueReminder, type dailyReminder } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
+import { useAnimationPreference } from './animation'
 import { Icon } from './icons'
 
 type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: DueReminder }
@@ -14,6 +15,77 @@ function readDisplay(key: string, today: string) {
   return { seen: [] as string[], collapsed: false }
 }
 
+function BroadcastButton({ count, cycle, open, label, children }: {
+  count: number; cycle: (step: number) => void; open: () => void; label: string; children: ReactNode
+}) {
+  const drag = useRef<{ id: number; x: number; y: number }>(null)
+  const swiped = useRef(false)
+  return <button type="button" className="broadcast-record" aria-label={label}
+    onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0) return
+      swiped.current = false
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerUp={event => {
+      const start = drag.current
+      if (start?.id !== event.pointerId) return
+      drag.current = null
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
+      swiped.current = Math.hypot(dx, dy) > 28
+      if (count > 1 && Math.abs(dx) > 28 && Math.abs(dx) > 1.4 * Math.abs(dy)) cycle(dx < 0 ? 1 : -1)
+    }}
+    onPointerCancel={() => { drag.current = null }}
+    onClick={event => { if (!event.detail || !swiped.current) open() }}>
+    <span className="broadcast-tag" aria-hidden="true">NEWS</span>
+    {children}
+  </button>
+}
+
+function newsText(text: string) {
+  // 续费快讯突出实际笔数，保留前面的统计天数为正文。
+  const score = [...text.matchAll(/¥[\d,]+(?:\.\d+)?|\d+(?= [天笔])/g)].at(-1)
+  if (!score) return text
+  const value = score[0]
+  return <>{text.slice(0, score.index)}<b className="news-score" data-money={value.startsWith('¥') || undefined}>
+    {value}
+  </b>{text.slice(score.index + value.length)}</>
+}
+
+export function NewsStrip({ headlines }: { headlines: string[] }) {
+  const { reduced } = useAnimationPreference()
+  const [position, setPosition] = useState(0)
+  const track = useRef<HTMLElement>(null)
+  const count = headlines.length
+  const index = count ? position % count : 0
+  const current = headlines[index]
+  const rolling = count > 1 && !reduced
+  useLayoutEffect(() => {
+    const element = track.current
+    if (!element) return
+    // 按实际宽度配速，长短快讯都以每秒 22 像素移动。
+    const measure = () => { element.style.animationDuration = element.offsetWidth / 22 + 's' }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [current, rolling])
+  if (!count) return null
+  return <section className="ledger-broadcast ledger-news" aria-label="账本快讯">
+    <span className="broadcast-tag" aria-hidden="true">NEWS</span>
+    <span className="news-window" data-rolling={rolling || undefined}>
+      {rolling ? <strong className="news-track" ref={track} key={current} onAnimationEnd={() => setPosition((index + 1) % count)}>
+        <span className="news-item">{newsText(current)}</span>
+        <span className="news-following" aria-hidden="true">
+          <span className="news-item">{newsText(headlines[(index + 1) % count])}</span>
+          <span className="news-item">{newsText(headlines[(index + 2) % count])}</span>
+        </span>
+      </strong> : newsText(current)}
+    </span>
+  </section>
+}
+
 export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
   today: string; rows: DueReminder[]; daily: ReturnType<typeof dailyReminder>
   skip: (row: DueReminder) => void; record: (row: DueReminder) => void; newBill: (date: string) => void
@@ -22,8 +94,6 @@ export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
   const key = 'zenpa-reminder-display'
   const [display, setDisplay] = useState(() => readDisplay(key, today))
   const [selected, select] = useState('')
-  const drag = useRef<{ id: number; x: number; y: number }>(null)
-  const swiped = useRef(false)
   const messages: Message[] = rows.map(row => ({
     id: row.id + row.dueDate, title: row.title, date: row.dueDate,
     action: row.dueDate < today ? '补记' : '记一笔', open: () => record(row), schedule: row,
@@ -52,48 +122,29 @@ export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
 
   if (!message) return null
   const amount = message.schedule?.amountFen
-  const dateLabel = message.date === today ? '今天' : shortDate(message.date)
+  const details = [
+    message.schedule && message.date < today ? shortDate(message.date) : '',
+    amount === undefined ? '' : (message.schedule?.type === 'income' ? '+' : '−') + (privacy ? '••••' : compactMoney(amount)),
+  ].filter(Boolean).join(' · ')
   return <section className="ledger-broadcast" aria-label="记账提醒" data-folded={display.collapsed || undefined}>
     {!display.collapsed && <>
-      <button type="button" className="broadcast-record"
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return
-          swiped.current = false
-          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }}
-        onPointerUp={event => {
-          const start = drag.current
-          if (start?.id !== event.pointerId) return
-          drag.current = null
-          const dx = event.clientX - start.x
-          const dy = event.clientY - start.y
-          swiped.current = Math.hypot(dx, dy) > 28
-          if (count > 1 && Math.abs(dx) > 28 && Math.abs(dx) > 1.4 * Math.abs(dy)) cycle(dx < 0 ? 1 : -1)
-        }}
-        onPointerCancel={() => { drag.current = null }}
-        onClick={event => { if (!event.detail || !swiped.current) message.open() }}>
+      <BroadcastButton count={count} cycle={cycle} open={message.open}
+        label={[message.title, details, message.action].filter(Boolean).join('，')}>
         <span className="broadcast-copy" aria-live="polite" aria-atomic="true">
-          <strong className="broadcast-headline">{message.title}</strong>
-          <small>{amount === undefined ? dateLabel :
-            (message.schedule?.type === 'income' ? '+' : '−') + (privacy ? '••••' : compactMoney(amount))}</small>
+          <strong>{message.title}</strong>
+          {details && <small>{details}</small>}
         </span>
-        <span className="broadcast-cue">
-          {amount === undefined ? <span className="broadcast-tag" aria-hidden="true">NEWS</span>
-            : <span className="broadcast-date">{dateLabel}</span>}
-          <span className="broadcast-action">{message.action}<Icon name="caret-right" size={12} /></span>
-        </span>
-      </button>
+      </BroadcastButton>
       {message.schedule && <button type="button" className="broadcast-skip" aria-label={'跳过本次' + message.title}
         onClick={() => message.schedule && skip(message.schedule)}>跳过</button>}
       {count > 1 && <button type="button" className="broadcast-next" aria-label={`下一条提醒，当前第${index + 1}条，共${count}条`}
-        onClick={() => cycle(1)}>{index + 1}/{count}<Icon name="caret-right" size={12} /></button>}
+        onClick={() => cycle(1)}>{index + 1}/{count}</button>}
     </>}
     <button type="button" className="broadcast-toggle" aria-expanded={!display.collapsed}
       aria-label={display.collapsed ? `展开提醒，共${count}条` : '收起提醒'} onClick={() => save(!display.collapsed)}>
       {display.collapsed
         ? <><span className="broadcast-tag" aria-hidden="true">NEWS</span>{count} 条提醒<Icon name="caret-down" size={12} /></>
-        : <Icon name="caret-down" size={16} />}
+        : <Icon name="close" size={16} />}
     </button>
   </section>
 }

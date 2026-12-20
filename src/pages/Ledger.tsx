@@ -3,12 +3,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProper
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
 import { amountText, compactMoney, shiftMonth, monthLabel, summarize } from '../data/format'
+import { ledgerNews } from '../data/ledger-news'
 import type { Bill, BookData } from '../data/model'
 import type { dailyReminder, DueReminder } from '../data/reminders'
 import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { Sunshine } from './Sunshine'
-import { ReminderStrip } from '../ui/ReminderStrip'
+import { NewsStrip, ReminderStrip } from '../ui/ReminderStrip'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
 import { MonthControl } from '../ui/DatePicker'
@@ -44,40 +45,6 @@ function DeckAntennas() {
       <circle cx="22" cy="13" r="3.5" />
       <circle cx="87" cy="6" r="3.5" />
     </g>
-  </svg>
-}
-
-function ScoreTV({ type }: { type: Bill['type'] }) {
-  return <svg className="ledger-score-tv" viewBox="0 0 44 36" fill="none" stroke="#090912" strokeWidth="2.5"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <path d="m12 4 7 6 9-8" stroke="white" strokeWidth="4" />
-    <path d="m12 4 7 6 9-8M10 31l-1 3m23-3 1 3" />
-    <rect x="4" y="11" width="38" height="22" rx="5" fill="var(--panel-shadow)" />
-    <rect x="2" y="8" width="38" height="22" rx="5" fill="currentColor" />
-    <rect x="6" y="12" width="24" height="14" rx="4" fill="#fffef2" strokeWidth="2" />
-    {type === 'income' ? <path d="m11 19 2-2 2 2m6 0 2-2 2 2m-10 2q3 4 6 0" strokeWidth="1.9" />
-      : <>
-        <path d="M7 15h22l-2 5h-6l-3-4-3 4H9Z" fill="#090912" strokeWidth="1.5" />
-        <path d="m12 16-1 2m13-2-1 2" stroke="white" strokeWidth="1.5" />
-        <path d="m17 23 4-1" strokeWidth="1.9" />
-      </>}
-    <path d="M35 15v.5M35 21v.5" strokeWidth="3.5" />
-  </svg>
-}
-
-function DeckStand() {
-  return <svg className="ledger-tv-stand" viewBox="0 0 320 28" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path d="M29 21h56l20 4H17zm198 0h65l18 4h-86z" fill="#3d3222" opacity=".34" />
-    <g stroke="var(--tv-edge)" strokeWidth="2.5" strokeLinejoin="round">
-      <path d="M31 0h253l19 15v6q0 4-7 5h-56q-4 0-7-3l-8-7H97l-10 8q-2 2-6 2H27q-6 0-6-4v-3z"
-        fill="var(--tv-back)" vectorEffect="non-scaling-stroke" />
-      <path d="M26 0h253l17 15v5q0 4-6 4h-56q-3 0-6-3l-8-8H94l-10 8q-3 3-6 3H24q-6 0-6-4v-1z"
-        fill="var(--tv-shell)" vectorEffect="non-scaling-stroke" />
-    </g>
-    <path d="M28 8h251l12 9h-53l-12-7H89l-12 7H21z" fill="var(--tv-rim)" />
-    <path d="M25 17h50m165 0h49" fill="none" stroke="#c3c3b270" strokeWidth="1.4"
-      strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-    <path d="M27 21h46l-2 3H28zm212 0h45l-1 3h-41z" fill="var(--tv-edge)" />
   </svg>
 }
 
@@ -125,15 +92,19 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
   const integerWidth = Math.max(...scores.map(score => score.cents ? score.width : 0), 1)
   const screenDrag = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
   const swiped = useRef(false)
-  const overBudget = useMemo(() => {
+  const { overBudget, remaining } = useMemo(() => {
     const budgets = budgetsForMonth(data.budgets, month)
-    if (!budgets.length) return false
+    if (!budgets.length) return { overBudget: false }
     const spending = monthlySpending(monthBills, month)
-    return budgets.some(row => budgetUsage(row, spending).over)
+    const total = budgets.find(row => !row.categoryId)
+    return {
+      overBudget: budgets.some(row => budgetUsage(row, spending).over),
+      remaining: total && budgetUsage(total, spending).remaining,
+    }
   }, [monthBills, month, data.budgets])
-  const volume = totals.income + totals.expense
-  const emptyGauge = privacy || volume === 0n
-  const incomeShare = emptyGauge ? 0 : Number(totals.income) / Number(volume) * 100
+  const hasReminder = month === current && (reminders.length > 0 || dailyPrompt)
+  const headlines = useMemo(() => hasReminder ? [] : ledgerNews(data, monthBills, month, today, privacy, remaining),
+    [hasReminder, data, monthBills, month, today, privacy, remaining])
   const balanceSign = privacy ? 'zero' : totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
 
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
@@ -206,10 +177,7 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
                 const refreshed = highlight?.totals.includes(type)
                 return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
                   aria-label={privacy ? label + '，查看图表' : `${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
-                  <span className="ledger-total-label">
-                    <ScoreTV type={type} />
-                    <span>{label}</span>
-                  </span>
+                  <span className="ledger-total-label">{label}</span>
                   <span className="ledger-reel" aria-hidden="true">
                     {privacy ? <span className="ledger-reel-value ledger-mask">••••</span> : <AnimatePresence initial={false}>
                       <m.span className="ledger-reel-value" key={month} data-long={fit > 6.5 || undefined}
@@ -224,25 +192,16 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
                   </span>
                 </button>
               })}
-              <svg className="ledger-screen-slash" viewBox="0 0 44 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path d="M31-4h13L24 39l17-6L7 104H3l11-49-14 6Z" fill="var(--yellow)" stroke="#080812" strokeWidth="5" />
-                <path d="m33 0-23 47 9-6L40 0ZM20 49l-9 35 21-41Z" fill="#fff8bb" />
-              </svg>
             </div>
             <div className="ledger-screen-foot">
-              <div className="ledger-signal-slot">
-                <div className="ledger-gauge" data-empty={emptyGauge || undefined}
-                  data-split={incomeShare > 0 && incomeShare < 100 || undefined} aria-hidden="true">
-                  {!emptyGauge && <m.span initial={false} animate={{ width: incomeShare + '%' }}
-                    transition={{ duration: reduced ? 0 : .26, ease: motionEase }} />}
-                </div>
-                {month === current && showReminders && <ReminderStrip key={today} today={today}
-                  rows={reminders} daily={dailyPrompt} record={recordReminder} skip={skipReminder} newBill={newBill} />}
-              </div>
               <div className="ledger-balance" data-sign={balanceSign} data-long={!privacy && fit > 6.5 || undefined}>
                 <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
                 <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
               </div>
+              {showReminders && (hasReminder
+                ? <ReminderStrip key={today} today={today} rows={reminders} daily={dailyPrompt}
+                    record={recordReminder} skip={skipReminder} newBill={newBill} />
+                : <NewsStrip key={month} headlines={headlines} />)}
             </div>
             <span className="ledger-screen-glare" aria-hidden="true" />
             <span className="ledger-screen-scanlines" aria-hidden="true" />
@@ -261,7 +220,6 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
               </button>)}
           </nav>
         </div>
-        <DeckStand />
       </section>
     </header>
     {monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />

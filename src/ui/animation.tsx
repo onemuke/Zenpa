@@ -13,7 +13,7 @@ export const pageMotion = {
 export const editorMotion = {
   enter: { x: '-3%', y: '9%', opacity: .35 },
   open: { x: '0%', y: '0%', opacity: 1, transition: { duration: .19, ease: motionEase } },
-  posted: { x: '32%', y: '54%', rotate: 7, opacity: 0, transition: { delay: .12, duration: .16, ease: [.4, 0, .7, 1] as const } },
+  posted: { opacity: 0, transition: { duration: .12, ease: 'easeIn' as const } },
   closing: { y: '32%', scale: .86, rotate: 5, opacity: 0, transition: { duration: .16, ease: [.55, 0, .85, .45] as const } },
 }
 export const entryMotion = {

@@ -217,7 +217,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   useLayoutEffect(() => {
     if (!highlight) return
     const interrupt = () => setHighlight(undefined)
-    const timer = window.setTimeout(interrupt, reduced ? 900 : 500)
+    const timer = window.setTimeout(interrupt, 950)
     window.addEventListener('pointerdown', interrupt, true)
     window.addEventListener('keydown', interrupt, true)
     window.addEventListener('wheel', interrupt, true)
@@ -227,7 +227,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
       window.removeEventListener('keydown', interrupt, true)
       window.removeEventListener('wheel', interrupt, true)
     }
-  }, [highlight, reduced])
+  }, [highlight])
   useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
 
   const privacy = usePrivacyMode()

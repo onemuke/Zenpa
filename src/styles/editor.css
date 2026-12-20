@@ -465,29 +465,6 @@
 }
 .editor-complete-spark { position: absolute; width: 17px; height: 17px; right: 1px; bottom: 0; color: #fff5bd; }
 :root[data-reduced-motion="false"] .editor-key[data-pressing] > span { scale: .9; transition: none; }
-.key-burst { display: none; }
-.sheet[data-settlement="burst"] .editor-complete { opacity: 1; z-index: 2; }
-:root[data-reduced-motion="false"] .sheet[data-settlement="burst"] .key-burst {
-  display: block; position: absolute; inset: -42px -18px -20px -42px; pointer-events: none;
-  animation: key-impact 235ms ease-out both;
-}
-.key-burst::before {
-  content: ""; position: absolute; inset: 0;
-  background: repeating-conic-gradient(from 7deg, var(--ink) 0 4deg, white 4deg 8deg, transparent 8deg 21deg);
-  mask-image: radial-gradient(closest-side, transparent 59%, black 61% 86%, transparent 100%);
-}
-.key-burst svg { width: 27px; height: 27px; position: absolute; color: white; }
-.key-burst svg:nth-child(1) { left: 8%; top: 14%; color: #ff539b; rotate: -14deg; }
-.key-burst svg:nth-child(2) { left: 41%; top: -5%; color: var(--yellow); scale: 1.35; }
-.key-burst svg:nth-child(3) { right: 7%; top: 9%; color: #00d2ff; }
-.key-burst svg:nth-child(4) { left: 0; bottom: 16%; }
-.key-burst svg:nth-child(5) { left: 32%; bottom: 0; color: #00d2ff; }
-.key-burst svg:nth-child(6) { right: 9%; bottom: 2%; color: #ff539b; }
-@keyframes key-impact {
-  from { transform: scale(.62) rotate(-9deg); }
-  24%, 58% { opacity: 1; transform: scale(1.06); }
-  to { opacity: 0; transform: scale(1.18) rotate(6deg); }
-}
 .editor-complete:disabled {
   --key-face: #ebe5cf; opacity: 1; color: #7a7462; -webkit-text-stroke: 0;
 }

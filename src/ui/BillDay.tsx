@@ -68,7 +68,7 @@ export const LedgerDays = memo(function LedgerDays({ skipEntrance, emptyDate, re
     return () => { window.removeEventListener('scroll', close); document.removeEventListener('pointerdown', outside) }
   }, [openId])
 
-  const [entrances] = useState(() => new Map(skipEntrance ? [] : bills.slice(0, 8).map((bill, index) => [bill.id, index])))
+  const [entrances] = useState(() => new Map(skipEntrance || highlightId ? [] : bills.slice(0, 8).map((bill, index) => [bill.id, index])))
   const gearMarks = useMemo(() => {
     const marks = new Map<string, BillMark>()
     for (const item of data.gear) {
@@ -341,7 +341,7 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
     </div>
   </>
 
-  if (index === undefined || highlighted) {
+  if (index === undefined) {
     return <div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
       data-dragging={dragging ? '' : undefined}
       data-bill-highlight={highlighted ? '' : undefined}>
@@ -350,8 +350,8 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
   }
 
   return <m.div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
-    data-dragging={dragging ? '' : undefined}
-    initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
+    data-dragging={dragging ? '' : undefined} data-bill-highlight={highlighted ? '' : undefined}
+    initial={highlighted ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: motionTime.row, delay: index * .017 }}>
     {content}
   </m.div>
