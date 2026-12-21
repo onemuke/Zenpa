@@ -11,12 +11,38 @@ import { resolveIcon } from '../data/icon-catalog'
 import type { Bill, BookData, GearCategory, GearItem } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { Confirm, Empty, Sheet, useAction } from '../ui/controls'
+import { EmptyArt, type EmptyArtName } from '../ui/EmptyArt'
 import { Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { useBillsByCategory, useBillsByIds } from '../ui/use-bills'
 import { GearBillPicker, GearEditor } from './GearEditor'
 import { GearCategories } from './GearCategories'
+
+const specialEmptyStates: Record<string, { art: EmptyArtName; title: string; hint: string }> = {
+  computer: { art: 'gearComputer', title: '还没有组装电脑', hint: '将硬件组装成一台电脑，随时查看整机配置和成本' },
+  hardware: { art: 'gearHardware', title: '还没有电脑硬件', hint: '硬件可以独立收藏，也可以加入组装电脑' },
+  game: { art: 'gearGame', title: '还没有游戏收藏', hint: '收藏实体游戏，记录所属平台和购入价格' },
+  vehicle: { art: 'gearVehicle', title: '还没有车辆', hint: '关联加油、保养等账单，自动计算养车成本' },
+}
+
+function emptyGearState(term: string, history: boolean, kind: string, categories: GearCategory[]): { art: EmptyArtName; title: string; hint?: string } {
+  if (term) return { art: 'search', title: '没有符合条件的装备' }
+  if (history) {
+    if (kind) {
+      const name = categories.find(row => row.id === kind)?.name
+      return { art: 'gearHistory', title: name ? `还没有历史「${name}」` : '还没有历史装备' }
+    }
+    return { art: 'gearHistory', title: '还没有历史装备', hint: '已出售或淘汰的装备会收录在这里' }
+  }
+  const special = kind ? specialEmptyStates[kind] : undefined
+  if (special) return special
+  if (kind) {
+    const name = categories.find(row => row.id === kind)?.name
+    return { art: 'gear', title: name ? `还没有「${name}」装备` : '收藏柜还是空的' }
+  }
+  return { art: 'gear', title: '收藏柜还是空的' }
+}
 
 const views = { collection: '我的收藏', history: '历史装备' }
 const sorts = {
@@ -194,9 +220,12 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
             </span>
           </button></li>
         })}
-      </ul></section>) : <div className="gear-empty">
-      <Empty icon={<RecordIcon name="sparkles" size={28} />} title={term || kind ? '没有符合条件的装备' : history ? '还没有历史装备' : '收藏柜还是空的'} />
-    </div>}
+      </ul></section>) : (() => {
+      const empty = emptyGearState(term, history, kind, categories)
+      return <div className="gear-empty">
+        <Empty art={<EmptyArt name={empty.art} size={108} />} title={empty.title} hint={empty.hint} />
+      </div>
+    })()}
     <DialogPresence>
       {panel === 'categories' && <GearCategories key="categories" gear={gear} categories={categories} close={closePanel} />}
       {panel === 'sort' && <Sheet key="sort" title="装备排序" close={closePanel} compact>

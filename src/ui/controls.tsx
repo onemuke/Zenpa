@@ -58,8 +58,15 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
 
 export { Select } from './OptionPicker'
 
-export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
-  return <div className="empty"><span className="empty-icon">{icon}</span><p>{title}</p>{children}</div>
+export function Empty({ icon, art, title, hint, children }: {
+  icon?: ReactNode; art?: ReactNode; title: string; hint?: string; children?: ReactNode
+}) {
+  return <div className={art ? 'empty empty-illustrated' : 'empty'}>
+    {art ? <span className="empty-art" aria-hidden="true">{art}</span> : icon ? <span className="empty-icon">{icon}</span> : null}
+    <p>{title}</p>
+    {hint && <small className="empty-hint">{hint}</small>}
+    {children}
+  </div>
 }
 
 export const BillToastTarget = createContext<((node: HTMLDivElement | null) => void) | null>(null)

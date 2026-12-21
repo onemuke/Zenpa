@@ -30,8 +30,9 @@ import { BudgetUsage } from './Budgets'
 import { useBillsInRange } from '../ui/use-bills'
 
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
+const Tips = lazy(() => import('./Tips').then(module => ({ default: module.Tips })))
 
-export type ProfileSection = 'categories' | 'backup' | 'settings' | 'reminders' | 'about' | 'templates' | 'import'
+export type ProfileSection = 'categories' | 'backup' | 'settings' | 'reminders' | 'tips' | 'about' | 'templates' | 'import'
 const sectionGroups = [
   { label: '账本管理', entries: [
     { id: 'categories', name: '分类管理', icon: 'categories' },
@@ -40,21 +41,23 @@ const sectionGroups = [
     { id: 'backup', name: '数据管理', icon: 'database' },
   ] },
   { label: '应用', entries: [
+    { id: 'tips', name: '使用技巧', icon: 'book' },
     { id: 'settings', name: '设置', icon: 'settings' },
     { id: 'about', name: '关于钱波', icon: 'info' },
   ] },
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
-export function Profile({ data, currentMonthBills, today, section, navigate, notify, openLedger, availableUpdate, onOpenUpdate }: {
+export function Profile({ data, currentMonthBills, today, section, navigate, notify, openLedger, onRecord, availableUpdate, onOpenUpdate }: {
   data: BookData; currentMonthBills?: Bill[]; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
-  notify: (value: string, undoId?: string, failed?: boolean) => void; openLedger?: () => void
+  notify: (value: string, undoId?: string, failed?: boolean) => void; openLedger?: () => void; onRecord?: () => void
   availableUpdate?: ReleaseUpdate; onOpenUpdate?: (update: ReleaseUpdate) => void
 }) {
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup data={data} back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
   if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} openLedger={openLedger} />
+  if (section === 'tips') return <Tips back={() => navigate()} backLabel="我的" onRecord={onRecord} />
   if (section === 'about') return <About back={() => navigate()} notify={notify} availableUpdate={availableUpdate} onOpenUpdate={onOpenUpdate} />
   if (section === 'reminders') return <Reminders data={data} today={today} back={() => navigate()} notify={notify} />
   if (section === 'settings') return <Settings data={data} back={() => navigate()} notify={notify} />

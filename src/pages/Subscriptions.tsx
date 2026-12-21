@@ -27,6 +27,7 @@ import { triggerFeedback } from '../native/feedback'
 import { requestZenpaNotifications } from '../native/notifications'
 import { DialogPresence, motionEase, useAnimationPreference } from '../ui/animation'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
+import { EmptyArt } from '../ui/EmptyArt'
 import { IconPicker, Icon, IconBadge, RecordIcon } from '../ui/icons'
 import { MonthPicker, P4HeroTitle, SwitchTabs } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
@@ -213,10 +214,10 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
         </div>
         {tickets.length ? <BinderFan categories={data.categories} tickets={tickets} index={index}
           liftedId={selectedOrigin && !edit ? selectedId : ''} open={open} changeTicket={changeTicket} />
-          : subscriptions.length ? <Empty icon={<Icon name="repeat" />} title="还没有使用中的契约">
+          : subscriptions.length ? <Empty art={<EmptyArt name="contract" size={104} />} title="还没有使用中的契约">
             <button type="button" className="secondary-button subscription-empty-action" onClick={() => navigate('allContracts')}>查看已暂停 / 已结束</button>
           </Empty> : <div className="subscription-empty-start">
-            <Empty icon={<Icon name="repeat" />} title="添加第一份契约">
+            <Empty art={<EmptyArt name="contract" size={108} />} title="添加第一份契约">
               <button type="button" className="primary-button subscription-empty-action" onClick={() => setEdit('new')}>
                 <Icon name="plus" size={18} />新增契约
               </button>
@@ -302,7 +303,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
               <span className="subscription-row-countdown" data-urgent={days <= quickPayDays || undefined}>{dueLabel(days)}</span></>
               : `${statusLabels[item.status]} · ${periodLabel(item.period)}`} />
         })}
-      </div> : <Empty icon={<Icon name="repeat" />} title={subscriptions.length ? '没有匹配的契约' : '还没有契约'}>{(query || filter !== 'all') && <button className="secondary-button" onClick={() => { setQuery(''); setFilter('all') }}>清除筛选</button>}</Empty>}
+      </div> : <Empty art={<EmptyArt name={subscriptions.length ? 'search' : 'contract'} size={100} />} title={subscriptions.length ? '没有匹配的契约' : '还没有契约'}>{(query || filter !== 'all') && <button className="secondary-button" onClick={() => { setQuery(''); setFilter('all') }}>清除筛选</button>}</Empty>}
     </>}
 
     <DialogPresence>{selected && !edit && <SubscriptionDetail key={selected.id} item={selected} data={data} today={today}
@@ -419,7 +420,7 @@ function SubscriptionCalendar({ pendingOnly, toggle, month, day, today, events, 
             amountFen={event.amountFen} paid={event.paid} overdue={event.overdue} open={item => open(item, null, event)}
             pay={!event.paid && daysBetween(today, event.date) <= quickPayDays && event.date === event.subscription.nextRenewalDate ? pay : undefined} />
         })}
-      </div> : <Empty icon={<Icon name="calendar" />} title={pendingOnly ? (day ? '当天没有待扣' : '本月没有待扣') : day ? '当天没有契约扣款' : '本月没有契约扣款'} />}
+      </div> : <Empty art={<EmptyArt name="contract" size={96} />} title={pendingOnly ? (day ? '当天没有待扣' : '本月没有待扣') : day ? '当天没有契约扣款' : '本月没有契约扣款'} />}
     </section>
   </>
 }

@@ -11,6 +11,7 @@ import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
+import { EmptyArt } from '../ui/EmptyArt'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
 import { CategoryBills } from '../ui/CategoryBills'
 import { LedgerBackButton, SwitchTabs } from '../ui/p4'
@@ -157,7 +158,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
           </span>
           <span className="stats-rank-track"><span style={{ width: row.percentage + '%' }} /></span>
         </span>
-      </button>) : <Empty icon={<Icon name="chart" />} title={'这段时间还没有' + typeLabel} />}
+      </button>) : <Empty art={<EmptyArt name="stats" size={104} />} title={'这段时间还没有' + typeLabel} />}
     </section>
     <DialogPresence>{category && <CategoryBills key={category.key} category={category} categories={categories}
       type={type} period={period} granularity={granularity}

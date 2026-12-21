@@ -55,33 +55,45 @@ function newsText(text: string) {
 
 export function NewsStrip({ headlines }: { headlines: string[] }) {
   const { reduced } = useAnimationPreference()
-  const [position, setPosition] = useState(0)
   const track = useRef<HTMLElement>(null)
   const count = headlines.length
-  const index = count ? position % count : 0
-  const current = headlines[index]
   const rolling = count > 1 && !reduced
+  const signature = headlines.join('\0')
   useLayoutEffect(() => {
     const element = track.current
-    if (!element) return
-    // 按实际宽度配速，长短快讯都以每秒 22 像素移动。
-    const measure = () => { element.style.animationDuration = element.offsetWidth / 22 + 's' }
+    if (!element || !rolling) return
+    let lastWidth = 0
+    const measure = () => {
+      const width = element.offsetWidth / 2
+      if (width <= 0) {
+        lastWidth = 0
+        delete element.dataset.ready
+        element.style.removeProperty('--news-duration')
+        return
+      }
+      if (Math.abs(width - lastWidth) < 1) return
+      lastWidth = width
+      // 按实际宽度配速，长短快讯都以每秒 22 像素匀速滚动。
+      element.style.setProperty('--news-duration', width / 22 + 's')
+      element.dataset.ready = ''
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [current, rolling])
+  }, [signature, rolling])
   if (!count) return null
   return <section className="ledger-broadcast ledger-news" aria-label="账本快讯">
     <span className="broadcast-tag" aria-hidden="true">NEWS</span>
     <span className="news-window" data-rolling={rolling || undefined}>
-      {rolling ? <strong className="news-track" ref={track} key={current} onAnimationEnd={() => setPosition((index + 1) % count)}>
-        <span className="news-item">{newsText(current)}</span>
-        <span className="news-following" aria-hidden="true">
-          <span className="news-item">{newsText(headlines[(index + 1) % count])}</span>
-          <span className="news-item">{newsText(headlines[(index + 2) % count])}</span>
+      {rolling ? <strong className="news-track" ref={track}>
+        <span className="news-group">
+          {headlines.map((headline, i) => <span className="news-item" key={i}>{newsText(headline)}</span>)}
         </span>
-      </strong> : newsText(current)}
+        <span className="news-group" aria-hidden="true">
+          {headlines.map((headline, i) => <span className="news-item" key={i}>{newsText(headline)}</span>)}
+        </span>
+      </strong> : newsText(headlines[0])}
     </span>
   </section>
 }

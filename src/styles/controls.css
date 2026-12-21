@@ -75,5 +75,47 @@
 .row-chevron { color: #696b60; flex: none; margin-left: 1px; }
 .empty { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 24px 14px 27px; }
 .empty-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--soft); color: #6c6e60; }
+.empty-illustrated { gap: 9px; padding: 24px 16px 26px; }
+.empty-art { display: grid; place-items: center; line-height: 0; margin-bottom: 2px; }
+.empty-collage {
+  position: relative; isolation: isolate;
+  display: grid; place-items: center;
+  width: calc(var(--art-size, 104px) * 1.16);
+  height: calc(var(--art-size, 104px) * .9);
+  user-select: none; pointer-events: none;
+}
+.empty-collage-plate {
+  position: absolute; inset: 12% 7% 8%; z-index: -1;
+  border: 2.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  background: var(--p4-bars) 0 0 / 100% 4px no-repeat, var(--p4-dots) 0 0 / 6px 6px, var(--art-bg, #fff3a8);
+  transform: rotate(-3.5deg) skewX(-7deg);
+}
+.empty-collage-main {
+  position: relative; z-index: 1; display: grid; place-items: center;
+  translate: -4px -2px; rotate: -6deg;
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(3px 3px 0 var(--ink));
+}
+.empty-nav-sticker { display: block; object-fit: contain; }
+.empty-card-fan { position: relative; display: grid; place-items: center; }
+.empty-card-fan img { grid-area: 1 / 1; display: block; object-fit: contain; }
+.empty-card-back { rotate: 18deg; translate: 12px 2px; filter: brightness(.92); }
+.empty-card-front { rotate: -10deg; translate: -6px -1px; }
+.empty-search-emblem {
+  display: grid; place-items: center;
+  border: 2.5px solid var(--ink); background: var(--surface); color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink); transform: skewX(-6deg);
+}
+.empty-collage-sub {
+  position: absolute; right: 4px; bottom: 0; z-index: 2;
+  display: grid; place-items: center; rotate: 11deg;
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(2px 2px 0 var(--ink));
+}
+.empty-collage-spark {
+  position: absolute; z-index: 3; width: 17px; height: 17px; pointer-events: none;
+}
+.empty-collage-spark-a { top: 2px; left: 4px; color: var(--surface); }
+.empty-collage-spark-b { right: 2px; top: 8px; width: 13px; height: 13px; color: var(--art-spark, #ff3b7f); }
 .empty p { font-size: .9375rem; color: var(--muted); }
-.empty button { margin-top: 1px; }
+.empty-illustrated p { font-size: 1rem; font-weight: 900; letter-spacing: .01em; color: var(--ink); }
+.empty-hint { max-width: 28ch; color: var(--muted); font-size: .83rem; font-weight: 650; line-height: 1.48; text-wrap: balance; }
+.empty button { margin-top: 2px; }

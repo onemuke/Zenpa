@@ -14,6 +14,7 @@ import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
 import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
+import { EmptyArt } from '../ui/EmptyArt'
 import { FeatureIcon, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { useMonthPull } from '../ui/use-month-pull'
@@ -48,9 +49,9 @@ function DeckAntennas() {
   </svg>
 }
 
-export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill, editBill, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
+export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill, editBill, openTips, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
   data: BookData; bills: Bill[]; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
-  editBill: (bill: Bill) => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
+  editBill: (bill: Bill) => void; openTips: () => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: DueReminder[]; skipReminder: (row: DueReminder) => void; recordReminder: (row: DueReminder) => void
@@ -223,9 +224,23 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
       </section>
     </header>
     {monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
-    : <Empty icon={<Icon name="receipt" />} title="本月还没有账单">
-      <button type="button" className="secondary-button" onClick={() => newBill()}>记一笔</button>
-    </Empty>}
+    : <div className="ledger-empty-wrap">
+      <section className="ledger-empty-card">
+        <Empty art={<EmptyArt name="ledger" size={108} />} title="本月还没有账单">
+          <button type="button" className="primary-button ledger-empty-cta" onClick={() => newBill()}>
+            <Icon name="plus" size={18} />记一笔
+          </button>
+        </Empty>
+      </section>
+      <button type="button" className="ledger-tips-link" onClick={openTips}>
+        <span className="ledger-tips-icon" aria-hidden="true"><Icon name="book" size={16} /></span>
+        <span className="ledger-tips-copy">
+          <strong>隐藏使用技巧</strong>
+          <small>长按记账 · 左滑再记 · 划电视切月</small>
+        </span>
+        <Icon name="caret-right" size={16} />
+      </button>
+    </div>}
     {pull && <m.div className="ledger-pull-hint" data-direction={pull.direction} data-armed={pull.armed}
       style={{ '--pull-distance': offset } as CSSProperties} role="status">
       {pull.armed ? '松手' : pull.direction === 'up' ? '上拉' : '下拉'}查看 {month.slice(0, 4) === pull.target.slice(0, 4) ? Number(pull.target.slice(5)) + ' 月' : monthLabel(pull.target)}

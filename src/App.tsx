@@ -45,6 +45,7 @@ const Statements = lazy(() => import('./pages/Statements').then(module => ({ def
 const Statistics = lazy(() => import('./pages/Statistics'))
 const Profile = memo(lazy(() => import('./pages/Profile').then(module => ({ default: module.Profile }))))
 const Subscriptions = memo(lazy(() => import('./pages/Subscriptions').then(module => ({ default: module.Subscriptions }))))
+const Tips = lazy(() => import('./pages/Tips').then(module => ({ default: module.Tips })))
 
 const destinations = [
   { id: 'ledger', label: '明细', icon: ledgerSticker },
@@ -54,7 +55,7 @@ const destinations = [
 ] as const
 type Shortcut = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type MainTab = typeof destinations[number]['id']
-type Page = MainTab | Shortcut | 'allContracts'
+type Page = MainTab | Shortcut | 'allContracts' | 'tips'
 type Launch = { icon: Shortcut; label: string; color: string; x: number; y: number }
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
@@ -553,6 +554,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
     setUpdateDialogOpen(true)
   }, [])
   const openLedger = useCallback(() => navigate('ledger'), [navigate])
+  const openTips = useCallback(() => navigate('tips'), [navigate])
   const recordReminder = useCallback(({ id, dueDate, type, categoryId, amountFen, note, title }: DueReminder) => openEditor({
     preset: { scheduleId: id, date: dueDate, type, categoryId, amountFen, note: note || title },
   }), [openEditor])
@@ -561,6 +563,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   const ledger = useMemo(() => data && monthBillsState && (
     <Ledger coldStart={startupActive} key={ledgerSession} data={data} bills={monthBills} month={activeMonth} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
+      openTips={openTips}
       chart={type => { setChart({ type, month: activeMonth }); navigate('statistics') }} highlight={highlight}
       actions={ledgerActions}
       reminders={monthlyReminders} recordReminder={recordReminder} skipReminder={setSkipping}
@@ -570,7 +573,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
         const color = getComputedStyle(button).getPropertyValue('--key-light')
         navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, startupActive])
+  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, openTips, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, startupActive])
   const currentMonthBills = activeMonth === today.slice(0, 7) ? monthBills : undefined
 
   return (
@@ -627,7 +630,9 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month: activeMonth, type: 'expense' }}
                   back={openLedger} editBill={editBill} />}
+                {page === 'tips' && <Tips back={openLedger} backLabel="明细" onRecord={() => { openLedger(); openEditor({ date: today }) }} />}
                 {page === 'profile' && profile && <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                  onRecord={() => { openLedger(); openEditor({ date: today }) }}
                   availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />}
               </m.div>}
             </Suspense>

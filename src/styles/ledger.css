@@ -348,10 +348,10 @@
   mask-image: linear-gradient(to right, transparent, black 5px, black calc(100% - 10px), transparent);
 }
 .news-track {
-  position: relative; display: flex; width: max-content; white-space: nowrap;
-  font-weight: inherit; animation: news-scroll linear forwards;
+  display: flex; width: max-content; white-space: nowrap; font-weight: inherit;
 }
-.news-following { position: absolute; inset: 0 auto auto 100%; display: flex; width: max-content; }
+.news-track[data-ready] { animation: news-scroll var(--news-duration) linear infinite; }
+.news-group { display: flex; flex: none; }
 .news-item { display: flex; align-items: center; min-width: 50cqi; }
 .news-score {
   display: inline-block; margin-inline: 4px; white-space: nowrap; vertical-align: -.06em;
@@ -367,15 +367,47 @@
   transform: skewX(-12deg); background: var(--tv-cyan); opacity: .75;
 }
 @keyframes news-scroll {
-  to { transform: translateX(-100%); }
+  to { transform: translateX(-50%); }
 }
 @container ledger-tv (width < 19rem) {
   .ledger-screen-foot { padding-inline: 12px; }
   .ledger-broadcast:has(.broadcast-skip):has(.broadcast-next) .broadcast-tag { display: none; }
 }
-.ledger-page > .empty { padding-top: 38px; }
-.ledger-page > .empty .empty-icon {
-  background: var(--yellow-soft); color: var(--ink);
+.ledger-empty-wrap {
+  position: relative; display: grid; gap: 11px;
+  padding: 6px 3px 10px 0;
+}
+.ledger-empty-card {
+  border: 2.5px solid var(--ink); box-shadow: var(--hard-shadow);
+  background: var(--p4-dots) 0 0 / 7px 7px, #fffdf4;
+}
+.ledger-empty-card > .empty { padding: 20px 16px 22px; gap: 8px; }
+.ledger-empty-card > .empty p { font-size: 1.02rem; font-weight: 900; color: var(--ink); }
+.ledger-empty-cta {
+  min-width: 158px; margin-top: 4px; border-radius: 0; border-width: 2.5px;
+  box-shadow: 3px 3px 0 var(--ink), 5px 5px 0 #ff3b7f;
+}
+.ledger-tips-link {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 50px; padding: 9px 13px;
+  border: 2.5px solid var(--ink); box-shadow: var(--hard-shadow);
+  background: #fffdf4; color: var(--ink); text-align: left;
+}
+.ledger-tips-link:is(:active, [data-pressing]) {
+  translate: 2px 2px; box-shadow: none; background: var(--yellow-soft);
+}
+.ledger-tips-icon {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+  border: 2px solid var(--ink); background: var(--ink); color: var(--yellow);
+  transform: skewX(-7deg);
+}
+.ledger-tips-copy {
+  flex: 1; min-width: 0; display: grid; gap: 1px;
+}
+.ledger-tips-copy strong { font-size: .86rem; font-weight: 900; line-height: 1.25; }
+.ledger-tips-copy small {
+  font-size: .74rem; font-weight: 700; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ledger-days { padding: 2px 0 15px; }
 .ledger-days .bill-day { position: relative; border: 0; border-radius: 0; box-shadow: none; background: transparent; padding-bottom: 7px; }

@@ -6,7 +6,8 @@ import type { Bill, BookData, Budget } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { CategoryBills } from '../ui/CategoryBills'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
-import { CategoryBadge, FeatureIcon, Icon } from '../ui/icons'
+import { EmptyArt } from '../ui/EmptyArt'
+import { CategoryBadge, Icon } from '../ui/icons'
 import { MonthToolbar } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
 import { useBillsInRange } from '../ui/use-bills'
@@ -73,7 +74,7 @@ export function Budgets({ data, bills: sharedBills, today, month, onMonth, back,
           <button className="budget-category-edit" type="button" aria-label={'编辑' + category.name + '预算'}
             onClick={() => setEditing(budget)}><Icon name="edit" size={18} /></button>
         </div>) : <div className="card">
-          <Empty icon={<FeatureIcon name="budgets" size={32} />} title="还没有分类预算" />
+          <Empty art={<EmptyArt name="budget" size={104} />} title="还没有分类预算" />
         </div>}
     </section>
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>
