@@ -1,0 +1,150 @@
+/* CH.01 经典频道：左右斜切双分屏 + 本月结余 + 亮青快讯 */
+[data-channel="1"] .ledger-screen-head { border-bottom: 2px solid #050507; }
+[data-channel="1"] .ledger-tuner {
+  position: relative; flex: 1; height: 12px; min-width: 0; max-width: 260px;
+  background: linear-gradient(90deg, transparent calc(50% - min(10%, .65px)), #737891 0 calc(50% + min(10%, .65px)), transparent 0)
+    left center / calc(100% / 12) 7px repeat-x;
+}
+[data-channel="1"] .ledger-tuner::after {
+  content: ""; position: absolute; inset-block: 0; left: 20%; width: 9px;
+  background: var(--tv-cyan); clip-path: polygon(3% 0, 97% 0, 68% 30%, 68% 100%, 32% 100%, 32% 30%);
+}
+
+[data-channel="1"] .ledger-screen-split {
+  position: relative; overflow: clip; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: clamp(70px, 20cqi, 81px);
+}
+[data-channel="1"] .ledger-screen-split::after {
+  content: ""; position: absolute; inset: 0 auto 0 50%; z-index: 3;
+  width: 10px; transform: translateX(-50%) skewX(-18deg); pointer-events: none;
+  background: linear-gradient(to right, var(--ink) 70%, var(--yellow) 70%);
+}
+[data-channel="1"] .ledger-total {
+  color: var(--panel-tone);
+  background:
+    radial-gradient(ellipse at 50% 74%, var(--glass) 15%, transparent 79%),
+    repeating-conic-gradient(from 6deg at 50% 65%, transparent 0 12deg, #0003 12deg 19deg),
+    linear-gradient(var(--angle), var(--panel-shadow), var(--glass));
+}
+[data-channel="1"] .ledger-total-income {
+  --panel-tone: #58ffad; --panel-shadow: #00755c;
+  --accent: #008a63; --score-light: #abffd3;
+  --left: 6px; --right: 20px; --angle: 122deg;
+  z-index: 2; width: calc(100% + 12px);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
+}
+[data-channel="1"] .ledger-total-expense {
+  --panel-tone: var(--yellow); --panel-shadow: #ac144f;
+  --accent: var(--score-pink); --score-light: #fff7a2;
+  --left: 20px; --right: 6px; --angle: 238deg;
+  z-index: 1; margin-left: -12px; width: calc(100% + 12px);
+}
+[data-channel="1"] .ledger-total::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: var(--p4-check) 0 0 / 13px 13px,
+    linear-gradient(var(--angle), transparent 18%, #ffffff4d 18% 21%, transparent 21%);
+  mask-image: radial-gradient(ellipse at 50% 80%, transparent 52%, black 100%);
+}
+[data-channel="1"] .ledger-total-label {
+  position: absolute; inset: 4px var(--right) auto var(--left);
+  width: fit-content; margin-inline: auto; padding: 1px 10px 2px 12px;
+  background: var(--panel-tone); color: var(--ink); box-shadow: 2px 2px #080810;
+  font-size: clamp(.75rem, 3.7cqi, .85rem); font-weight: 900; line-height: 1.1; letter-spacing: .12em;
+  transform: rotate(-2deg) skewX(-12deg);
+}
+[data-channel="1"] .ledger-reel {
+  inset: clamp(22px, 6.8cqi, 27px) var(--right) 2px var(--left);
+}
+[data-channel="1"] .ledger-reel-value {
+  --fit: min(calc(95cqi / var(--score-width)), calc((95cqi - 20px) / var(--integer-width)));
+  font: italic 900 min(30cqi, 78cqb, var(--fit), 50px)/1 var(--font-display);
+}
+[data-channel="1"] .ledger-total-amount {
+  position: relative; rotate: -2deg; transform: scaleY(1.11);
+  text-shadow: .03em .08em var(--accent), .05em .14em #060610;
+  -webkit-text-stroke: .11em var(--ink); paint-order: stroke fill;
+}
+[data-channel="1"] .ledger-digits::after {
+  content: attr(data-whole); position: absolute; inset: 0; color: var(--score-light);
+  -webkit-text-stroke: 0; text-shadow: none; clip-path: polygon(0 0, 100% 0, 100% 33%, 0 54%);
+}
+[data-channel="1"] .ledger-total-amount small {
+  font-size: max(.45em, 10px); margin-left: .15em;
+  -webkit-text-stroke-width: .14em; text-shadow: .06em .09em var(--accent);
+}
+/* 小屏长金额优先保留数字轮廓，避免立体描边吞掉小数点。 */
+@container (max-width: 170px) {
+  [data-channel="1"] .ledger-reel-value[data-long] .ledger-total-amount { transform: scaleY(1.2); rotate: none; }
+  [data-channel="1"] .ledger-reel-value[data-long] :is(.ledger-total-amount, small) { text-shadow: 0 1px #080810; -webkit-text-stroke: 0; }
+  [data-channel="1"] .ledger-reel-value[data-long] .ledger-digits::after { display: none; }
+}
+[data-channel="1"] .ledger-total:is(:active, [data-pressing]) .ledger-reel,
+[data-channel="1"] .ledger-total:is(:active, [data-pressing]) .ledger-total-label { translate: var(--press-offset); }
+
+[data-channel="1"] .ledger-screen-foot {
+  padding: 0 18px 4px; border-top: 2px solid #050507;
+}
+[data-channel="1"] .ledger-balance {
+  --balance-shadow: #686978;
+  min-height: 35px; padding: 5px 2px 3px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px;
+  color: white; white-space: nowrap;
+}
+[data-channel="1"] .ledger-balance[data-sign="positive"] { color: var(--score-green); --balance-shadow: #00775d; }
+[data-channel="1"] .ledger-balance[data-sign="negative"] { color: #ff4d9e; --balance-shadow: #9e114f; }
+[data-channel="1"] .ledger-balance-label {
+  order: -1; color: var(--yellow); font-size: .84rem; font-weight: 900; line-height: 1.2; letter-spacing: .04em;
+}
+[data-channel="1"] .ledger-balance::before {
+  content: ""; height: 7px; flex: 1; opacity: .21;
+  background: repeating-linear-gradient(126deg, transparent 0 4px, currentColor 4.5px 7.5px);
+}
+[data-channel="1"] .ledger-balance strong {
+  margin-left: auto; font: italic 900 clamp(16px, 6.7cqi, 1.65rem)/1.1 var(--font-display);
+  font-variant-numeric: tabular-nums; text-shadow: 1px 2px var(--balance-shadow), 2px 3px #050507;
+  -webkit-text-stroke: 1.5px #050507; paint-order: stroke fill;
+}
+[data-channel="1"] .ledger-balance[data-long] strong { font-size: clamp(12px, 4.5cqi, 1.2rem); }
+[data-channel="1"] .ledger-balance small { font-size: .68em; margin-left: .1em; }
+
+[data-channel="1"] .ledger-screen-glare {
+  background:
+    radial-gradient(ellipse 116% 65% at -22% -12%, #fdf4dc35, transparent 82%),
+    linear-gradient(129deg, #ffedc51a 0 13%, transparent 13% 16%, #fff7e00a 16% 19%, transparent 19%);
+}
+[data-channel="1"] .ledger-screen-glare::after {
+  border-color: #fff5dd90;
+  mask-image: linear-gradient(137deg, black 4%, transparent 28%);
+}
+
+[data-channel="1"] .ledger-news {
+  min-height: 44px; gap: 9px; color: #fffdf6;
+}
+[data-channel="1"] .ledger-news::before {
+  inset: 6px -5px;
+  background: linear-gradient(100deg, #13343e, #181c29 82%);
+  box-shadow: inset 0 1px #70eaff66, inset 0 -1px #00e8ed42, 2px 2px #050507;
+}
+[data-channel="1"] .ledger-news .broadcast-tag {
+  padding: 8px 5px; background: var(--tv-cyan); color: var(--ink);
+  box-shadow: none; transform: skewX(-11deg);
+}
+[data-channel="1"] .news-window {
+  padding-block: 9px; font-size: .875rem; font-weight: 800;
+}
+[data-channel="1"] .news-score {
+  margin-inline: 4px; vertical-align: -.06em;
+  font: italic 900 1.15rem/1 var(--font-display);
+  color: #69ffc0; text-shadow: 1px 2px #00775d, 2px 3px #060610;
+  -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill;
+}
+[data-channel="1"] .news-score[data-money] {
+  margin-right: 0; color: var(--yellow); text-shadow: 1px 2px var(--score-pink), 2px 3px #060610;
+}
+[data-channel="1"] .news-item::after {
+  width: 3px; height: 10px; margin-inline: 18px; background: var(--tv-cyan); opacity: .75;
+}
+
+@container ledger-tv (max-width: 21rem) {
+  [data-channel="1"] .ledger-balance { column-gap: 4px; }
+}

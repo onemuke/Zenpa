@@ -5,7 +5,8 @@ import gearSticker from '../assets/nav/gear.svg'
 import profileSticker from '../assets/nav/profile.svg'
 import type { RecordIconId } from '../data/icon-catalog'
 import { triggerFeedback } from '../native/feedback'
-import { LedgerScreen } from '../ui/LedgerScreen'
+import { LedgerScreen } from '../ui/tv/LedgerScreen'
+import { findTvChannel } from '../ui/tv/channels'
 import { SubHeader } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon as StickerIcon } from '../ui/icons'
 import { RecordIcon, Spark, SwitchTabs } from '../ui/p4'
@@ -369,7 +370,7 @@ function TvSwipeDemo() {
           </svg>
           <LedgerScreen month={current.label} current={index === 2}
             totals={{ ...current, balance: current.income - current.expense }}
-            demo={channel => setFeedback(channel === 2 ? 'CH.02 黄金频道' : 'CH.01 经典频道')}
+            demo={id => { const item = findTvChannel(id); setFeedback(`${item.code} ${item.name}`) }}
             chart={type => setFeedback(`↗ 查看 ${current.label} ${type === 'income' ? '收入' : '支出'}图表`)}
             monthControl={
               <button type="button" className="ledger-month" aria-label="切换示例月份" onClick={switchMonth}>

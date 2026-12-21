@@ -1,0 +1,124 @@
+/* CH.02 黄金频道：明黄测试卡底 + 黑斜切巨型支出 + 左下收入结余 */
+.ledger-screen[data-channel="2"] {
+  --paper: #fff6ca;
+  --tv-cyan: #090909;
+  background: radial-gradient(#a56a0024 .55px, transparent .8px) 0 0 / 3px 3px, #ffe000;
+  isolation: isolate;
+}
+.ledger-screen[data-channel="2"]::before {
+  content: ""; position: absolute; pointer-events: none;
+  width: min(60%, 171px); aspect-ratio: 1; top: 31px; left: max(49%, 100% - 156px);
+  background: url('../../assets/tv-test-card.svg') center / contain no-repeat;
+}
+[data-channel="2"] .ledger-screen-head { padding-inline: 6%; }
+[data-channel="2"] .ledger-month-pill {
+  border: 2px solid; box-shadow: 1px 1.5px black; transform: skewX(-17deg) rotate(-1.5deg);
+  font-weight: 1000; padding: 3px 8px;
+}
+[data-channel="2"] .ledger-month-pill > span { transform: skewX(5deg); }
+[data-channel="2"] .ledger-osd-meta { gap: 4px; }
+[data-channel="2"] .ledger-osd-ch { font-size: .85rem; letter-spacing: -.02em; }
+[data-channel="2"] .ledger-osd-bars { width: 29px; height: 13px; border: 1.5px solid #111; }
+[data-channel="2"] .ledger-tuner { display: none; }
+
+[data-channel="2"] .ledger-screen-stage {
+  position: relative; overflow: clip;
+  height: clamp(88px, 25.5cqi, 104px);
+}
+[data-channel="2"] .ledger-hero-expense {
+  display: block; width: 100%; height: 100%;
+  background: transparent; color: var(--paper);
+}
+[data-channel="2"] .ledger-hero-expense::before {
+  content: ""; position: absolute; pointer-events: none;
+  inset: 34% 14% 0 0; background: #0b0a0b;
+  clip-path: polygon(0 0, 100% 0, 93% 100%, 0 100%);
+}
+[data-channel="2"] .ledger-stage-label {
+  position: absolute; top: 2%; left: 4%; z-index: 4; width: fit-content;
+  background: #ef1328; color: #fff9dc;
+  font-size: clamp(16px, 5.3cqi, 22px); font-weight: 1000; line-height: 1.15; letter-spacing: .02em;
+  transform: rotate(-1deg) skewX(-17deg); padding: .15em .55em;
+  -webkit-text-stroke: .035em;
+}
+[data-channel="2"] .ledger-stage-reel { inset: 34% 21% 0 2%; }
+[data-channel="2"] .ledger-stage-value {
+  font: italic 900 min(27cqi, 87cqb, calc(99cqi / var(--score-width)))/1 var(--font-display);
+}
+[data-channel="2"] .ledger-hero-expense .ledger-total-amount {
+  display: inline-flex; align-items: baseline;
+  transform: scaleY(1.28); letter-spacing: -.035em; color: var(--paper);
+}
+[data-channel="2"] .ledger-currency { font-size: .78em; margin-right: .02em; color: var(--paper); }
+[data-channel="2"] .ledger-hero-expense .ledger-total-amount small {
+  font-size: .58em; margin-left: .03em; color: var(--paper);
+}
+[data-channel="2"] .ledger-total:is(:active, [data-pressing]) .ledger-reel,
+[data-channel="2"] .ledger-total:is(:active, [data-pressing]) .ledger-stage-label { translate: var(--press-offset); }
+
+[data-channel="2"] .ledger-screen-foot { padding: 0 5%; }
+[data-channel="2"] .ledger-subtotals {
+  display: grid; grid-template-columns: 58% 1fr; grid-template-rows: 22px 22px 1fr;
+  align-items: start; padding: 4px 0 0; height: 62px;
+}
+[data-channel="2"] .ledger-subtotals::after {
+  content: ""; grid-area: 3 / 1; margin: 2px 0 0 1%; width: 85%; height: 11px;
+  background: linear-gradient(to right, #fffbd2 14%, #ffef19 14% 28%, #00bef4 28% 43%,
+    #00d929 43% 57%, #ff0094 57% 71%, #ff005e 71% 86%, #182bff 86%);
+}
+[data-channel="2"] .ledger-sub {
+  position: relative; display: flex; align-items: center; gap: 5px;
+  min-width: 0; min-height: 0; padding: 0; border: 0; background: none;
+  color: #090909; text-align: left; white-space: nowrap; transform: skewX(-6deg);
+}
+[data-channel="2"] .ledger-sub-income { grid-area: 1 / 1 / 3; min-height: 44px; align-items: start; }
+[data-channel="2"] .ledger-sub-income:focus-visible { outline: 2px solid #54ee9d; outline-offset: -2px; }
+[data-channel="2"] .ledger-sub-income:is(:active, [data-pressing]) > * { translate: var(--press-offset); }
+[data-channel="2"] .ledger-sub-balance { grid-area: 2 / 1; pointer-events: none; }
+[data-channel="2"] .ledger-sub-label {
+  flex: none; padding: 0 0 0 5px; border-left: 3px solid #ff0082;
+  color: inherit; font-size: clamp(13px, 4.2cqi, 17px);
+  font-weight: 1000; line-height: 1.1; letter-spacing: 0; -webkit-text-stroke: .025em;
+}
+[data-channel="2"] .ledger-sub-income .ledger-sub-label { border-color: #00c9e6; }
+[data-channel="2"] .ledger-sub strong {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  margin: 0; background: var(--yellow);
+  font: italic 900 clamp(14px, 4.9cqi, 18px)/1.1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+[data-channel="2"] .ledger-sub-income strong,
+[data-channel="2"] .ledger-sub-balance[data-sign="positive"] strong { color: #009f87; }
+[data-channel="2"] .ledger-sub-balance[data-sign="negative"] strong { color: #ed005b; }
+[data-channel="2"] .ledger-subtotals[data-long] strong {
+  font-size: min(4.8cqi, calc(49cqi / var(--sub-length)), 18px);
+}
+[data-channel="2"] .ledger-sub strong small { font-size: .72em; margin-left: .04em; }
+
+[data-channel="2"] .ledger-news { color: #fff9de; gap: 6px; margin-right: -5.56%; }
+[data-channel="2"] .ledger-news::before {
+  inset: 7px -6px 7px -4px; background: linear-gradient(to right, #101010 88%, transparent 99%); box-shadow: none;
+  transform: skewX(-19deg);
+}
+[data-channel="2"] .ledger-news .broadcast-tag {
+  padding: 4px 8px; background: var(--paper); color: var(--ink);
+  transform: skewX(-16deg); box-shadow: 2px 2px #030306;
+}
+[data-channel="2"] .news-window { font-size: .8rem; font-weight: 900; padding-block: 8px; }
+[data-channel="2"] .news-window[data-rolling] {
+  mask-image: linear-gradient(to right, transparent, black 5px, black 85%, transparent);
+}
+[data-channel="2"] .news-score {
+  margin-inline: 3px; font: 900 .9rem/1 var(--font-display);
+  color: #ffe000; text-shadow: 1px 1px 0 #030306;
+}
+[data-channel="2"] .news-score[data-money] { margin-right: 0; }
+[data-channel="2"] .news-item::after {
+  width: 2.5px; height: 9px; margin-inline: 16px; background: white; opacity: .4;
+}
+[data-channel="2"] .ledger-screen-scanlines { opacity: .38; }
+
+@container ledger-tv (width < 21rem) {
+  [data-channel="2"] .news-window { font-size: .73rem; letter-spacing: 0; }
+  [data-channel="2"] .news-score { font-size: .8rem; }
+}

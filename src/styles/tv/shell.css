@@ -1,0 +1,271 @@
+/* 复古电视公共外壳、物理按键、换台过场与屏幕基础骨架（不含单套频道皮肤）。 */
+[data-tuning] .ledger-screen-static { animation: tv-static 230ms steps(4); }
+@keyframes tv-static {
+  0% { opacity: .72; transform: scaleY(.1); }
+  40% { opacity: .54; transform: scaleY(1); }
+  100% { opacity: 0; }
+}
+
+.ledger-summary {
+  --score-green: #32df85;
+  --score-pink: #ff2185;
+  --tv-cyan: #00e8ed;
+  --glass: #10121d;
+  --tv-shell: #585851;
+  --tv-back: #383a32;
+  --tv-rim: #8f8f80;
+  --tv-edge: #24251f;
+  --tv-radius: 37px 35px 27px 29px / 31px 32px 24px 24px;
+  container: ledger-tv / inline-size;
+  position: relative; isolation: isolate; margin: 12px 7px 0 3px;
+  font-variant-numeric: tabular-nums; transform: rotate(-1.5deg);
+}
+.ledger-summary::before {
+  content: ""; position: absolute; z-index: 1;
+  inset: 5px -6px -5px 5px;
+  border: 2px solid var(--tv-edge); border-radius: var(--tv-radius);
+  background: linear-gradient(151deg, var(--tv-back) 37%, #303129);
+  box-shadow: 3px 4px 5px #20170b43; pointer-events: none;
+}
+.ledger-antennas {
+  position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: -1;
+  width: clamp(94px, 26vw, 114px); height: auto; overflow: visible;
+  transform: translateX(-50%); pointer-events: none;
+}
+.ledger-hero:has(.sun-chip) .ledger-antennas { width: 76px; }
+.ledger-deck {
+  position: relative; z-index: 2;
+  border: 3px solid var(--tv-edge); border-radius: var(--tv-radius);
+  padding: 11px 11px 8px; color: var(--surface);
+  background:
+    radial-gradient(ellipse 136% 85% at 7% -10%, #74736a, transparent 62%),
+    linear-gradient(148deg, var(--tv-shell) 16%, var(--tv-back));
+  box-shadow: inset 1.5px 1.5px var(--tv-rim), inset -2px -2px #2e2f27;
+}
+.ledger-screen {
+  position: relative; overflow: clip;
+  border-radius: min(11%, 38px) / min(21%, 44px); border: 3px solid #171a16;
+  touch-action: pan-y; user-select: none;
+  background: var(--glass);
+  box-shadow: 0 -1.5px 0 2px #262821, 0 1px 0 2px #75766c, 0 0 0 3.5px #35372f;
+}
+
+/* 屏幕顶栏与公共触控热区 */
+.ledger-screen-head {
+  position: relative; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding-inline: 18px;
+}
+.ledger-deck-channel { display: flex; align-items: center; gap: 10px; flex: none; }
+.ledger-month {
+  position: relative; z-index: 4; display: inline-flex; align-items: center;
+  min-height: 44px; padding: 0 2px 0 0; border: 0; background: none;
+  color: inherit; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ledger-month-pill {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2.5px 6px;
+  background: var(--yellow); color: var(--ink); font-size: .79rem; font-weight: 900;
+  line-height: 1.1; letter-spacing: .01em; border: 1.5px solid #050507;
+  transform: skewX(-12deg); box-shadow: 2px 2px 0 #000;
+}
+.ledger-month-pill > span, .ledger-month-pill > svg { display: inline-block; transform: skewX(12deg); }
+.ledger-month:is(:active, [data-pressing]) .ledger-month-pill { background: var(--surface); translate: 1px 1px; box-shadow: none; }
+.ledger-month:focus-visible { outline: 2px solid var(--yellow); outline-offset: -4px; }
+.ledger-osd-meta {
+  min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent;
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+}
+.ledger-osd-meta:active { translate: var(--press-offset); }
+.ledger-osd-ch {
+  font: italic 900 .78rem/1 var(--font-display); letter-spacing: .04em; font-variant-numeric: tabular-nums;
+  color: var(--tv-cyan);
+}
+.ledger-osd-bars {
+  width: 23px; height: 11px; background: var(--p4-bars); transform: skewX(-12deg);
+}
+
+/* 屏幕主体通用滚轮与容器骨架 */
+.ledger-total {
+  position: relative; isolation: isolate; min-width: 0; padding: 0; border: 0;
+  text-align: left; overflow: clip;
+}
+.ledger-total:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+.ledger-reel {
+  position: absolute; z-index: 3;
+  container-type: size; overflow: clip; pointer-events: none;
+}
+.ledger-reel-value {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ledger-reel-value.ledger-mask {
+  font: 900 min(22cqi, 88cqb, 2.4rem)/1 system-ui, sans-serif; letter-spacing: .06em;
+}
+.ledger-digits { position: relative; display: inline-block; }
+.ledger-screen-foot {
+  position: relative; z-index: 3;
+}
+
+/* 显像管玻璃反光、扫描线与换台/切月雪花 */
+.ledger-screen-glare, .ledger-screen-scanlines {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.ledger-screen-glare {
+  z-index: 5; border-radius: inherit;
+  background:
+    radial-gradient(ellipse 116% 65% at -22% -12%, #fdf4dc20, transparent 82%),
+    linear-gradient(129deg, #ffedc510 0 13%, transparent 13% 16%, #fff7e007 16% 19%, transparent 19%);
+  box-shadow: inset 0 1px 4px #0008, inset -2px -4px 11px #0007;
+}
+.ledger-screen-glare::after {
+  content: ""; position: absolute; inset: 3px; border-radius: inherit;
+  border: 1.5px solid #fff5dd5c;
+  mask-image: linear-gradient(137deg, black 4%, transparent 26%);
+}
+.ledger-screen-scanlines {
+  z-index: 6; background: repeating-linear-gradient(to bottom, transparent 0 2px, #0000000f 2px 3px);
+}
+.ledger-screen-static {
+  position: absolute; inset: 0; z-index: 7; pointer-events: none; opacity: 0;
+  background: repeating-linear-gradient(transparent 0 2px, #111111a6 2px 4px), var(--p4-bars);
+}
+/* 换台只覆盖显像管，机壳和按键保持静止。 */
+.ledger-channel-static {
+  position: absolute; inset: 0; z-index: 8; pointer-events: none;
+  background: linear-gradient(transparent 36%, #fff8 40%, #1119 42%, transparent 46%) 0 0 / 100% 150%,
+    url('../../assets/tv-static.svg') 0 0 / 108px 68px;
+  animation: ledger-switch 270ms steps(7) both;
+}
+@keyframes ledger-switch {
+  0% { opacity: .95; }
+  45% { opacity: .64; }
+  100% { opacity: 0; background-position: 0 230%, 123px 271px; }
+}
+
+/* 机壳里的按键槽，按压时只移动键帽，保留原触控热区。 */
+.ledger-shortcuts {
+  display: grid; grid-template-columns: repeat(4, minmax(44px, 1fr)); gap: 4px;
+  margin: 8px 1px 1px; padding: 1px 4px 2px;
+  border: 2px solid #171a14; border-radius: 12px / 10px;
+  background: linear-gradient(#1e211b, #2e3028);
+  box-shadow: inset 0 2px 1px #0d100a, 0 1px #818276;
+}
+.ledger-shortcuts button {
+  --key-light: #59ddff;
+  position: relative; display: grid; min-block-size: 44px;
+  padding: 3px 1px 4px; border: 0; border-radius: 5px;
+  background: none; color: #fffdf6;
+  font-size: .84rem; font-weight: 900; line-height: 1.12; letter-spacing: .015em;
+}
+.ledger-shortcuts [data-feature="statistics"] { --key-light: #70eea4; }
+.ledger-shortcuts [data-feature="budgets"] { --key-light: #ff8bc0; }
+.ledger-shortcuts [data-feature="calendar"] { --key-light: #ffd067; }
+.ledger-shortcut-inner {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 2px 4px; padding: 3px 2px 5px;
+  border: 1px solid #696a5f; border-bottom-color: #171912; border-radius: 5px;
+  background: linear-gradient(132deg, #53554e, #44453e 59%, #41423a);
+  box-shadow: 0 2px #171912, inset 0 1px #f4ebd027, inset 0 -2px #2b2d25;
+}
+.ledger-shortcut-inner span { white-space: nowrap; }
+.ledger-shortcut-inner img {
+  display: block; width: 20px; height: 20px; object-fit: contain;
+  filter: drop-shadow(0 1px 1px #11130f);
+}
+.ledger-shortcuts button[data-over]::after {
+  content: "!"; position: absolute; inset: -1px -1px auto auto;
+  display: grid; place-items: center; width: 14px; height: 14px;
+  border: 1px solid #0a0b12; border-radius: 4px; background: #ff5777; color: var(--ink);
+  font-size: 10px; line-height: 1; pointer-events: none;
+}
+@media (hover: hover) {
+  .ledger-shortcuts button:hover .ledger-shortcut-inner {
+    border-top-color: var(--key-light);
+  }
+}
+.ledger-shortcuts button:is(:active, [data-pressing]) .ledger-shortcut-inner {
+  background: #31342d; border-color: var(--key-light); box-shadow: inset 0 2px #151711;
+}
+.ledger-shortcuts button:focus-visible { outline: 2px solid var(--key-light); outline-offset: 0; }
+:root[data-reduced-motion="false"] .ledger-shortcut-inner {
+  transition: translate 90ms ease-out;
+}
+:root[data-reduced-motion="false"] .ledger-shortcuts button:is(:active, [data-pressing]) .ledger-shortcut-inner {
+  translate: 0 1.5px;
+}
+
+/* 待确认提醒条（所有频道通用高辨识黄条）与快讯滚动基础结构 */
+.ledger-broadcast {
+  position: relative; isolation: isolate; display: flex; align-items: stretch;
+  margin-inline: 5px; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.ledger-broadcast::before {
+  content: ""; position: absolute; z-index: -1; inset: 6px -5px;
+  transform: skewX(-11deg); pointer-events: none;
+  background: linear-gradient(#ffeb82, #ffda48); box-shadow: inset 0 2px #fff4af, 2px 2px #050507;
+}
+.ledger-broadcast button {
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  min-width: 44px; min-height: 44px; padding: 0;
+  border: 0; background: none; color: inherit; font-size: .75rem; font-weight: 900;
+}
+.ledger-broadcast button:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.ledger-broadcast button:active { translate: var(--press-offset); }
+.ledger-broadcast .broadcast-record,
+.ledger-broadcast[data-folded] .broadcast-toggle {
+  flex: 1; justify-content: start; gap: 9px; text-align: left; touch-action: pan-y;
+}
+.broadcast-tag {
+  flex: none; padding: 8px 5px; transform: skewX(-11deg);
+  color: #ffe46a; background: var(--ink);
+  font: 900 .68rem/1 var(--font-display); letter-spacing: .04em;
+}
+.broadcast-copy { min-width: 0; display: grid; gap: 1px; padding-block: 9px; }
+.broadcast-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.broadcast-copy strong { font-size: .9rem; font-weight: 900; line-height: 1.2; }
+.broadcast-copy small { font-size: .72rem; font-weight: 750; line-height: 1.2; }
+.ledger-broadcast .broadcast-skip { font-weight: 750; }
+.broadcast-next::before {
+  content: ""; height: 14px; width: 1.5px; margin-right: 4px;
+  transform: skewX(-11deg); background: #11111155;
+}
+.ledger-broadcast[data-folded] .broadcast-toggle > svg { rotate: 180deg; }
+
+.ledger-news { min-height: 40px; align-items: center; }
+.news-window {
+  container-type: inline-size; flex: 1; min-width: 0; overflow: clip;
+  line-height: 1.35; letter-spacing: .02em; overflow-wrap: anywhere;
+}
+.news-window[data-rolling] {
+  mask-image: linear-gradient(to right, transparent, black 5px, black calc(100% - 10px), transparent);
+}
+.news-track { display: flex; width: max-content; white-space: nowrap; font-weight: inherit; }
+.news-track[data-ready] { animation: news-scroll var(--news-duration) linear infinite; }
+.news-group { display: flex; flex: none; }
+.news-item { display: flex; align-items: center; min-width: 50cqi; }
+.news-score {
+  display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.news-item::after {
+  content: ""; transform: skewX(-12deg);
+}
+@keyframes news-scroll {
+  to { transform: translateX(-50%); }
+}
+
+@container ledger-tv (max-width: 21rem) {
+  .ledger-screen-head { gap: 6px; padding-inline: 15px; }
+  .ledger-osd-bars { display: none; }
+  .ledger-month-pill { font-size: .74rem; padding: 2px 6px; }
+}
+@container ledger-tv (width < 20rem) {
+  .ledger-shortcut-inner { column-gap: 3px; }
+  .ledger-shortcut-inner img { width: 18px; height: 18px; }
+}
+@container ledger-tv (width < 19rem) {
+  .ledger-screen-foot { padding-inline: 12px; }
+  .ledger-broadcast:has(.broadcast-skip):has(.broadcast-next) .broadcast-tag { display: none; }
+}
+@container ledger-tv (width < 234px) or (width < 10.25rem) {
+  .ledger-shortcuts { grid-template-columns: repeat(2, minmax(44px, 1fr)); }
+}
