@@ -184,12 +184,76 @@ export function radarCategories(stats: ReturnType<typeof periodStatistics>, type
   return rows
 }
 
+export interface RadarRank {
+  label: string
+  level: 1 | 2 | 3 | 4 | 5
+  max: boolean
+}
+
+export function previousPeriodRange(granularity: StatsGranularity, key: string) {
+  if (granularity === 'year') {
+    const year = Number(key)
+    if (year <= 1) return undefined
+    return periodRange('year', String(year - 1).padStart(4, '0'))
+  }
+  if (granularity === 'month') {
+    if (key <= '0001-01') return undefined
+    return periodRange('month', shiftMonth(key, -1))
+  }
+  if (daysBetween(firstDate, key) < 7) return undefined
+  return periodRange('week', shiftDate(key, -7))
+}
+
+export function radarRank(row: CategoryBreakdown, isLeader: boolean): RadarRank | undefined {
+  if (row.amountFen <= 0n) return undefined
+  if ((isLeader && row.percentage >= 35) || row.percentage >= 45) return { label: 'MAX', level: 5, max: true }
+  if (row.percentage >= 30) return { label: 'LV.4', level: 4, max: false }
+  if (row.percentage >= 18) return { label: 'LV.3', level: 3, max: false }
+  if (row.percentage >= 8) return { label: 'LV.2', level: 2, max: false }
+  return { label: 'LV.1', level: 1, max: false }
+}
+
+export function radarSurgeKey(
+  rows: readonly CategoryBreakdown[], totalFen: bigint, prevBills: readonly Bill[], type: BillType,
+) {
+  if (totalFen <= 0n) return undefined
+  const prevByCategory = new Map<string, bigint>()
+  let prevTotal = 0n
+  for (const bill of prevBills) {
+    if (bill.type !== type) continue
+    const amount = BigInt(bill.amountFen)
+    prevTotal += amount
+    prevByCategory.set(bill.categoryId, (prevByCategory.get(bill.categoryId) ?? 0n) + amount)
+  }
+  if (prevTotal <= 0n) return undefined
+
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
+    if (!row.category || row.amountFen <= 0n) continue
+    const prevAmount = prevByCategory.get(row.category.id) ?? 0n
+    if (index === 0) {
+      if (prevAmount > 0n && row.amountFen * 100n >= prevAmount * 150n) return row.key
+      if (prevAmount === 0n && row.amountFen * 100n >= totalFen * 30n) return row.key
+    } else if (row.percentage >= 15 && prevAmount > 0n && row.amountFen * 100n >= prevAmount * 180n) {
+      return row.key
+    }
+  }
+  return undefined
+}
+
 export function radarStatus(stats: ReturnType<typeof periodStatistics>) {
   const { totalFen, ranking } = stats
   const top = ranking[0]
-  if (top && top.amountFen * 100n >= totalFen * 65n) return top.name + ' 破表！'
-
-  return '风平浪静…'
+  if (totalFen <= 0n || !top) return '休养生息…'
+  const second = ranking[1]
+  if (top.percentage >= 60) return top.name + ' 破表!!'
+  if (top.percentage >= 48) return top.name + ' 独大!'
+  if (second && top.percentage + second.percentage >= 68 && second.percentage >= 22) {
+    return top.name.length + second.name.length <= 6 ? `双核·${top.name}×${second.name}` : '双雄争霸!'
+  }
+  if (ranking.length >= 5 && top.percentage < 32) return '五维均衡!'
+  if (top.percentage >= 35) return top.name + ' 偏科'
+  return '稳扎稳打'
 }
 
 export function itemBreakdown(category: CategoryBreakdown) {

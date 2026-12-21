@@ -1,8 +1,8 @@
-import { AnimatePresence, m } from 'motion/react'
+import { m } from 'motion/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { emptyFilters, queryBills } from '../data/bill-query'
-import { amountText, compactMoney, shiftMonth, monthLabel, summarize } from '../data/format'
+import { monthLabel, summarize } from '../data/format'
 import { ledgerNews } from '../data/ledger-news'
 import type { Bill, BookData } from '../data/model'
 import type { dailyReminder, DueReminder } from '../data/reminders'
@@ -11,7 +11,7 @@ import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { Sunshine } from './Sunshine'
 import { NewsStrip, ReminderStrip } from '../ui/ReminderStrip'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
-import { motionEase, motionTime, useAnimationPreference } from '../ui/animation'
+import { LedgerScreen } from '../ui/LedgerScreen'
 import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
 import { EmptyArt } from '../ui/EmptyArt'
@@ -24,11 +24,6 @@ const shortcuts = [
   { id: 'statistics', label: '图表' },
   { id: 'budgets', label: '预算' },
   { id: 'calendar', label: '日历' },
-] as const
-
-const summaryCards = [
-  { type: 'income', label: '收入' },
-  { type: 'expense', label: '支出' },
 ] as const
 
 function DeckAntennas() {
@@ -60,7 +55,6 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
   showReminders?: boolean
 }) {
   const page = useRef<HTMLDivElement>(null)
-  const { reduced } = useAnimationPreference()
   const privacy = usePrivacyMode()
   useLayoutEffect(() => {
     if (highlight && !page.current?.closest('[hidden]')) {
@@ -81,18 +75,6 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
   const { pull, scan, offset } = useMonthPull(page, month, latest, tuneMonth)
   const { results: monthBills } = useMemo(() => queryBills(bills, month, emptyFilters), [bills, month])
   const totals = useMemo(() => summarize(monthBills), [monthBills])
-  const [balance, balanceCents] = compactMoney(totals.balance).split('.')
-  const scores = summaryCards.map(card => {
-    const [whole, fraction] = amountText(totals[card.type], 2, true).split('.')
-    const cents = fraction === '00' ? '' : '.' + fraction
-    // 两侧统一字号，按 Rubik 数字、逗号和 45% 大小的小数分别预留空间。
-    const width = [...whole].reduce((sum, char) => sum + (char === ',' ? .32 : char === '1' ? .57 : .76), 0)
-    return { ...card, whole, cents, width }
-  })
-  const fit = Math.max(...scores.map(score => score.width + (score.cents ? .9 : 0)))
-  const integerWidth = Math.max(...scores.map(score => score.cents ? score.width : 0), 1)
-  const screenDrag = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
-  const swiped = useRef(false)
   const { overBudget, remaining } = useMemo(() => {
     const budgets = budgetsForMonth(data.budgets, month)
     if (!budgets.length) return { overBudget: false }
@@ -106,7 +88,6 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
   const hasReminder = month === current && (reminders.length > 0 || dailyPrompt)
   const headlines = useMemo(() => hasReminder ? [] : ledgerNews(data, monthBills, month, today, privacy, remaining),
     [hasReminder, data, monthBills, month, today, privacy, remaining])
-  const balanceSign = privacy ? 'zero' : totals.balance < 0n ? 'negative' : totals.balance > 0n ? 'positive' : 'zero'
 
   return <div className="ledger-page" ref={page} data-tuning={tuning}>
     <header className="ledger-hero">
@@ -121,93 +102,27 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
           <button type="button" className="icon-button ledger-search-button" aria-label="搜索账单" onClick={search}><Icon name="search" size={23} /></button>
         </div>
       </P4HeroTitle>
-      <section className="ledger-summary" aria-label={monthLabel(month) + '收支总览'}
-
-        style={{ '--channel': Number(month.slice(5)) } as CSSProperties}>
+      <section className="ledger-summary" aria-label={monthLabel(month) + '收支总览'}>
         <div className="ledger-deck">
           <DeckAntennas />
-          <div className="ledger-screen"
-            onPointerDown={event => {
-              swiped.current = false
-              screenDrag.current = event.isPrimary && event.button === 0
-                && !(event.target instanceof Element && event.target.closest('.ledger-broadcast'))
-                ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
-            }}
-            onPointerMove={event => {
-              const start = screenDrag.current
-              if (start?.id !== event.pointerId || swiped.current) return
-              const dx = Math.abs(event.clientX - start.x)
-              const dy = Math.abs(event.clientY - start.y)
-              if (dy > 10 && dy > dx) screenDrag.current = undefined
-              else if (dx > 10 && dx > dy * 1.4) {
-                swiped.current = true
-                event.currentTarget.setPointerCapture(event.pointerId)
-              }
-            }}
-            onPointerCancel={() => { screenDrag.current = undefined }}
-            onPointerUp={event => {
-              const start = screenDrag.current
-              screenDrag.current = undefined
-              if (start?.id !== event.pointerId || !swiped.current) return
-              const dx = event.clientX - start.x
-              if (Math.abs(dx) < 46 || Math.abs(dx) < Math.abs(event.clientY - start.y) * 1.4) return
-              if (dx > 0 ? month > '0001-01' : month < latest) tuneMonth(shiftMonth(month, dx > 0 ? -1 : 1))
-            }}
-            onClickCapture={event => { if (event.detail && swiped.current) event.stopPropagation() }}>
-            <div className="ledger-screen-head">
-              <div className="ledger-deck-channel">
-                <MonthControl month={month} max={latest + '-01'} onChange={tuneMonth} trigger={open =>
-                  <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
-                    <span className="ledger-month-pill">
-                      <span>{Number(month.slice(0, 4))}年{Number(month.slice(5))}月</span>
-                      <Icon name="caret-down" size={11} />
-                    </span>
-                  </button>} />
-                {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>
-                  <span>今</span>
-                </button>}
-              </div>
-              <span className="ledger-tuner" aria-hidden="true" />
-              <div className="ledger-osd-meta" aria-hidden="true">
-                <span className="ledger-osd-ch">CH.{month.slice(5)}</span>
-                <span className="ledger-osd-bars" />
-              </div>
-            </div>
-            <div className="ledger-screen-split">
-              {scores.map(({ type, label, whole, cents }) => {
-                const refreshed = highlight?.totals.includes(type)
-                return <button key={type} type="button" className={'ledger-total ledger-total-' + type}
-                  aria-label={privacy ? label + '，查看图表' : `${label} ${whole}${cents}，查看图表`} onClick={() => chart(type)}>
-                  <span className="ledger-total-label">{label}</span>
-                  <span className="ledger-reel" aria-hidden="true">
-                    {privacy ? <span className="ledger-reel-value ledger-mask">••••</span> : <AnimatePresence initial={false}>
-                      <m.span className="ledger-reel-value" key={month} data-long={fit > 6.5 || undefined}
-                        style={{ '--score-width': fit, '--integer-width': integerWidth } as CSSProperties}
-                        initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '-100%' }}
-                        transition={{ duration: reduced ? 0 : motionTime.page, ease: motionEase }}>
-                        <span className="ledger-total-amount" key={refreshed ? highlight?.sequence : 0} data-refreshed={refreshed ? '' : undefined}>
-                          <span className="ledger-digits" data-whole={whole}>{whole}</span>{cents && <small>{cents}</small>}
-                        </span>
-                      </m.span>
-                    </AnimatePresence>}
+          <LedgerScreen month={month} current={month === current} totals={totals} chart={chart}
+            highlight={highlight} privacy={privacy} scan={scan} monthControl={<>
+              <MonthControl month={month} max={latest + '-01'} onChange={tuneMonth} trigger={open =>
+                <button type="button" className="ledger-month" aria-label={'选择月份，当前 ' + monthLabel(month)} onClick={open}>
+                  <span className="ledger-month-pill">
+                    <span>{Number(month.slice(0, 4))}年{Number(month.slice(5))}月</span>
+                    <Icon name="caret-down" size={11} />
                   </span>
-                </button>
-              })}
-            </div>
-            <div className="ledger-screen-foot">
-              <div className="ledger-balance" data-sign={balanceSign} data-long={!privacy && fit > 6.5 || undefined}>
-                <span className="ledger-balance-label">{month === current ? '本月结余' : '当月结余'}</span>
-                <strong>{privacy ? '••••' : <>{balance}{balanceCents && <small>.{balanceCents}</small>}</>}</strong>
-              </div>
-              {showReminders && (hasReminder
-                ? <ReminderStrip key={today} today={today} rows={reminders} daily={dailyPrompt}
-                    record={recordReminder} skip={skipReminder} newBill={newBill} />
-                : <NewsStrip key={month} headlines={headlines} />)}
-            </div>
-            <span className="ledger-screen-glare" aria-hidden="true" />
-            <span className="ledger-screen-scanlines" aria-hidden="true" />
-            <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
-          </div>
+                </button>} />
+              {month !== current && <button type="button" className="ledger-current-month" aria-label="回本月" onClick={() => tuneMonth(current)}>
+                <span>今</span>
+              </button>}
+            </>}>
+            {showReminders && (hasReminder
+              ? <ReminderStrip key={today} today={today} rows={reminders} daily={dailyPrompt}
+                  record={recordReminder} skip={skipReminder} newBill={newBill} />
+              : <NewsStrip key={month} headlines={headlines} />)}
+          </LedgerScreen>
 
           <nav className="ledger-shortcuts" aria-label="快捷入口">
             {shortcuts.map(({ id, label }) =>
@@ -236,7 +151,7 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
         <span className="ledger-tips-icon" aria-hidden="true"><Icon name="book" size={16} /></span>
         <span className="ledger-tips-copy">
           <strong>隐藏使用技巧</strong>
-          <small>长按记账 · 左滑再记 · 划电视切月</small>
+          <small>长按记账 · 左滑再记 · 滑动换台</small>
         </span>
         <Icon name="caret-right" size={16} />
       </button>

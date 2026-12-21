@@ -6,8 +6,9 @@ import { LayoutGroup, m } from 'motion/react'
 import { monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, BookData, Category } from '../data/model'
-import { periodFocus, periodOptions, periodStatistics, radarCategories, radarStatus } from '../data/statistics'
+import { periodFocus, periodOptions, periodStatistics, previousPeriodRange, radarCategories, radarRank, radarStatus, radarSurgeKey } from '../data/statistics'
 import type { CategoryBreakdown, StatsGranularity } from '../data/statistics'
+import { triggerFeedback } from '../native/feedback'
 import { DialogPresence, motionEase, motionSpring, motionTime, useAnimationPreference } from '../ui/animation'
 import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
@@ -20,24 +21,38 @@ import { useBillsInRange } from '../ui/use-bills'
 const granularities = { week: '周', month: '月', year: '年' } as const
 type StatisticsData = ReturnType<typeof periodStatistics>
 const radarSlots = [0, 1, 2, 3, 4]
-const radarCenter = { x: 175, y: 130 }
-const radarRadius = 114
-const radarFloor = .16
+const radarCenter = { x: 170, y: 160 }
+const radarRadius = 150
+const radarDataRadius = 114
+const radarStarRatio = 0.44
+const radarTilt = -5.5 * Math.PI / 180
+const radarEchoTilt = -1.5 * Math.PI / 180
+const radarTickLevels = [0.34, 0.5, 0.66, 0.82, 0.98]
 
-function radarPoint(index: number, scale = 1) {
-  const angle = (index * 2 / 5 - .5) * Math.PI
-  return { x: radarCenter.x + Math.cos(angle) * radarRadius * scale, y: radarCenter.y + Math.sin(angle) * radarRadius * scale }
+function starPoint(index: number, radius: number, valley = false, tilt = radarTilt) {
+  const angle = ((index + (valley ? 0.5 : 0)) * 2 / 5 - 0.5) * Math.PI + tilt
+  return { x: radarCenter.x + Math.cos(angle) * radius, y: radarCenter.y + Math.sin(angle) * radius }
 }
 
-const vertices = radarSlots.map(index => radarPoint(index))
 const polygon = (points: { x: number; y: number }[]) => points.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
-const outerWeb = polygon(vertices)
-const baseWeb = polygon(radarSlots.map(index => radarPoint(index, radarFloor)))
-const webLevels = [.78, .57, .36].map(level => polygon(radarSlots.map(index => radarPoint(index, level))))
-const radarAreas = vertices.map((vertex, index) => {
-  const midpoint = (other: { x: number; y: number }) => ({ x: (vertex.x + other.x) / 2, y: (vertex.y + other.y) / 2 })
-  return polygon([radarCenter, midpoint(vertices[(index + 4) % 5]), vertex, midpoint(vertices[(index + 1) % 5])])
-})
+
+function starPolygon(outerRadius: number, innerRadius: number, tilt = radarTilt) {
+  const points: { x: number; y: number }[] = []
+  for (const index of radarSlots) {
+    points.push(starPoint(index, outerRadius, false, tilt))
+    points.push(starPoint(index, innerRadius, true, tilt))
+  }
+  return polygon(points)
+}
+
+const bgStarTips = radarSlots.map(index => starPoint(index, radarRadius))
+const bgStarValleys = radarSlots.map(index => starPoint(index, radarRadius * radarStarRatio, true))
+const bgStar = starPolygon(radarRadius, radarRadius * radarStarRatio)
+const echoStar = starPolygon(radarRadius * 0.99, radarRadius * 0.99 * radarStarRatio, radarEchoTilt)
+const innerStageStar = starPolygon(radarRadius * 0.72, radarRadius * 0.72 * radarStarRatio)
+const radarAreas = radarSlots.map(index => polygon([
+  radarCenter, bgStarValleys[(index + 4) % 5], bgStarTips[index], bgStarValleys[index],
+]))
 
 function shareLabel(row: CategoryBreakdown, total: bigint) {
   if (row.amountFen > 0n && row.percentage === 0) return '<0.1%'
@@ -68,9 +83,12 @@ export default function Statistics({ data, today, back, editBill, initial }: {
     if (key !== period.key) setFocus(periodFocus(granularity, key, data.dayStats, today))
   }
   const periodBills = useBillsInRange(period.start, period.end)
+  const prevRange = useMemo(() => previousPeriodRange(granularity, period.key), [granularity, period.key])
+  const prevBills = useBillsInRange(prevRange?.start ?? '', prevRange?.end ?? '', !showTrend && !!prevRange)
   const stats = useMemo(() => periodStatistics(granularity, period.key, type, periodBills, data.categories, today),
     [granularity, period.key, type, periodBills, data.categories, today])
   const radar = useMemo(() => radarCategories(stats, type, data.categories, periodBills), [stats, type, data.categories, periodBills])
+  const surgeKey = useMemo(() => radarSurgeKey(radar, stats.totalFen, prevBills, type), [radar, stats.totalFen, prevBills, type])
   const status = radarStatus(stats)
   const categories = useMemo(() => new Map(data.categories.map(category => [category.id, category])), [data.categories])
   const category = stats.ranking.find(row => row.key === detailKey) ?? radar.find(row => row.key === detailKey)
@@ -98,8 +116,9 @@ export default function Statistics({ data, today, back, editBill, initial }: {
         <SwitchTabs label="收支类型" options={{ expense: '支出', income: '收入' }} value={type} onChange={setType} />
         <button type="button" className="icon-button stats-view-toggle" aria-label={viewAction} title={viewAction}
           onClick={() => setShowTrend(value => !value)}>
-          {showTrend ? <svg viewBox="0 0 48 48" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3">
-            <polygon points="24,4 43,18 36,40 12,40 5,18" /><polygon points="24,12 33,20 29,34 16,31 13,21" fill="currentColor" />
+          {showTrend ? <svg viewBox="0 0 48 48" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round">
+            <polygon points="24,4 29.8,16.8 43.5,18.2 33.2,27.5 36.1,41.2 24,34.2 11.9,41.2 14.8,27.5 4.5,18.2 18.2,16.8" />
+            <polygon points="24,13 27.1,19.8 34.4,20.6 28.9,25.5 30.4,32.7 24,29 17.6,32.7 19.1,25.5 13.6,20.6 20.9,19.8" fill="currentColor" stroke="none" />
           </svg> : <Icon name="chart" size={23} />}
         </button>
       </div>
@@ -143,7 +162,7 @@ export default function Statistics({ data, today, back, editBill, initial }: {
         <Trend key={granularity + period.key + type} stats={stats} today={today} yearly={granularity === 'year'}
           onSelect={key => setFocus(granularity === 'year' ? periodFocus('month', key, data.dayStats, today) : key)}
           type={type} categories={categories} editBill={editBill} />
-        : <Radar key={granularity + period.key + type} rows={radar} total={stats.totalFen} open={openCategory} />}
+        : <Radar key={granularity + period.key + type} rows={radar} total={stats.totalFen} surgeKey={surgeKey} open={openCategory} />}
     </m.section>
     <section className="stats-ranking" aria-label={typeLabel + '排行榜'}>
       <h2 className="stats-section-title">{typeLabel}排行榜</h2>
@@ -196,54 +215,122 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
   </div>
 }
 
-function Radar({ rows, total, open }: { rows: CategoryBreakdown[]; total: bigint; open: (row: CategoryBreakdown) => void }) {
+function Radar({ rows, total, surgeKey, open }: {
+  rows: CategoryBreakdown[]; total: bigint; surgeKey?: string; open: (row: CategoryBreakdown) => void
+}) {
   const { compactMoney, privacy } = useDisplayMoney()
   const { reduced } = useAnimationPreference()
-  const fillId = useId()
+  const stageId = useId()
+  const lightId = useId()
+  const darkId = useId()
   const leader = total ? rows.reduce((best, row, index) => row.amountFen > rows[best].amountFen ? index : best, 0) : -1
-  const plotted = rows.map((row, index) => {
-    const share = total ? Number(row.amountFen) / Number(total) : 0
-    return radarPoint(index, radarFloor + (1 - radarFloor) * Math.pow(share, .55))
+  const tipRadii = rows.map(row => {
+    if (row.amountFen <= 0n || total <= 0n) return radarDataRadius * 0.34
+    const share = Number(row.amountFen) / Number(total)
+    return radarDataRadius * (0.4 + 0.6 * Math.pow(share, 0.48))
   })
-  const transition = { duration: reduced ? 0 : motionTime.data, ease: motionEase }
+  const valleyRadii = radarSlots.map(index => {
+    const a = tipRadii[index]
+    const b = tipRadii[(index + 1) % 5]
+    return Math.min(Math.min(a, b) * 0.5, Math.sqrt(a * b) * 0.42)
+  })
+  const tips = radarSlots.map(index => starPoint(index, tipRadii[index]))
+  const valleys = radarSlots.map(index => starPoint(index, valleyRadii[index], true))
+  const dataOutline = polygon(radarSlots.flatMap(index => [tips[index], valleys[index]]))
+  const handleOpen = (row: CategoryBreakdown) => {
+    triggerFeedback('select')
+    open(row)
+  }
+
   return <div className="stats-radar">
-    <svg className="stats-radar-web" viewBox="0 0 350 244" aria-hidden="true">
+    <svg className="stats-radar-web" viewBox="0 0 340 304" aria-hidden="true">
       <defs>
-        <radialGradient id={fillId} cx="50%" cy="53%" r="54%">
-          <stop offset="0%" stopColor="var(--chart-color)" stopOpacity="0.42" />
-          <stop offset="100%" stopColor="var(--chart-color)" stopOpacity="0.78" />
-        </radialGradient>
+        <linearGradient id={stageId} x1="12%" y1="0%" x2="88%" y2="100%">
+          <stop offset="0%" stopColor="var(--star-stage-top)" />
+          <stop offset="100%" stopColor="var(--star-stage-end)" />
+        </linearGradient>
+        <linearGradient id={lightId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="var(--star-light-top)" />
+          <stop offset="100%" stopColor="var(--star-light-end)" />
+        </linearGradient>
+        <linearGradient id={darkId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="var(--star-dark-top)" />
+          <stop offset="100%" stopColor="var(--star-dark-end)" />
+        </linearGradient>
       </defs>
-      <polygon className="stats-radar-outline" points={outerWeb} />
-      {webLevels.map(level => <polygon className="stats-radar-grid" key={level} points={level} />)}
-      {vertices.map(({ x, y }, index) => <line className="stats-radar-axis" key={index} x1={radarCenter.x} y1={radarCenter.y} x2={x} y2={y} />)}
-      <circle className="stats-radar-grid" cx={radarCenter.x} cy={radarCenter.y} r={radarRadius * radarFloor} />
-      <m.polygon className="stats-radar-area" fill={`url(#${fillId})`} initial={reduced ? false : { points: baseWeb }}
-        animate={{ points: polygon(plotted) }} transition={transition} />
-      {plotted.map(({ x, y }, index) => {
-        const base = radarPoint(index, radarFloor)
-        return <m.g key={index} initial={reduced ? false : { x: base.x, y: base.y }} animate={{ x, y }} transition={transition}>
-          <path className="stats-radar-dot" d="M0 -6 6 0 0 6 -6 0Z"
-            data-leader={index === leader || undefined} data-zero={rows[index].amountFen === 0n || undefined} />
-        </m.g>
-      })}
+      <polygon className="stats-radar-echo" points={echoStar} transform="translate(5 5)" />
+      <polygon className="stats-radar-stage" fill={`url(#${stageId})`} points={bgStar} />
+      <polygon className="stats-radar-stage-inner" points={innerStageStar} />
+      {bgStarTips.map(({ x, y }, index) => (
+        <line className="stats-radar-axis" key={index} x1={radarCenter.x} y1={radarCenter.y} x2={x} y2={y} />
+      ))}
+      <m.g
+        style={{ transformOrigin: `${radarCenter.x}px ${radarCenter.y}px` }}
+        initial={reduced ? false : { scale: 0.24, rotate: -20, opacity: 0 }}
+        animate={{ scale: 1, rotate: 0, opacity: 1 }}
+        transition={reduced ? { duration: 0 } : motionSpring}>
+        <polygon className="stats-radar-data-shadow" points={dataOutline} transform="translate(3.5 4)" />
+        {radarSlots.map(index => (
+          <g key={index}>
+            <polygon className="stats-radar-facet" fill={`url(#${lightId})`}
+              points={polygon([radarCenter, valleys[(index + 4) % 5], tips[index]])} />
+            <polygon className="stats-radar-facet" fill={`url(#${darkId})`}
+              points={polygon([radarCenter, tips[index], valleys[index]])} />
+            <line className="stats-radar-ridge" x1={radarCenter.x} y1={radarCenter.y} x2={tips[index].x} y2={tips[index].y} />
+          </g>
+        ))}
+        <polygon className="stats-radar-area-rim" points={dataOutline} />
+        {leader >= 0 && (
+          <path className="stats-radar-spark"
+            transform={`translate(${tips[leader].x.toFixed(2)} ${tips[leader].y.toFixed(2)})`}
+            d="M0 -8.5 2.4 -2.4 8.5 0 2.4 2.4 0 8.5 -2.4 2.4 -8.5 0 -2.4 -2.4Z" />
+        )}
+      </m.g>
+      {radarSlots.map(index => radarTickLevels.map(level => {
+        const radius = radarDataRadius * level
+        const pt = starPoint(index, radius)
+        const covered = rows[index].amountFen > 0n && radius <= tipRadii[index] - 3
+        return <circle key={`${index}-${level}`} className="stats-radar-tick"
+          data-covered={covered || undefined} cx={pt.x} cy={pt.y} r={2} />
+      }))}
       {rows.map((row, index) => row.amountFen > 0n && <polygon className="stats-radar-hit"
-        key={row.key} points={radarAreas[index]} onClick={() => open(row)} />)}
+        key={row.key} points={radarAreas[index]} onClick={() => handleOpen(row)} />)}
     </svg>
     {rows.map((row, index) => {
       if (!row.name) return null
+      const isLeader = index === leader
+      const isSurge = row.key === surgeKey
+      const rank = radarRank(row, isLeader)
       const amount = privacy || row.amountFen ? compactMoney(row.amountFen) : '¥0'
       const share = shareLabel(row, total)
-      const label = <>
-        <span className="stats-radar-category"><IconBadge appearance={row.category} fallback="more" size={22} /><strong>{row.name}</strong></span>
+      const enter = reduced ? false : { opacity: 0, y: 6, scale: 0.92 }
+      const enterTransition = reduced ? { duration: 0 } : { duration: 0.18, delay: 0.03 + index * 0.032, ease: motionEase }
+      const content = <>
+        {row.amountFen > 0n && (
+          <span className="stats-radar-emblem" aria-hidden="true">
+            <IconBadge appearance={row.category} fallback="more" size={38} />
+          </span>
+        )}
+        <span className="stats-radar-category">
+          <IconBadge appearance={row.category} fallback="more" size={isLeader ? 22 : 20} />
+          <span className="stats-radar-plate">
+            <strong>{row.name}</strong>
+            {rank && <em className="stats-radar-rank" data-max={rank.max || undefined}>{rank.label}</em>}
+          </span>
+        </span>
         <span className="stats-radar-values">
           <b>{share}</b><span data-long={amount.length > 11 || undefined}>{amount}</span>
         </span>
+        {isSurge && <span className="stats-radar-surge" aria-label="较上期显著增长">UP!!</span>}
       </>
       return row.amountFen > 0n
-        ? <button className="stats-radar-label" data-leader={index === leader || undefined} data-axis={index} key={row.key} type="button"
-          aria-label={`${row.name} ${share} ${amount}`} onClick={() => open(row)}>{label}</button>
-        : <div className="stats-radar-label" data-axis={index} key={row.key}>{label}</div>
+        ? <m.button className="stats-radar-label" data-leader={isLeader || undefined} data-surge={isSurge || undefined}
+          data-axis={index} key={row.key} type="button"
+          initial={enter} animate={{ opacity: 1, y: 0, scale: 1 }} transition={enterTransition}
+          aria-label={`${row.name}${rank ? ' ' + rank.label : ''} ${share} ${amount}${isSurge ? ' 较上期增长' : ''}`}
+          onClick={() => handleOpen(row)}>{content}</m.button>
+        : <m.div className="stats-radar-label" data-axis={index} key={row.key}
+          initial={enter} animate={{ opacity: 0.46, y: 0, scale: 1 }} transition={enterTransition}>{content}</m.div>
     })}
   </div>
 }

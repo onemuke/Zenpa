@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="disc"><circle cx="100" cy="100" r="99"/></clipPath>
+    <pattern id="check" width="30" height="30" x="10" y="10" patternUnits="userSpaceOnUse">
+      <path fill="#fffefa" d="M0 0h15v15H0zM15 15h15v15H15z"/>
+    </pattern>
+    <pattern id="grid" width="15" height="16" x="10" y="133" patternUnits="userSpaceOnUse">
+      <path fill="none" stroke="#fff" stroke-width="1.5" d="M0 0H15V16H0Z"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#disc)">
+    <path fill="#0b0a0b" d="M0 0H200V200H0Z"/>
+    <path fill="url(#check)" d="M0 10H200V42H0ZM55 174H145V190H115V200H85V190H55Z"/>
+    <path fill="#fff" d="M0 40H200V43H0ZM0 125H200V148H0Z"/>
+    <path fill="#ffe400" d="M0 42H50V126H0Z"/>
+    <path fill="#00bef4" d="M50 42H86V126H50Z"/>
+    <path fill="#ff0094" d="M86 42H122V126H86Z"/>
+    <path fill="#00d929" d="M122 42H154V126H122Z"/>
+    <path fill="#ff005e" d="M154 42H188V126H154Z"/>
+    <path fill="#182bff" d="M188 42H200V126H188Z"/>
+    <path fill="#e1e1e1" d="M47 128H71V147H47Z"/>
+    <path fill="#bfbfbf" d="M71 128H95V147H71Z"/>
+    <path fill="#888" d="M95 128H119V147H95Z"/>
+    <path fill="#151515" d="M119 128H145V147H119Z"/>
+    <path d="M145 128H200V147H145Z"/>
+    <path fill="url(#grid)" d="M24 148H176V174H24Z"/>
+  </g>
+  <circle cx="100" cy="100" r="98.5" fill="none" stroke="#fffdf0" stroke-width="3"/>
+</svg>

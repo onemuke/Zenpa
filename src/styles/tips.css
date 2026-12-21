@@ -229,7 +229,7 @@
   translate: 1px 1px; box-shadow: none;
 }
 
-/* 4. 复古电视切月与图表 */
+/* 4. 复古电视换台与图表 */
 .tip-demo-tv { gap: 10px; }
 .tip-tv-summary {
   margin: 22px 6px 2px 2px;
@@ -237,25 +237,6 @@
 }
 .tip-tv-antennas { width: 82px; }
 .tip-tv-deck { padding: 9px 9px 7px; }
-.tip-tv-screen { cursor: grab; }
-.tip-tv-head {
-  min-height: 38px; padding-inline: 11px; gap: 8px;
-}
-.tip-tv-month-btn { min-height: 38px; }
-.tip-tv-month-btn .ledger-month-pill { font-size: .72rem; padding: 2px 5px; }
-.tip-tv-split { height: 64px; }
-.tip-tv-split .ledger-total-label { font-size: .7rem; padding: 1px 7px 2px 8px; }
-.tip-tv-val {
-  position: absolute; inset: 22px var(--right) 2px var(--left); z-index: 3;
-  display: grid; place-items: center;
-  font: italic 900 1.28rem/1 var(--font-display); font-variant-numeric: tabular-nums;
-  rotate: -2deg;
-  text-shadow: 1px 2px var(--accent), 2px 3px #060610;
-  -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill;
-  pointer-events: none;
-}
-.tip-tv-static { animation: tv-static 230ms steps(4); }
-
 /* 5. 编辑账单右上角存模板 */
 .tip-demo-header { gap: 10px; }
 .tip-editor-bar {

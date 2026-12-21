@@ -5,6 +5,7 @@ import gearSticker from '../assets/nav/gear.svg'
 import profileSticker from '../assets/nav/profile.svg'
 import type { RecordIconId } from '../data/icon-catalog'
 import { triggerFeedback } from '../native/feedback'
+import { LedgerScreen } from '../ui/LedgerScreen'
 import { SubHeader } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon as StickerIcon } from '../ui/icons'
 import { RecordIcon, Spark, SwitchTabs } from '../ui/p4'
@@ -334,30 +335,26 @@ function SplitTapBillDemo() {
 }
 
 const tvMonths = [
-  { ch: '10', label: '2026年10月', income: '6,800', expense: '2,140' },
-  { ch: '11', label: '2026年11月', income: '7,200', expense: '2,890' },
-  { ch: '12', label: '2026年12月', income: '8,500', expense: '1,620' },
-] as const
+  { label: '2026年10月', income: 680000n, expense: 214000n },
+  { label: '2026年11月', income: 720000n, expense: 289000n },
+  { label: '2026年12月', income: 850000n, expense: 162000n },
+]
 
 function TvSwipeDemo() {
   const [index, setIndex] = useState(2)
-  const [staticKey, setStaticKey] = useState(0)
-  const [feedback, setFeedback] = useState('左右滑电视屏幕切月 · 点收入/支出看图表')
-  const drag = useRef<{ id: number; x: number; y: number; swiped: boolean }>(undefined)
+  const [feedback, setFeedback] = useState('')
   const current = tvMonths[index]
 
-  function switchTo(next: number) {
-    const clamped = Math.max(0, Math.min(tvMonths.length - 1, next))
-    if (clamped === index) return
+  function switchMonth() {
+    const next = (index + tvMonths.length - 1) % tvMonths.length
     triggerFeedback('select')
-    setIndex(clamped)
-    setStaticKey(k => k + 1)
-    setFeedback(`已切到 ${tvMonths[clamped].label}（主页顶下拉 / 底上拉也能切）`)
+    setIndex(next)
+    setFeedback(`已切到 ${tvMonths[next].label}`)
   }
 
   return (
     <div className="tip-demo tip-demo-tv">
-      <div className="ledger-summary tip-tv-summary" style={{ '--channel': Number(current.ch) } as CSSProperties}>
+      <div className="ledger-summary tip-tv-summary">
         <div className="ledger-deck tip-tv-deck">
           <svg className="ledger-antennas tip-tv-antennas" viewBox="0 0 110 44" aria-hidden="true" focusable="false">
             <g fill="none" strokeLinecap="round">
@@ -370,76 +367,22 @@ function TvSwipeDemo() {
               <circle cx="87" cy="6" r="3.5" />
             </g>
           </svg>
-          <div
-            className="ledger-screen tip-tv-screen"
-            onPointerDown={event => {
-              if (!event.isPrimary || event.button !== 0) return
-              drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, swiped: false }
-            }}
-            onPointerMove={event => {
-              const start = drag.current
-              if (!start || start.id !== event.pointerId || start.swiped) return
-              const dx = Math.abs(event.clientX - start.x)
-              const dy = Math.abs(event.clientY - start.y)
-              if (dy > 10 && dy > dx) drag.current = undefined
-              else if (dx > 12 && dx > dy * 1.3) {
-                start.swiped = true
-                event.currentTarget.setPointerCapture(event.pointerId)
-              }
-            }}
-            onPointerUp={event => {
-              const start = drag.current
-              drag.current = undefined
-              if (!start || start.id !== event.pointerId || !start.swiped) return
-              const dx = event.clientX - start.x
-              if (Math.abs(dx) < 32) return
-              switchTo(index + (dx > 0 ? -1 : 1))
-            }}
-            onPointerCancel={() => { drag.current = undefined }}
-            onClickCapture={event => {
-              if (drag.current?.swiped) event.stopPropagation()
-            }}>
-            <div className="ledger-screen-head tip-tv-head">
-              <button
-                type="button"
-                className="ledger-month tip-tv-month-btn"
-                aria-label="切换示例月份"
-                onClick={() => switchTo((index + tvMonths.length - 1) % tvMonths.length)}>
+          <LedgerScreen month={current.label} current={index === 2}
+            totals={{ ...current, balance: current.income - current.expense }}
+            demo={channel => setFeedback(channel === 2 ? 'CH.02 黄金频道' : 'CH.01 经典频道')}
+            chart={type => setFeedback(`↗ 查看 ${current.label} ${type === 'income' ? '收入' : '支出'}图表`)}
+            monthControl={
+              <button type="button" className="ledger-month" aria-label="切换示例月份" onClick={switchMonth}>
                 <span className="ledger-month-pill">
                   <span>{current.label}</span>
                   <Icon name="caret-down" size={11} />
                 </span>
               </button>
-              <span className="ledger-tuner" aria-hidden="true" />
-              <div className="ledger-osd-meta" aria-hidden="true">
-                <span className="ledger-osd-ch">CH.{current.ch}</span>
-                <span className="ledger-osd-bars" />
-              </div>
-            </div>
-            <div className="ledger-screen-split tip-tv-split">
-              <button
-                type="button"
-                className="ledger-total ledger-total-income"
-                onClick={() => { triggerFeedback('select'); setFeedback(`↗ 点「收入」直达 ${current.label} 收入统计图`) }}>
-                <span className="ledger-total-label">收入</span>
-                <span className="tip-tv-val">{current.income}</span>
-              </button>
-              <button
-                type="button"
-                className="ledger-total ledger-total-expense"
-                onClick={() => { triggerFeedback('select'); setFeedback(`↗ 点「支出」直达 ${current.label} 支出统计图`) }}>
-                <span className="ledger-total-label">支出</span>
-                <span className="tip-tv-val">{current.expense}</span>
-              </button>
-            </div>
-            <span className="ledger-screen-glare" aria-hidden="true" />
-            <span className="ledger-screen-scanlines" aria-hidden="true" />
-            {staticKey > 0 && <span key={staticKey} className="ledger-screen-static tip-tv-static" aria-hidden="true" />}
-          </div>
+            } />
         </div>
       </div>
-      <div className={`tip-status-pill ${staticKey > 0 || feedback.startsWith('↗') ? 'tip-status-dark' : ''}`} role="status">
-        {feedback}
+      <div className={`tip-status-pill ${feedback ? 'tip-status-dark' : ''}`} role="status">
+        {feedback || '左右滑动电视换台 · 点月份切月'}
       </div>
     </div>
   )
@@ -1066,8 +1009,8 @@ const tipsByTab: Record<TipTab, readonly TipItem[]> = {
     {
       id: 'tv-swipe',
       where: '明细 · 顶部电视',
-      title: '划电视切月，点数字看图表',
-      copy: '在电视屏幕上左右滑动切换月份（页面顶下拉 / 底上拉也能切）；点收入或支出数字直达图表。',
+      title: '滑动电视换台，点金额看图表',
+      copy: '左右滑动电视或点频道号换台。点左上角月份切月，也可以在页顶下拉或页底上拉切月。',
       Demo: TvSwipeDemo,
     },
     {

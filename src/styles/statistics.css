@@ -1,6 +1,22 @@
-.stats-page[data-type="income"] { --chart-color: #52edaa; }
+.stats-page[data-type="income"] {
+  --chart-color: #52edaa;
+  --star-stage-top: #edf8f2;
+  --star-stage-end: #d5ece0;
+  --star-echo: #52edaa66;
+  --star-light-top: #c8ffe7;
+  --star-light-end: #4ce6a3;
+  --star-dark-top: #23be7f;
+  --star-dark-end: #128b5a;
+}
 .stats-page {
   --chart-color: var(--yellow);
+  --star-stage-top: #f7f3e4;
+  --star-stage-end: #e7e0cb;
+  --star-echo: #ffe0007a;
+  --star-light-top: #fff991;
+  --star-light-end: #ffe000;
+  --star-dark-top: #f1b000;
+  --star-dark-end: #cb7400;
   min-width: 0; margin-inline: calc(-1 * var(--page-gutter)); font-variant-numeric: tabular-nums;
 }
 .stats-header { padding: 0 var(--page-gutter) 10px; }
@@ -118,8 +134,8 @@
   background: var(--ink); color: white; font-size: clamp(.87rem, 4.1vw, 1.17rem); line-height: 1.22; font-weight: 950;
   overflow-wrap: anywhere;
 }
-/* 五维图沿用全站暖纸白漫画卡面，保持清爽通透与上下模块统一。 */
-.stats-visual:has(.stats-radar) { padding: 13px 10px 10px; }
+/* 五维图：大号倾斜浅色五角星底板 + 错位叠印 + 紧贴星尖的不规则紧凑 RPG 铭牌。 */
+.stats-visual:has(.stats-radar) { padding: 12px 8px 10px; }
 .stats-visual:has(.stats-radar)::before {
   transform: skewY(-.8deg);
   background:
@@ -127,78 +143,136 @@
     var(--p4-dots) 2px 2px / 7px 7px,
     linear-gradient(160deg, #ffffff 0%, #fffdf2 100%);
 }
-.stats-visual:has(.stats-radar) .stats-visual-heading { align-items: center; padding: 0 2px; margin-bottom: 6px; }
+.stats-visual:has(.stats-radar) .stats-visual-heading { align-items: center; padding: 0 3px; margin-bottom: 6px; }
 .stats-visual:has(.stats-radar) .stats-section-title {
   padding: 3px 11px; transform: skewX(-8deg);
   background: var(--ink); color: white;
   box-shadow: 3px 3px 0 var(--chart-color);
 }
 .stats-radar-status {
-  min-width: 0; max-width: min(52%, 220px); padding: 3px 8px;
-  border: 1.5px solid var(--ink); border-radius: 2px;
-  transform: skewX(-6deg); background: var(--yellow-soft); color: var(--ink);
-  font-size: .72rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere;
+  min-width: 0; max-width: min(56%, 228px); padding: 3px 9px;
+  border: 2px solid var(--ink); border-radius: 2px; box-shadow: 2px 2px 0 var(--ink);
+  transform: skewX(-7deg); background: var(--chart-color); color: var(--ink);
+  font-size: .72rem; font-weight: 900; line-height: 1.2; letter-spacing: .01em; overflow-wrap: anywhere;
 }
 .stats-radar {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start;
-  width: min(100%, 440px); margin: 4px auto 0; container-type: inline-size;
+  position: relative; width: min(100%, 400px); aspect-ratio: 340 / 304;
+  margin: 0 auto; container-type: inline-size;
 }
-.stats-radar-web { position: relative; grid-area: 2 / 1 / 3 / -1; align-self: end; width: 100%; pointer-events: none; }
+.stats-radar-web { display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .stats-radar-web :is(polygon, line, circle, path) { vector-effect: non-scaling-stroke; }
-.stats-radar-outline { fill: #fffdf5; stroke: var(--ink); stroke-width: 2.2px; stroke-linejoin: round; }
-.stats-radar-grid { fill: none; stroke: #11111124; stroke-width: 1px; }
-.stats-radar-axis { stroke: #11111129; stroke-width: 1px; }
-.stats-radar-area { stroke: var(--ink); stroke-width: 2.2px; stroke-linejoin: round; }
-.stats-radar-dot { fill: var(--chart-color); stroke: var(--ink); stroke-width: 2px; }
-.stats-radar-dot[data-leader] { fill: var(--ink); stroke: var(--chart-color); stroke-width: 2.4px; transform: scale(1.25); }
-.stats-radar-dot[data-zero] { fill: #e7e2d3; stroke: #9e9784; }
-.stats-radar-hit { fill: transparent; stroke: transparent; stroke-width: 12px; pointer-events: all; cursor: pointer; }
+.stats-radar-echo { fill: var(--star-echo); stroke: #11111145; stroke-width: 1.4px; stroke-linejoin: miter; }
+.stats-radar-stage { stroke: var(--ink); stroke-width: 2.3px; stroke-linejoin: miter; }
+.stats-radar-stage-inner { fill: #ffffff80; stroke: #11111124; stroke-width: 1.1px; stroke-linejoin: miter; }
+.stats-radar-axis { stroke: #11111126; stroke-width: 1px; stroke-dasharray: 2 3; }
+.stats-radar-data-shadow { fill: #1111112b; stroke: none; }
+.stats-radar-facet { stroke: none; }
+.stats-radar-ridge { stroke: #ffffff8a; stroke-width: 1.1px; }
+.stats-radar-area-rim { fill: none; stroke: var(--ink); stroke-width: 2.1px; stroke-linejoin: miter; }
+.stats-radar-spark { fill: #ffffff; stroke: var(--ink); stroke-width: 1.6px; stroke-linejoin: miter; }
+.stats-radar-tick { fill: #11111138; }
+.stats-radar-tick[data-covered] { fill: #11111194; }
+.stats-radar-hit { fill: transparent; stroke: transparent; stroke-width: 8px; pointer-events: all; cursor: pointer; }
 .stats-radar-label {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 1px;
-  width: fit-content; min-width: 44px; min-height: 44px; max-width: 100%; padding: 4px 7px;
-  border: 1.5px solid transparent; border-radius: 4px; background: transparent; color: var(--ink);
-  text-align: left; font-size: .82rem; line-height: 1.15;
+  position: absolute; z-index: 2; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr);
+  justify-items: start; align-content: center; gap: 2px;
+  width: fit-content; min-width: 44px; min-height: 44px; max-width: 46%; padding: 2px 3px;
+  border: 0; border-radius: 3px; background: transparent; color: var(--ink);
+  text-align: left; font-size: .74rem; line-height: 1.1;
 }
 .stats-radar-label[data-leader] {
-  padding: 5px 12px 6px; border: 2px solid var(--ink); border-radius: 2px;
+  z-index: 3; gap: 1px; max-width: 54%; padding: 3px 7px; border: 2px solid var(--ink); border-radius: 2px;
   background: var(--chart-color); color: var(--ink); box-shadow: 3px 3px 0 var(--ink);
-  transform: skewX(-6deg);
+  transform: skewX(-6deg) rotate(-2.5deg);
 }
-div.stats-radar-label { opacity: .48; }
-button.stats-radar-label:is(:active, [data-pressing]) { translate: 0 1px; background: var(--yellow-soft); border-color: #1111112e; }
-button.stats-radar-label[data-leader]:is(:active, [data-pressing]) { translate: 2px 2px; background: var(--chart-color); border-color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
+.stats-radar-emblem {
+  position: absolute; z-index: -1; inset: auto auto -2px -4px; pointer-events: none;
+  opacity: .14; filter: grayscale(1) contrast(1.4); transform: rotate(-12deg);
+}
+.stats-radar-label:is([data-axis="1"], [data-axis="2"]) .stats-radar-emblem {
+  inset: auto -4px -2px auto; transform: rotate(12deg);
+}
+.stats-radar-label[data-leader] .stats-radar-emblem {
+  inset: 50% -4px auto auto; translate: 0 -50%; opacity: .14; transform: rotate(10deg);
+}
+.stats-radar-emblem .icon-badge { width: 38px; height: 38px; border: 0; background: transparent; box-shadow: none; }
+button.stats-radar-label:is(:active, [data-pressing]) { translate: 0 1px; }
+button.stats-radar-label[data-leader]:is(:active, [data-pressing]) { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
 button.stats-radar-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.stats-radar-label[data-axis="0"] { grid-area: 1 / 1 / 2 / -1; justify-self: center; justify-items: center; margin-bottom: 6px; }
-.stats-radar-label[data-axis="1"] { grid-area: 2 / 2; justify-self: end; }
-.stats-radar-label[data-axis="4"] { grid-area: 2 / 1; justify-self: start; }
-.stats-radar-label[data-axis="2"] { grid-area: 3 / 2; justify-self: end; }
-.stats-radar-label[data-axis="3"] { grid-area: 3 / 1; justify-self: start; }
-.stats-radar-label:is([data-axis="2"], [data-axis="3"]) { align-self: start; margin-top: 2px; }
-/* 两侧标签落在五边形上斜边外侧，避免遮挡雷达主体。 */
-.stats-radar-label:is([data-axis="1"], [data-axis="4"]) {
-  max-width: 64%; align-self: end; margin-bottom: 53cqi;
+/* 五个紧凑铭牌顺应 -5.5deg 星阵倾角，轻度叠压在浅色大星五角上，打破死板留白。 */
+.stats-radar-label[data-axis="0"] {
+  left: 46%; top: 0%; translate: -50% 0; justify-items: center;
+}
+.stats-radar-label[data-axis="1"] {
+  right: 1%; top: 19%; transform: rotate(2.5deg);
+}
+.stats-radar-label[data-axis="4"] {
+  left: 1%; top: 24%; transform: rotate(-3deg);
+}
+.stats-radar-label[data-axis="2"] {
+  right: 1%; bottom: 3%; transform: rotate(-2.5deg);
+}
+.stats-radar-label[data-axis="3"] {
+  left: 1%; bottom: 0%; transform: rotate(2deg);
 }
 .stats-radar-label:is([data-axis="1"], [data-axis="2"]) { justify-items: end; text-align: right; }
-.stats-radar-category { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-.stats-radar-category strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 850; color: var(--ink); }
-.stats-radar-label[data-leader] .stats-radar-category strong {
-  padding: 1px 6px; background: var(--ink); color: var(--chart-color); border-radius: 1px;
-}
+.stats-radar-label:is([data-axis="1"], [data-axis="2"]) .stats-radar-category { flex-direction: row-reverse; }
+.stats-radar-category { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
 .stats-radar-category .icon-badge {
-  flex: none; width: 22px; height: 22px; border: 1.5px solid var(--ink); border-radius: 3px;
+  flex: none; width: 20px; height: 20px; border: 0; background: transparent; box-shadow: none;
+  filter: drop-shadow(1px 1.5px 0 #111111);
 }
+.stats-radar-label[data-leader] .stats-radar-category .icon-badge { width: 22px; height: 22px; }
+.stats-radar-plate {
+  display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%;
+  padding: 2px 5px; background: var(--ink); color: white;
+  transform: skewX(-8deg); box-shadow: 2px 2px 0 var(--chart-color);
+}
+div.stats-radar-label .stats-radar-plate { background: #605c50; box-shadow: none; }
+.stats-radar-label[data-leader] .stats-radar-plate {
+  padding: 1px 6px; background: var(--ink); color: white; transform: none; box-shadow: none;
+}
+.stats-radar-plate strong {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .72rem; font-weight: 900; letter-spacing: .01em; color: inherit;
+}
+.stats-radar-label[data-leader] .stats-radar-plate strong { font-size: .78rem; color: var(--chart-color); }
+.stats-radar-rank {
+  flex: none; padding: 0 3px; background: var(--chart-color); color: var(--ink);
+  font: italic 950 .58rem/1.35 var(--font-display); letter-spacing: .02em;
+}
+.stats-radar-rank[data-max] { background: #ff2185; color: #fff88c; }
+.stats-radar-label[data-leader] .stats-radar-rank[data-max] { background: var(--chart-color); color: var(--ink); }
 .stats-radar-values {
-  display: grid; gap: 1px; max-width: 100%; font-size: .74rem; font-weight: 700; color: var(--muted); overflow-wrap: anywhere;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 4px; max-width: 100%;
+  font-size: .66rem; font-weight: 800; color: #2b2922; overflow-wrap: anywhere;
+  text-shadow: 0 1px 0 #fffdf5, 1px 0 0 #fffdf5, -1px 0 0 #fffdf5, 0 -1px 0 #fffdf5;
 }
-.stats-radar-values b { font: italic 900 1.08rem/1.1 var(--font-display); color: var(--ink); letter-spacing: -.02em; }
-.stats-radar-label[data-leader] .stats-radar-values { color: #242118; font-weight: 800; }
-.stats-radar-label[data-leader] .stats-radar-values b { color: var(--ink); font-size: 1.18rem; }
-.stats-radar-values [data-long] { font-size: .68rem; }
-.stats-radar-label[data-axis="0"] .stats-radar-values { display: flex; align-items: baseline; gap: 7px; }
+.stats-radar-label:is([data-axis="1"], [data-axis="2"]) .stats-radar-values { justify-content: flex-end; }
+.stats-radar-values b { font: italic 900 .9rem/1.05 var(--font-display); color: var(--ink); letter-spacing: -.02em; }
+.stats-radar-label[data-leader] .stats-radar-values {
+  gap: 5px; color: #1b1912; font-weight: 850; text-shadow: none;
+}
+.stats-radar-label[data-leader] .stats-radar-values b { color: var(--ink); font-size: 1.02rem; }
+.stats-radar-values [data-long] { font-size: .62rem; }
+.stats-radar-surge {
+  position: absolute; top: -9px; right: -8px; z-index: 4; pointer-events: none;
+  padding: 1px 5px; border: 1.8px solid var(--ink); border-radius: 1px;
+  background: #ff2185; color: #ffe000; box-shadow: 2px 2px 0 var(--ink);
+  transform: skewX(-10deg) rotate(9deg);
+  font: italic 950 .62rem/1.2 var(--font-display); letter-spacing: .04em;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+.stats-radar-label:is([data-axis="1"], [data-axis="2"]) .stats-radar-surge {
+  right: auto; left: -8px; transform: skewX(-10deg) rotate(-9deg);
+}
 @container (max-width: 315px) {
-  .stats-radar-label:is([data-axis="1"], [data-axis="4"]) { max-width: 68%; margin-bottom: 55cqi; padding: 3px 6px; }
-  .stats-radar-values { font-size: .68rem; }
-  .stats-radar-values [data-long] { font-size: .63rem; }
+  .stats-radar-label { max-width: 48%; padding: 1px 2px; }
+  .stats-radar-plate { padding: 1px 4px; }
+  .stats-radar-plate strong { font-size: .68rem; }
+  .stats-radar-rank { font-size: .55rem; }
+  .stats-radar-values { font-size: .62rem; }
+  .stats-radar-values b { font-size: .84rem; }
 }
 
 .stats-trend { --plot-height: clamp(160px, 42vw, 212px); position: relative; margin: 8px 1px 4px; }
