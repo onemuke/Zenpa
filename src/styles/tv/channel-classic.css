@@ -12,7 +12,7 @@
 
 [data-channel="1"] .ledger-screen-split {
   position: relative; overflow: clip; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  height: clamp(70px, 20cqi, 81px);
+  flex: 1 0 74px;
 }
 [data-channel="1"] .ledger-screen-split::after {
   content: ""; position: absolute; inset: 0 auto 0 50%; z-index: 3;
@@ -46,14 +46,14 @@
   mask-image: radial-gradient(ellipse at 50% 80%, transparent 52%, black 100%);
 }
 [data-channel="1"] .ledger-total-label {
-  position: absolute; inset: 4px var(--right) auto var(--left);
+  position: absolute; inset: 7px var(--right) auto var(--left);
   width: fit-content; margin-inline: auto; padding: 1px 10px 2px 12px;
   background: var(--panel-tone); color: var(--ink); box-shadow: 2px 2px #080810;
   font-size: clamp(.75rem, 3.7cqi, .85rem); font-weight: 900; line-height: 1.1; letter-spacing: .12em;
   transform: rotate(-2deg) skewX(-12deg);
 }
 [data-channel="1"] .ledger-reel {
-  inset: clamp(22px, 6.8cqi, 27px) var(--right) 2px var(--left);
+  inset: clamp(26px, 7.6cqi, 32px) var(--right) 4px var(--left);
 }
 [data-channel="1"] .ledger-reel-value {
   --fit: min(calc(95cqi / var(--score-width)), calc((95cqi - 20px) / var(--integer-width)));
@@ -86,7 +86,7 @@
 }
 [data-channel="1"] .ledger-balance {
   --balance-shadow: #686978;
-  min-height: 35px; padding: 5px 2px 3px;
+  min-height: 40px; padding: 6px 2px 4px;
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px;
   color: white; white-space: nowrap;
 }
@@ -118,7 +118,7 @@
 }
 
 [data-channel="1"] .ledger-news {
-  min-height: 44px; gap: 9px; color: #fffdf6;
+  min-height: 40px; gap: 9px; color: #fffdf6;
 }
 [data-channel="1"] .ledger-news::before {
   inset: 6px -5px;

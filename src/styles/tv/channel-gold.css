@@ -23,7 +23,7 @@
 
 [data-channel="2"] .ledger-screen-stage {
   position: relative; overflow: clip;
-  height: clamp(88px, 25.5cqi, 104px);
+  flex: 1 0 80px;
 }
 [data-channel="2"] .ledger-hero-expense {
   display: block; width: 100%; height: 100%;
