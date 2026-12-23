@@ -18,7 +18,7 @@ import { ExchangeRates } from '../ui/ExchangeRates'
 import { currencies, currencyLabels, periodLabel, validPeriod, statusLabels, statuses } from '../data/model'
 import type { Bill, BookData, Currency, Period, Subscription, SubscriptionStatus } from '../data/model'
 import {
-  resumeDate, attentionNeeded, contractKind, countdown, remainingPeriods, monthSubscriptionEvents, monthSubscriptionSummary,
+  resumeDate, attentionNeeded, contractKind, countdown, remainingPeriods, monthSubscriptionEvents, monthSubscriptionSummary, presetCategory,
   subscriptionAppearance, subscriptionPresetGroups, subscriptionPresets, subscriptionRank, trialNotice, upcomingTickets,
 } from '../data/subscriptions'
 import type { SubscriptionEvent, SubscriptionPreset, SubscriptionPresetGroup } from '../data/subscriptions'
@@ -634,15 +634,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
   const repository = useRepository()
   const categories = data.categories.filter(row => row.type === 'expense' && (!row.disabled || row.id === item?.categoryId))
   const defaultCategoryId = categories.find(row => row.id === 'services')?.id ?? categories[0]?.id ?? ''
-  const resolvePresetCategory = (preset: SubscriptionPreset) => {
-    const matched = categories.find(row => row.id === (preset.categoryHint ?? 'services'))
-      ?? categories.find(row => row.id === 'services') ?? categories[0]
-    if (!matched) return { categoryId: defaultCategoryId, itemId: undefined as string | undefined }
-    const project = preset.categoryHint === 'car' ? 'vehicle-loan' : preset.group === 'ai' ? 'ai-0'
-      : preset.group === 'game' ? preset.period === '30d' ? 'digital-game-2' : 'digital-game-4' : ''
-    return { categoryId: matched.id, itemId: matched.items?.find(row => row.id === project && !row.disabled)?.id }
-  }
-  const initialPresetMatch = initialPreset ? resolvePresetCategory(initialPreset) : undefined
+  const initialPresetMatch = initialPreset ? presetCategory(categories, initialPreset) : undefined
   const [name, setName] = useState(item?.name ?? initialPreset?.name ?? '')
   const [searchPresets, setSearchPresets] = useState(false)
   const [pickingPreset, setPickingPreset] = useState(false)
@@ -747,7 +739,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
     setCustomAppearance(undefined)
     if (!amountTouched.current) setCurrency(preset.currency)
     if (!dateTouched.current && preset.period !== period) selectPeriod(preset.period)
-    const resolved = resolvePresetCategory(preset)
+    const resolved = presetCategory(categories, preset)
     setCategory(resolved.categoryId)
     setItemId(resolved.itemId)
     if (amountTouched.current) return

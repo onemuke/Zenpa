@@ -1,7 +1,7 @@
 import { daysBetween, daysInMonth, nextRenewal, shiftDate, shiftMonth, toCnyFen } from './format'
 import { iconCatalog, iconKeys, isBrandIcon, isRecordIcon } from './icon-catalog'
 import type { RecordIconId } from './icon-catalog'
-import type { Currency, Period, Renewal, Subscription } from './model'
+import type { Category, Currency, Period, Renewal, Subscription } from './model'
 
 export function trialNotice(item: Subscription, renewals: Renewal[], today: string) {
   if (!item.trialEndDate || renewals.some(row => row.subscriptionId === item.id
@@ -176,6 +176,28 @@ export interface SubscriptionPreset {
   common?: boolean
   amountMinor?: number
   categoryHint?: string
+}
+
+export function presetCategory(categories: Category[], preset: SubscriptionPreset) {
+  const find = (id: string) => categories.find(row => row.type === 'expense' && !row.disabled && row.id === id)
+  const category = find(preset.categoryHint ?? 'services')
+    ?? (preset.group === 'game' ? find('game') : undefined)
+    ?? find('services') ?? categories.find(row => row.type === 'expense' && !row.disabled)
+  let project: string | undefined
+  if (preset.group === 'game') {
+    const monthlyCard = preset.period === '30d'
+    project = category?.id === 'game' ? (monthlyCard ? 'game-topup' : 'game-digital')
+      : (monthlyCard ? 'digital-game-2' : 'digital-game-4')
+  } else if (preset.group === 'ai') {
+    project = category?.id === 'ai' ? 'ai-0' : 'services-ai'
+  } else if (preset.group === 'media') {
+    project = 'services-media'
+  } else if (preset.categoryHint === 'car') {
+    project = 'vehicle-loan'
+  } else if (preset.name === '房租') {
+    project = 'home-rent'
+  }
+  return { categoryId: category?.id ?? '', itemId: category?.items?.find(row => row.id === project && !row.disabled)?.id }
 }
 
 const presetServices: readonly (readonly [

@@ -237,7 +237,18 @@
 }
 .tip-tv-antennas { width: 82px; }
 .tip-tv-deck { padding: 9px 9px 7px; }
-/* 5. 编辑账单右上角存模板 */
+
+/* 5. 晴天记录 */
+.tip-weather-days {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+}
+.tip-weather-days span {
+  display: grid; justify-items: center; gap: 3px; padding: 5px 0;
+  border: 2px solid var(--ink); background: var(--yellow); font-size: .75rem; font-weight: 850;
+}
+.tip-weather-days span:first-child { color: white; background: #434457; }
+
+/* 6. 编辑账单右上角存模板 */
 .tip-demo-header { gap: 10px; }
 .tip-editor-bar {
   --editor-income: #125237;
@@ -256,7 +267,7 @@
   animation: tip-spot-pulse 1.8s ease-in-out infinite;
 }
 
-/* 6. 选分类浮出联动页签 */
+/* 7. 选分类浮出联动页签 */
 .tip-demo-context { gap: 10px; }
 .tip-cat-picker {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;

@@ -12,7 +12,7 @@ export const gearStatusLabels: Record<GearStatus, string> = { using: '持有中'
 export const specialGearKinds = new Set(['computer', 'hardware', 'game', 'vehicle'])
 
 const purchases = [
-  ['device', 'digital'], ['game', 'gaming'], ['vehicle', 'car'],
+  ['device', 'digital'], ['game', 'game'], ['game', 'gaming'], ['vehicle', 'car'],
   ['home', 'home'], ['other', 'shopping'],
 ]
 
@@ -21,11 +21,36 @@ export function gearKindForCategory(category: Category | undefined) {
   return purchases.find(([, id]) => category.id === id)?.[0]
 }
 
+export function gearKindForBill(category: Category | undefined, itemId?: string) {
+  const kind = gearKindForCategory(category)
+  // 旧账本的实体游戏是独立分类，电脑配件使用 digital-2。
+  if (category?.id === 'game' && itemId !== 'game-physical') return
+  if (kind === 'device') {
+    if (itemId === 'digital-2') return 'hardware'
+    if (itemId === 'digital-console') return 'console'
+    if (itemId === 'digital-accessory') return 'accessory'
+  }
+  if (kind === 'vehicle' && itemId !== 'vehicle-purchase' && (itemId || itemOf(category, 'vehicle-purchase'))) return
+  return kind
+}
+
 export function gearBillCategory(categories: Category[], kind: string, type: 'expense' | 'income') {
   const find = (id: string) => categories.find(row => !row.disabled && row.type === type && row.id === id)
   if (type === 'income') return find('resale') ?? find('income-other')
   const target = ['computer', 'hardware', 'accessory', 'console'].includes(kind) ? 'device' : kind
-  return find(purchases.find(([key]) => key === target)?.[1] ?? 'expense-other') ?? find('expense-other')
+  for (const [key, id] of purchases) {
+    if (key !== target) continue
+    const category = find(id)
+    if (category) return category
+  }
+  return find('expense-other')
+}
+
+export function gearPurchaseItem(category: Category, kind: string) {
+  const id = kind === 'vehicle' ? 'vehicle-purchase' : kind === 'game' ? 'game-physical'
+    : kind === 'console' ? 'digital-console' : kind === 'accessory' ? 'digital-accessory' : undefined
+  const item = itemOf(category, id)
+  return item?.disabled ? undefined : item?.id
 }
 
 export function gearTotals(items: GearItem[], costs = new Map<string, VehicleCosts>()) {

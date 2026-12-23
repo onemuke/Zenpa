@@ -6,7 +6,7 @@ import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { compactMoney, inputAmount, localDate, toCnyFen, validDate } from '../data/format'
 import { dueReminderDate, pendingMonth } from '../data/reminders'
-import { gearBillIcon, gearKindForCategory } from '../data/gear'
+import { gearBillIcon, gearKindForBill } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { useImagePicker } from '../ui/StoredImage'
 import { periodLabel, type Bill, type BookData, type Category, type MonthlyReminder, type Template } from '../data/model'
@@ -122,16 +122,14 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
       setTemplateId(undefined)
     }
   }, [itemId, project])
-  const rawGearKind = bill?.type === 'expense' && !bill.subscriptionId ? gearKindForCategory(data.categories.find(row => row.id === bill.categoryId)) : undefined
-  const gearKind = rawGearKind === 'vehicle' && !collected && itemId !== 'vehicle-purchase' ? undefined : rawGearKind
+  const purchaseKind = gearKindForBill(category, itemId)
+  const gearKind = bill && !bill.subscriptionId ? purchaseKind : undefined
   const selectedId = category?.id
-  const purchaseKind = !bill && gearKindForCategory(category)
-  const gearChoice = purchaseKind === 'device' && itemId === 'digital-2' ? 'hardware'
-    : purchaseKind !== 'vehicle' && purchaseKind
-  const showContracts = category && !bill && category.type === 'expense' && (purchaseKind === 'vehicle'
-    ? itemId === 'vehicle-loan'
-    : isService(category) || ['digital-game', 'education', 'ai'].includes(category.id)
-      || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId))
+  const gearChoice = !bill && purchaseKind !== 'vehicle' && purchaseKind
+  const showContracts = category && !bill && category.type === 'expense' && itemId !== 'game-physical' && (
+    isService(category) || ['game', 'digital-game', 'education', 'ai'].includes(category.id) || itemId === 'vehicle-loan'
+    || data.subscriptions.some(row => row.status === 'active' && row.categoryId === selectedId
+      && (category.id !== 'car' || (!itemId && !row.itemId))))
   const month = date.slice(0, 7)
   const monthBudgets = useMemo(() => budgetsForMonth(data.budgets, month), [data.budgets, month])
   const showExcludeBudget = type === 'expense' && (excludeBudget || monthBudgets.length > 0 && ((amount ?? 0) >= 20_000 || !!bill))
@@ -559,7 +557,8 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
                   ref={itemId === item.id ? revealProject : undefined}
                   onClick={() => {
                     triggerFeedback('select')
-                    if (purchaseKind === 'vehicle' && (link?.type === 'renew' || link?.type === 'subscribe')) setLink(undefined)
+                    if (category.id === 'game' && link?.type === 'purchase') setLink(undefined)
+                    if ((category.id === 'car' || item.id === 'game-physical') && (link?.type === 'renew' || link?.type === 'subscribe')) setLink(undefined)
                     setItemId(itemId === item.id ? undefined : item.id)
                     setTemplateId(undefined)
                   }}>

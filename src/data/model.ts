@@ -227,34 +227,39 @@ function expense(id: string, name: string, icon: string, items: [string, string?
 
 export const defaultCategories: Category[] = [
   expense('food', '餐饮', 'utensils', [
-    ['面条', 'noodles'], ['馄饨', 'dumpling'], ['路边摊', 'skewer'], ['外卖', 'takeout'], ['饮料', 'drink'], ['聚餐'],
+    ['早餐', 'breakfast'], ['午餐', 'utensils'], ['晚餐', 'hotpot'], ['夜宵', 'skewer'], ['饮品', 'drink'], ['零食', 'snack'],
   ]),
-  expense('car', '养车', 'car', [
-    ['高速费', 'highway'], ['停车费', 'parking'], ['充电费', 'charger'], ['保险', 'insurance'],
-    ['保养', 'repair'], ['洗车', 'wash'], ['购车', undefined, 'vehicle-purchase'], ['车贷', undefined, 'vehicle-loan'],
+  expense('travel', '交通', 'bus', [
+    ['公交', 'bus'], ['地铁', 'train'], ['打车', 'rideshare'], ['骑行', 'bicycle'],
   ]),
-  expense('digital-game', '数字游戏', 'game', [['游戏购买'], ['充值'], ['月卡'], ['通行证'], ['游戏会员']]),
-  expense('household', '日用', 'basket', [['理发', 'haircut'], ['话费', 'phone']]),
-  expense('digital', '数码', 'laptop', [['手机', 'phone'], ['电脑', 'desktop'], ['电脑配件', 'cpu'], ['游戏机', 'console'], ['外设', 'mouse'], ['数码配件']]),
-  expense('ai', 'AI', 'ai', [['会员'], ['API 充值']]),
-  expense('gaming', '实体游戏', 'cartridge', [['卡带', 'cartridge'], ['光盘']]),
-  expense('travel', '交通', 'bus', [['打车', 'car'], ['高铁', 'train'], ['公交', 'bus'], ['地铁']]),
-  expense('shopping', '杂物', 'box'),
-  expense('clothes', '服饰', 'shirt'),
-  expense('services', '订阅服务', 'repeat', [['音乐会员'], ['视频会员'], ['购物会员'], ['网络服务']]),
-  expense('education', '学习', 'book'),
-  expense('home', '居住', 'home', [['水电'], ['热水'], ['家具'], ['家电'], ['房租']]),
+  expense('shopping', '购物', 'bag'),
+  expense('household', '生活服务', 'haircut'),
+  expense('game', '游戏', 'game', [
+    ['数字游戏', 'digital-game', 'game-digital'], ['实体游戏', 'cartridge', 'game-physical'], ['游戏充值', 'game-topup', 'game-topup'],
+  ]),
+  expense('digital', '数码', 'laptop', [
+    ['手机', 'phone'], ['电脑', 'desktop'], ['游戏机', 'console', 'digital-console'], ['配件', 'headphones', 'digital-accessory'],
+  ]),
   expense('leisure', '娱乐', 'film'),
-  expense('social', '人情', 'gift'),
+  expense('services', '订阅', 'repeat', [
+    ['影音', 'music', 'services-media'], ['软件', 'cloud', 'services-software'], ['AI', 'ai', 'services-ai'],
+  ]),
+  expense('home', '居住', 'home', [
+    ['房租', 'home', 'home-rent'], ['水电', 'zap'], ['物业', 'receipt'], ['宽带', 'broadband'],
+  ]),
+  expense('clothes', '服饰', 'shirt'),
   expense('medicine', '医疗', 'pill'),
+  expense('education', '学习', 'book'),
+  expense('car', '养车', 'car', [
+    ['停车', 'parking'], ['高速', 'highway'], ['保险', 'insurance'], ['保养', 'repair'], ['洗车', 'wash'],
+  ]),
   expense('trip', '旅行', 'suitcase'),
-  expense('charity', '公益', 'charity'),
+  expense('social', '人情', 'gift'),
   expense('fog', '迷雾', 'fog'),
   expense('expense-other', '其他', 'more'),
 ].map((row, order): Category => ({ ...row, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))
 
 defaultCategories.push(...[
-  ['salary', '工资', 'briefcase'], ['side-job', '副业', 'rocket'], ['rideshare', '顺风车', 'rideshare'],
-  ['resale', '二手出售', 'resale'], ['bonus', '奖金', 'cash'], ['red-packet', '礼金', 'envelope'],
-  ['reimbursement', '报销', 'receipt'], ['refund', '退款', 'return'], ['income-other', '其他', 'more'],
+  ['salary', '工资', 'briefcase'], ['bonus', '奖金', 'cash'], ['side-job', '副业', 'rocket'], ['investment', '理财', 'piggy'],
+  ['red-packet', '礼金', 'envelope'], ['reimbursement', '报销', 'receipt'], ['resale', '二手出售', 'resale'], ['income-other', '其他', 'more'],
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))

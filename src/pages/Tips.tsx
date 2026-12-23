@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { CloudFogIcon } from '@phosphor-icons/react/dist/csr/CloudFog'
+import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import ledgerSticker from '../assets/nav/ledger.svg'
 import subscriptionSticker from '../assets/nav/subscriptions.svg'
 import gearSticker from '../assets/nav/gear.svg'
@@ -387,6 +389,36 @@ function TvSwipeDemo() {
       </div>
     </div>
   )
+}
+
+function SunshineDemo() {
+  const [open, setOpen] = useState(false)
+  return <div className="tip-demo">
+    <div className="tip-gear-card">
+      <div className="tip-gear-top">
+        <StickerIcon name="fog" size={36} />
+        <div className="tip-gear-meta">
+          <strong>上次迷雾</strong>
+          <small>3 天前</small>
+        </div>
+        <button type="button" className="sun-chip" aria-label="晴天记录演示，连续 3 天" aria-expanded={open}
+          onClick={() => { triggerFeedback('select'); setOpen(value => !value) }}>
+          <SunIcon weight="fill" size={23} />3 天
+        </button>
+      </div>
+      {open && <div className="tip-weather-days">
+        {['3 天前', '前天', '昨天', '今天'].map((label, index) => (
+          <span key={label}>
+            {index === 0 ? <CloudFogIcon weight="bold" size={21} aria-label="迷雾" /> : <SunIcon weight="fill" size={21} aria-label="晴天" />}
+            {label}
+          </span>
+        ))}
+      </div>}
+    </div>
+    <div className={open ? 'tip-status-pill tip-status-dark' : 'tip-status-pill'} role="status">
+      {open ? '再记一笔「迷雾」，连续晴天归零' : '点右侧的太阳，看看这几天的记录'}
+    </div>
+  </div>
 }
 
 function SaveTemplateDemo() {
@@ -1013,6 +1045,13 @@ const tipsByTab: Record<TipTab, readonly TipItem[]> = {
       title: '滑动电视换台，点金额看图表',
       copy: '左右滑动电视或点频道号换台。点左上角月份切月，也可以在页顶下拉或页底上拉切月。',
       Demo: TvSwipeDemo,
+    },
+    {
+      id: 'sunshine',
+      where: '明细 · 右上角',
+      title: '用「迷雾」开启晴天记录',
+      copy: '把想减少的支出记为「迷雾」。之后，没记迷雾的日子算晴天。点太阳查看日历和最长纪录。',
+      Demo: SunshineDemo,
     },
     {
       id: 'save-template',

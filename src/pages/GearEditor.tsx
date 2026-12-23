@@ -4,7 +4,7 @@ import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { amountText, inputAmount, parseAmount } from '../data/format'
-import { gearBillCategory, gearBillIcon, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
+import { gearBillCategory, gearBillIcon, gearKindForBill, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
@@ -314,8 +314,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         setPrice(inputAmount(row.amountFen))
         setPurchaseDate(row.date)
         if (!imageId || imageId === pickedBill?.imageId) replaceImage(row.imageId)
-        const matchedKind = gearKindForCategory(cat)
-        const kind = matchedKind === 'device' && row.itemId === 'digital-2' ? 'hardware' : matchedKind
+        const kind = gearKindForBill(cat, row.itemId)
         if (!parent && kind && categories.some(c => c.id === kind)) setKind(kind)
         setSyncPurchase(false)
         setPartsOnly(false)
@@ -388,8 +387,7 @@ export function GearBillPicker({ data, today, sale = false, pick, close }: {
       .filter(row => {
         if (row.type !== (sale ? 'income' : 'expense') || row.subscriptionId || collectedIds.has(row.id) || row.date > today) return false
         const cat = byCat.get(row.categoryId)
-        const target = gearKindForCategory(cat)
-        if (!sale && (!target || (target === 'vehicle' && row.itemId !== 'vehicle-purchase'))) return false
+        if (!sale && !gearKindForBill(cat, row.itemId)) return false
         if (!term) return true
         return searchKey([row.date, row.note, cat?.name ?? '', amountText(row.amountFen)].join(' ')).includes(term)
       })

@@ -8,7 +8,7 @@ import { billFingerprint } from './bill-undo'
 import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
-import { gearBillCategory, gearKindForCategory, specialGearKinds } from './gear'
+import { gearBillCategory, gearKindForBill, gearPurchaseItem, specialGearKinds } from './gear'
 import { entryAmountLimit, maxEntryAmountFen, orderTemplates, templateLimit, type CategoryNoteSummary, type EntryLink, type TemplateUsage } from './quick-entry'
 import { remainingPeriods, subscriptionAppearance } from './subscriptions'
 import { defaultReminder, dueReminderDate, pendingMonth, validReminderTime } from './reminders'
@@ -812,7 +812,7 @@ async function saveGear(input: GearInput, options: {
         item.soldFen = bill.amountFen
         item.endDate = bill.date
       } else {
-        if (item.purchaseBillIds?.length || !gearKindForCategory(categories.find(row => row.id === bill.categoryId))) {
+        if (item.purchaseBillIds?.length || !gearKindForBill(categories.find(row => row.id === bill.categoryId), bill.itemId)) {
           throw new Error('请选择一笔装备支出')
         }
         item.purchaseBillIds = [bill.id]
@@ -831,7 +831,7 @@ async function saveGear(input: GearInput, options: {
       if (!category) throw new Error(type === 'income' ? '请选择收入分类' : '请选择支出分类')
       const { bill } = await saveBillWithUndo({
         type, amountFen, date, categoryId: category.id,
-        itemId: type === 'expense' && kind === 'vehicle' ? category.items?.find(row => row.id === 'vehicle-purchase' && !row.disabled)?.id : undefined,
+        itemId: type === 'expense' ? gearPurchaseItem(category, kind) : undefined,
         note: type === 'expense' ? title : title + '回血',
       })
       return bill.id
