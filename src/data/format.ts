@@ -33,7 +33,7 @@ export function amountText(amount: number | bigint, digits = 2, separators = fal
 }
 
 export function inputAmount(amount: number, digits = 2) {
-  return amountText(amount, digits).replace('−', '-')
+  return amountText(amount, digits).replace(/\.00$/, '').replace('−', '-')
 }
 
 const currencySymbols: Partial<Record<Currency, string>> = {
@@ -113,8 +113,8 @@ export function money(amount: number | bigint, currency: Currency = 'CNY') {
   return (value < 0n ? '−' : '') + prefix + amountText(value < 0n ? -value : value, currencyDigits(currency), true)
 }
 
-export function compactMoney(amount: number | bigint) {
-  return money(amount).replace(/\.00$/, '')
+export function compactMoney(amount: number | bigint, currency: Currency = 'CNY') {
+  return money(amount, currency).replace(/\.00$/, '')
 }
 
 export function localDate(date = new Date()) {

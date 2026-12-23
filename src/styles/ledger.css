@@ -11,7 +11,7 @@
 
 .ledger-empty-wrap {
   position: relative; display: grid; gap: 11px;
-  padding: 6px 3px 10px 0;
+  padding: 6px var(--page-gutter) 10px;
 }
 .ledger-empty-card {
   border: 2.5px solid var(--ink); box-shadow: var(--hard-shadow);
@@ -80,18 +80,19 @@
 .ledger-days .bill-day .bill-day-totals {
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
   position: relative; isolation: isolate; flex: 1; display: grid; align-content: center;
-  min-width: 0; gap: 1px; padding: 3px 0 3px 8px;
+  min-width: 0; gap: 1px 5px; padding: 3px 0 3px 8px;
   color: var(--surface); font-size: clamp(.69rem, 3.05vw, .85rem); line-height: 1.14;
-  font-weight: 800; text-align: right; text-shadow: 1px 1px var(--ink);
+  font-weight: 800; text-align: left; text-shadow: 1px 1px var(--ink);
 }
 .ledger-days .bill-day-totals::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
   inset: 1px calc(-1 * var(--day-tools, var(--bill-day-add-width))) 1px -26px;
   background: linear-gradient(#1117, #1117), var(--p4-check) 0 0 / 15px 15px, var(--ink);
 }
-.ledger-days .bill-day-totals > span {
-  display: flex; justify-content: flex-end; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+.ledger-days .bill-day-totals:has(> span) {
+  grid-template-columns: max-content max-content; justify-content: end;
 }
+.ledger-days .bill-day-totals > span { display: contents; }
 .ledger-days .bill-day-totals > span > b { color: #ddd; font-weight: 600; }
 @media (max-width: 389px) {
   .ledger-days .bill-day h3 { padding-inline: 10px 13px; margin-right: 4px; }

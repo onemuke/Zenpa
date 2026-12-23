@@ -442,12 +442,12 @@ const contextCases: Record<ContextCase, {
     tabClass: 'editor-tab-gear',
     tabIcon: 'plus',
     tabLabel: '加入装备库',
-    linkedLabel: '装备 · 无线耳机',
+    linkedLabel: '入库 · 无线耳机',
     linkedKind: 'purchase',
     hint: '记支出同时入库，自动算日均成本，不重复记账',
   },
   sale: {
-    label: '闲置回血',
+    label: '二手出售',
     icon: 'resale',
     amount: '+¥680',
     tabClass: 'editor-tab-gear',
@@ -458,13 +458,13 @@ const contextCases: Record<ContextCase, {
     hint: '直接选旧装备标为已出售，净花费自动扣除回血',
   },
   contract: {
-    label: '会员服务',
+    label: '订阅',
     icon: 'repeat',
     amount: '−¥15',
     tabClass: 'editor-tab-contract',
     tabIcon: 'receipt',
     tabLabel: '选择契约',
-    linkedLabel: '契约 · 音乐会员',
+    linkedLabel: '扣款 · 音乐会员',
     linkedKind: 'renew',
     hint: '对齐本期扣款；已记过的账单点开编辑也能补关联',
   },
@@ -638,7 +638,7 @@ function GearKindsDemo() {
           </div>
           <div className="tip-gear-foot">
             <span className="tip-gear-note">
-              {gameSold ? '回血 +¥280 · 通关实际只花 ¥60（日均 ¥2.00）' : '记录所属平台与购入价，通关出二手立刻算净成本'}
+              {gameSold ? '回血 +¥280 · 通关实际只花 ¥60（日均 ¥2）' : '记录所属平台与购入价，通关出二手立刻算净成本'}
             </span>
             <button type="button" className="tip-mini-action" onClick={() => { triggerFeedback('select'); setGameSold(v => !v) }}>
               {gameSold ? '撤销出售' : '通关回血'}
@@ -653,7 +653,7 @@ function GearKindsDemo() {
             <IconBadge appearance={{ icon: 'car' }} size={28} />
             <div className="tip-gear-meta">
               <strong>日常座驾</strong>
-              <small>自动归集汽车分类支出</small>
+              <small>自动归集养车分类支出</small>
             </div>
             <div className="tip-gear-price">
               <small>月均用车</small>
@@ -666,7 +666,7 @@ function GearKindsDemo() {
             <span className="tip-gear-part"><StickerIcon name="parking" size={16} /> 停车 <b>¥120</b></span>
           </div>
           <div className="tip-gear-foot">
-            <span className="tip-gear-note">平时记在「汽车」分类的加油、保养与停车费会自动算进养车成本，无需手动绑定</span>
+            <span className="tip-gear-note">平时记在「养车」分类的加油、保养与停车费会自动算进养车成本，无需手动绑定</span>
           </div>
         </div>
       )}
@@ -746,12 +746,12 @@ function GearLinkBillDemo() {
             type="button"
             className={linked ? 'tip-mini-action' : 'tip-mini-primary'}
             onClick={() => { triggerFeedback('select'); setLinked(v => !v) }}>
-            {linked ? '解除关联' : '关联购入账单'}
+            {linked ? '解除关联' : '从账单入库'}
           </button>
         </div>
       </div>
       <div className={`tip-status-pill ${linked ? 'tip-status-dark' : ''}`} role="status">
-        {linked ? '已自动同步 ¥1,299 与 12/10，不会重复多记一笔账' : '点右侧「关联购入账单」体验不重复算钱'}
+        {linked ? '已自动同步 ¥1,299 与 12/10，不会重复多记一笔账' : '点右侧「从账单入库」体验不重复算钱'}
       </div>
     </div>
   )
@@ -763,7 +763,7 @@ const demoContracts = [
   {
     id: 'music',
     tier: 'standard' as const,
-    category: '会员服务',
+    category: '订阅',
     rank: 'RANK 3',
     icon: 'brand-netease' as RecordIconId,
     name: '音乐会员',
@@ -776,7 +776,7 @@ const demoContracts = [
   {
     id: 'icloud',
     tier: 'gold' as const,
-    category: '云服务',
+    category: '订阅',
     rank: 'RANK 8',
     icon: 'brand-apple' as RecordIconId,
     name: 'iCloud+ 200G',
@@ -1025,7 +1025,7 @@ const tipsByTab: Record<TipTab, readonly TipItem[]> = {
       id: 'contextual-link',
       where: '记一笔 · 金额栏上方',
       title: '选对分类自动浮出装备与契约入口',
-      copy: '选数码、闲置回血或会员分类时，金额栏上方会冒出联动页签，顺手入库或关联扣款期次。',
+      copy: '选数码、二手出售或订阅分类时，金额栏上方会冒出联动页签，顺手入库或关联扣款期次。',
       Demo: ContextualTabsDemo,
     },
   ],
@@ -1048,7 +1048,7 @@ const tipsByTab: Record<TipTab, readonly TipItem[]> = {
       id: 'gear-from-bill',
       where: '装备 · 新增 / 详情',
       title: '从已有支出直接入库，不重复记账',
-      copy: '先记了账也没关系——新增装备时点「关联购入账单」，或编辑旧账单点「加入装备库」，金额日期自动对齐。',
+      copy: '先记了账也没关系——新增装备时点「从账单入库」，或编辑旧账单点「加入装备库」，金额日期自动对齐。',
       Demo: GearLinkBillDemo,
     },
   ],

@@ -9,9 +9,7 @@
 .tab-backdrop {
   position: fixed; z-index: -1; inset: 0; margin-inline: auto; max-width: inherit;
   pointer-events: none; overflow: clip;
-  background: var(--tab-paper),
-    linear-gradient(114deg, #ef9d0052 0 12%, transparent 12.1% 16%, #ef9d0033 16.1% 19%, transparent 19.1%) left 0 top 68% / 12% 22% no-repeat,
-    linear-gradient(114deg, transparent 0 80%, #ef9d0033 80.1% 83%, transparent 83.1% 87%, #ef9d0052 87.1%) right 0 top 79% / 15% 26% no-repeat;
+  background: var(--tab-paper);
 }
 .tab-backdrop::before, .tab-backdrop::after {
   content: ""; position: absolute; inset: var(--safe-top) 0 0;

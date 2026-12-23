@@ -82,8 +82,11 @@
 }
 .stats-average > div + div { padding-top: 5px; border-top: 1px dashed var(--ink); }
 .stats-average dt, .stats-total dt { font-size: .75rem; font-weight: 850; }
-.stats-average dd { font-size: clamp(.95rem, 4.4vw, 1.3rem); font-weight: 900; line-height: 1.12; overflow-wrap: anywhere; }
-.stats-average dd[data-size] { font-size: clamp(.72rem, 3.2vw, 1.05rem); }
+.stats-average > div:first-child { container-type: inline-size; }
+.stats-average dd {
+  font-size: min(var(--average-size, clamp(.95rem, 4.4vw, 1.3rem)), calc(146cqi / var(--digits, 1)));
+  font-weight: 900; line-height: 1.12; white-space: nowrap;
+}
 .stats-total {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-height: 110px;
   padding: 12px 9px 9px; rotate: -2deg;
@@ -112,12 +115,12 @@
 .stats-summary[data-wide] { grid-template-columns: minmax(0, 1fr); }
 .stats-summary[data-wide] .stats-total { order: -1; }
 .stats-summary[data-wide] .stats-average {
-  grid-template-columns: 1fr auto; padding: 7px 12px; rotate: 0deg;
+  --average-size: .95rem; grid-template-columns: 1fr auto; padding: 7px 12px; rotate: 0deg;
 }
 .stats-summary[data-wide] .stats-average > div + div {
   padding: 0 0 0 12px; border-top: none; border-left: 1px dashed var(--ink);
 }
-.stats-summary[data-wide] :is(.stats-average, .stats-peak) dd { font-size: .95rem; }
+.stats-summary[data-wide] .stats-peak dd { font-size: .95rem; }
 
 .stats-visual {
   position: relative; z-index: 1; isolation: isolate; min-width: 0;

@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import type { BillUndoInfo } from '../data/bill-undo'
 import { budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
-import { inputAmount, localDate, money, toCnyFen, validDate } from '../data/format'
+import { compactMoney, inputAmount, localDate, toCnyFen, validDate } from '../data/format'
 import { dueReminderDate, pendingMonth } from '../data/reminders'
 import { gearBillIcon, gearKindForCategory } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
@@ -31,6 +31,28 @@ const categorySections = [
   { type: 'expense', label: '支出' }, { type: 'income', label: '收入' },
 ] as const
 
+function revealCategory(list: HTMLElement, behavior: ScrollBehavior) {
+  const button = list.querySelector('.editor-category-grid button[aria-pressed="true"]')
+  if (!button) return
+  const bounds = list.getBoundingClientRect()
+  const area = getComputedStyle(list)
+  const item = button.getBoundingClientRect()
+  const bottom = bounds.bottom - parseFloat(area.scrollPaddingBottom)
+  const top = bounds.top + parseFloat(area.scrollPaddingTop)
+  let offset = item.bottom > bottom ? item.bottom - bottom : Math.min(0, item.top - top)
+  if (!offset) return
+
+  // 自动定位时，避免分组标题只露出半截。
+  for (const heading of list.querySelectorAll('.editor-section-title')) {
+    const title = heading.getBoundingClientRect()
+    if (title.top < bounds.top + offset && title.bottom > bounds.top + offset) {
+      offset = (offset > 0 ? title.bottom : title.top) - bounds.top
+      break
+    }
+  }
+  list.scrollBy({ top: offset, behavior })
+}
+
 export type BillEditorPreset = Pick<MonthlyReminder, 'type' | 'categoryId' | 'amountFen' | 'note'> & {
   date: string; itemId?: string; scheduleId?: string; templateId?: string
 }
@@ -43,13 +65,13 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
 }) {
   const repository = useRepository()
   const settlement = usePresenceData()
-  const { money: displayMoney } = useDisplayMoney()
+  const { compactMoney: displayMoney } = useDisplayMoney()
   const initialAmount = bill?.amountFen ?? preset?.amountFen
   const [amountAction, setAmountAction] = useState<AmountAction>()
   const [itemId, setItemId] = useState(bill?.itemId ?? preset?.itemId)
   const [pickedCategory, setPickedCategory] = useState(false)
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? preset?.categoryId ?? '')
-  const [expression, setExpression] = useState(initialAmount !== undefined ? inputAmount(initialAmount) : '')
+  const [expression, setExpression] = useState(() => initialAmount !== undefined ? inputAmount(initialAmount) : '')
   const [date, setDate] = useState(bill?.date ?? preset?.date ?? initialDate)
   const [note, setNote] = useState(bill?.note ?? preset?.note ?? '')
   const [excludeBudget, setExcludeBudget] = useState(!!bill?.excludeBudget)
@@ -186,7 +208,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
   useEffect(() => {
     if (!selectedId) return
     const frame = requestAnimationFrame(() => {
-      categoryList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', behavior: reduced || !pickedCategory ? 'instant' : 'smooth' })
+      if (categoryList.current) revealCategory(categoryList.current, reduced || !pickedCategory ? 'instant' : 'smooth')
     })
     return () => cancelAnimationFrame(frame)
   }, [selectedId, pickedCategory, reduced])
@@ -242,12 +264,12 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
     return true
   }
 
-  function selectCategory(row: Category, button: HTMLButtonElement) {
+  function selectCategory(row: Category) {
     returnScroll.current?.stop()
     const id = row.id
     triggerFeedback('select')
     if (selectedId === id) {
-      button.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
+      if (categoryList.current) revealCategory(categoryList.current, reduced ? 'instant' : 'smooth')
     } else {
       task.clearError()
       setTemplateId(undefined)
@@ -264,7 +286,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
   }
 
   function prefill(value?: number) {
-    setExpression(value ? inputAmount(value).replace(/\.00$/, '') : '')
+    setExpression(value ? inputAmount(value) : '')
     setReplaceAmount(!!value)
     setAmountAction(undefined)
     task.clearError()
@@ -356,7 +378,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
           {categories.filter(row => row.type === section.type).map(row => {
             const active = row.id === selectedId
             return <button type="button" key={row.id} aria-pressed={active} data-picked={active && pickedCategory || undefined}
-              onClick={event => chooseCategory(row, event.currentTarget)}>
+              onClick={() => chooseCategory(row)}>
               <CategoryBadge category={row} className="editor-category-icon" size={27} active={active} />
               {active && <span className="category-spark"><Spark /><Spark /><Spark /></span>}
               <span className="editor-category-label">{row.name}</span>
@@ -513,7 +535,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
               </div> : <>
                 {schedules.map(schedule => <button type="button" key={schedule.id} className="editor-tab editor-tab-schedule"
                   onClick={() => selectLink({ type: 'schedule', schedule })}>
-                  <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + displayMoney(schedule.amountFen).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') : ''}</span>
+                  <Icon name="calendar-clock" size={14} /><span>{schedule.title}{schedule.amountFen ? ' ' + displayMoney(schedule.amountFen) : ''}</span>
                 </button>)}
                 {isSale(category) && <button type="button" className="editor-tab editor-tab-gear" onClick={() => setPanel('sale')}>
                   <Icon name="game" size={14} /><span>选择出售装备</span>
@@ -528,7 +550,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
               {showExcludeBudget && <ExcludeBudgetTab active={excludeBudget} toggle={() => setExcludeBudget(value => !value)} />}
               {balance !== undefined && !bill && <small className="editor-tab editor-tab-status" data-over={balance < 0n}>
                 <span>{balance < 0n ? '超预算' : '余'}</span>
-                <b>{displayMoney(balance < 0n ? -balance : balance).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</b>
+                <b>{displayMoney(balance < 0n ? -balance : balance)}</b>
               </small>}
             </div>}
             beforeNote={<>
@@ -546,7 +568,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
               </div>}
               {hasQuickAmounts && <div key={category.id} className="editor-suggestions entry-shortcuts" role="group" aria-label="常用金额">
                 {quickAmounts.map(value => <button type="button" key={value} className="entry-frequent"
-                  onClick={() => { prefill(value); focusAmount() }}>{money(value).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')}</button>)}
+                  onClick={() => { prefill(value); focusAmount() }}>{compactMoney(value)}</button>)}
               </div>}
             </>}
             note={note}
@@ -618,7 +640,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
       close={() => setPanel(undefined)} remove={() => { setImageId(undefined); setPanel(undefined) }} />}</DialogPresence>
     <DialogPresence>{bill && panel === 'delete' && <Confirm key="bill-delete" title="删除这笔账单？"
       description={<>
-        <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, money(bill.amountFen)].filter(Boolean).join(' · ')}</strong>
+        <strong>{[bill.date, bill.note || data.categories.find(row => row.id === bill.categoryId)?.name, compactMoney(bill.amountFen)].filter(Boolean).join(' · ')}</strong>
         {data.renewals.some(row => row.id === bill.id) && <span className="editor-renewal-note">缴费记录会保留。</span>}
       </>}
       actionLabel="删除账单" close={() => setPanel(undefined)}

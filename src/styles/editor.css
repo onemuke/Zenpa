@@ -82,6 +82,7 @@
 .editor-category-grid button:nth-child(even) .editor-category-icon { rotate: 4deg; }
 .editor-category-label {
   width: 100%; padding: 2px 2px 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  transform: skewY(var(--category-slant)); box-shadow: 0 1px 0 1px var(--ink);
   background: var(--p4-check) 0 0 / 11px 11px, var(--ink); color: white;
   font-size: clamp(.65rem, 3.25vw, .82rem); line-height: 1.22; font-weight: 800;
 }

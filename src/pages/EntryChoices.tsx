@@ -47,11 +47,11 @@ export function EntryTemplateSheet({ close, error, ...choices }: TemplateChoices
 }
 
 export function EntryTemplates({ templates, data, select, busy }: TemplateChoices) {
-  const { money, privacy } = useDisplayMoney()
+  const { compactMoney, privacy } = useDisplayMoney()
   return <div className="editor-template-list" role="group" aria-label="模板速记">
     {templates.map(row => {
       const instant = !!(row.fixedAmount && row.amountFen)
-      const amount = row.amountFen ? privacy ? '••••' : (row.type === 'income' ? '+' : '−') + money(row.amountFen).replace(/\.00$/, '') : '填金额'
+      const amount = row.amountFen ? privacy ? '••••' : (row.type === 'income' ? '+' : '−') + compactMoney(row.amountFen) : '填金额'
       return <button type="button" key={row.id} title={row.name} data-type={row.type}
         aria-label={row.name + '，' + amount + (instant ? '，一键入账' : '，确认后入账')}
         disabled={busy} onClick={() => select(row)}>
@@ -72,7 +72,7 @@ type ChoiceProps = {
 }
 
 export function SaleChoices({ data, today, select, close, direct }: ChoiceProps) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [query, setQuery] = useState('')
   const { gear } = data
   const groups = gearGroups(gear)
@@ -95,7 +95,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
           <span className="row-copy"><strong>{gear.name}</strong>
             <small>{parent && parent.name + ' · '}{gear.platform && gear.platform + ' · '}{gear.purchaseDate}
               {count > 0 && ' · 含 ' + count + ' 件配件'}</small></span>
-          <b>{money(current)}</b><Icon name="caret-right" size={15} />
+          <b>{compactMoney(current)}</b><Icon name="caret-right" size={15} />
         </button>
       })}
       {!rows.length && <Empty icon={<Icon name="game" />} title={query ? '没有匹配的装备' : '暂无可出售的装备'} />}
@@ -107,7 +107,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
 export function ContractChoices({ data, today, select, close, direct, categoryId, note, initial }: ChoiceProps & {
   categoryId?: string; note: string; initial?: Extract<EntryLink, { type: 'subscribe' }>
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [creating, setCreating] = useState(!!initial)
   const [name, setName] = useState(initial?.name ?? note)
   const [period, setPeriod] = useState<Period>(initial?.period ?? 1)
@@ -143,7 +143,7 @@ export function ContractChoices({ data, today, select, close, direct, categoryId
             <IconBadge appearance={subscription} />
             <span className="row-copy"><strong>{subscription.name}</strong>
               <small>{due ? '待扣 · ' : '提前扣款 · '}{subscription.nextRenewalDate}</small></span>
-            <b>{money(subscription.amountMinor,subscription.currency)}</b><Icon name="caret-right" size={15} />
+            <b>{compactMoney(subscription.amountMinor,subscription.currency)}</b><Icon name="caret-right" size={15} />
           </button>
         })}
         <button className="primary-button" type="button" onClick={() => setCreating(true)}><Icon name="plus" />新增契约</button>

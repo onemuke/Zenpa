@@ -1,4 +1,4 @@
-import { money, compactMoney, amountText } from '../data/format'
+import { compactMoney, amountText } from '../data/format'
 import { useSyncExternalStore } from 'react'
 
 const privacyKey = 'zenpa:privacy-mode'
@@ -35,9 +35,9 @@ export function useSkipStartup() {
   return useSyncExternalStore(subscribe, skipStartupEnabled, () => false)
 }
 
-const visible = { money, compactMoney, amountText, privacy: false }
+const visible = { compactMoney, amountText, privacy: false }
 const mask = () => '••••'
-const hidden = { money: mask, compactMoney: mask, amountText: mask, privacy: true }
+const hidden = { compactMoney: mask, amountText: mask, privacy: true }
 
 export function useDisplayMoney(): typeof visible {
   return usePrivacyMode() ? hidden : visible

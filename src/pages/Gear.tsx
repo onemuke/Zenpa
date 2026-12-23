@@ -214,7 +214,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
               {past ? netCost(net, smallPrice) : (count ? '配置 ' : item.kind === 'vehicle' ? '投入 ' : '') + smallPrice(current)}
             </span>
             <span className="gear-metrics">
-              {item.endDate && <time dateTime={item.endDate}>{item.endDate.replaceAll('-', '.')}</time>}
+              {item.endDate && <time dateTime={item.endDate}>{item.endDate}</time>}
               <span>{days} 天</span>
               {!past && (item.kind === 'vehicle' ? <b>{smallPrice(monthlyRunning)}/月</b> : net >= 0 && <b>{smallPrice(dailyFen)}/天</b>)}
             </span>
@@ -260,7 +260,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
 function GearDetail({ data, today, item, parts, parent, costs, close, open, edit, notify, editBill, restored }: GearProps & {
   costs?: VehicleCosts; restored: () => void; item: GearItem; parts: GearItem[]; parent?: GearItem; close: () => void; open: (id: string) => void; edit: (options: Edit) => void
 }) {
-  const { compactMoney: price, money, privacy } = useDisplayMoney()
+  const { compactMoney: price, privacy } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
   const [menu, setMenu] = useState<'more' | 'restore' | 'delete' | 'purchase' | 'sale'>()
@@ -341,7 +341,7 @@ function GearDetail({ data, today, item, parts, parent, costs, close, open, edit
           <small>{category.name}{item.kind === 'game' && ' · ' + gameLabel(item)}{bundled && ' · 随整机' + gearStatusLabels[parent.status]}</small>
           <h3>{item.name}</h3>
           <strong>{bundled ? price(item.priceFen) : vehicle && active ? '累计投入 ' + price(current) : netCost(net, price)}</strong>
-          <p>持有 {days} 天{!vehicle && !bundled && net >= 0 && ' · 日均 ' + money(dailyFen)}</p>
+          <p>持有 {days} 天{!vehicle && !bundled && net >= 0 && ' · 日均 ' + price(dailyFen)}</p>
         </div>
         {hasFacts && <div className="gear-facts">
           {assembled && <p><span>组装日期</span><b>{item.purchaseDate}</b></p>}

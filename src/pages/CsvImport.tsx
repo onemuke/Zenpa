@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { useMemo, useState } from 'react'
 import { decodeCsv, initialMapping, parseCsv, reviewCsvBatch } from '../data/csv'
 import type { CsvCategory, CsvCategoryChoice, CsvMapping, CsvSource } from '../data/csv'
-import { money } from '../data/format'
+import { compactMoney } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, BookData } from '../data/model'
 import { Select, SubHeader, useAction } from '../ui/controls'
@@ -142,7 +142,7 @@ export function CsvImport({ data, back, openLedger }: { data: BookData; back: ()
                 {row.bill.note && <small>{row.bill.note}</small>}
                 {row.duplicate && <small>账本已有</small>}
               </span>
-              <strong className={'row-money ' + row.bill.type}>{row.bill.type === 'income' ? '+' : '−'}{money(row.bill.amountFen)}</strong>
+              <strong className={'row-money ' + row.bill.type}>{row.bill.type === 'income' ? '+' : '−'}{compactMoney(row.bill.amountFen)}</strong>
             </div>)}
             {review.entries.length > limit && <button type="button" className="secondary-button" onClick={() => setLimit(value => value + 40)}>显示更多</button>}
           </div>

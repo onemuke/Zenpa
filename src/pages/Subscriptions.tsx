@@ -10,7 +10,7 @@ import { monthDates } from '../data/calendar'
 import type { BillUndoInfo } from '../data/bill-undo'
 import { searchKey } from '../data/global-search'
 import { MonthGrid } from '../ui/MonthGrid'
-import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputAmount, money, nextRenewal, observeCnyRates, parseAmount, shiftMonth, shortDate, toCnyFen } from '../data/format'
+import { currencyDigits, dayLabel, daysBetween, daysInMonth, getCnyRates, inputAmount, compactMoney, nextRenewal, observeCnyRates, parseAmount, shiftMonth, shortDate, toCnyFen } from '../data/format'
 import { iconCatalog, isBrandIcon, resolveIcon } from '../data/icon-catalog'
 import type { IconAppearance, IconColor } from '../data/icon-catalog'
 import { StoredImage, useImagePicker } from '../ui/StoredImage'
@@ -67,7 +67,7 @@ function billingRhythm(item: Subscription) {
 function compactDate(date: string, today: string) {
   const year = date.slice(0, 4)
   const md = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`
-  return year === today.slice(0, 4) ? md : `${year}/${md}`
+  return year === today.slice(0, 4) ? md : date
 }
 
 export function Subscriptions({ data, today, jump = 0, notificationId, recorded, notify, all, navigate, editBill }: {
@@ -75,7 +75,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
   data: BookData; today: string; jump?: number; notificationId?: string; recorded: (bill: Bill, message?: string, undo?: BillUndoInfo) => void; notify: (text: string) => void
   editBill?: (bill: Bill) => void
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const fxRates = useSyncExternalStore(observeCnyRates, getCnyRates, getCnyRates)
   const [tab, setTab] = useState<keyof typeof views>('overview')
   const view = all ? 'all' : tab
@@ -99,7 +99,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
     .map(ticket => ({ ...ticket, ...subscriptionRank(ticket.subscription, renewals, today) })), [subscriptions, renewals, today, fxRates])
   const index = Math.max(0, tickets.findIndex(ticket => ticket.subscription.id === ticketId))
   const next = tickets[0]
-  const nextAmount = next && money(next.subscription.amountMinor,next.subscription.currency)
+  const nextAmount = next && compactMoney(next.subscription.amountMinor,next.subscription.currency)
   const upcomingTicketsForWeek = tickets.filter(ticket => ticket.daysUntil <= 7)
   const attention = tickets.find(({ subscription }) => attentionNeeded(subscription, renewals, today))
   const attentionId = attention?.subscription.id
@@ -145,9 +145,9 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
   const events = useMemo(() => all ? [] : monthSubscriptionEvents(subscriptions, renewals, eventMonth, today),
     [all, subscriptions, renewals, eventMonth, today, fxRates])
   const summary = monthSubscriptionSummary(events)
-  const monthlyAmount = estimate(events) + money(summary.totalFen)
-  const pendingAmount = estimate(events) + money(summary.pendingFen)
-  const paidAmount = money(summary.paidFen)
+  const monthlyAmount = estimate(events) + compactMoney(summary.totalFen)
+  const pendingAmount = estimate(events) + compactMoney(summary.pendingFen)
+  const paidAmount = compactMoney(summary.paidFen)
   const visible = view === 'all' ? subscriptions.filter(item => {
     const matches = filter === 'soon' ? item.status === 'active' && daysBetween(today, item.nextRenewalDate) <= 7
       : filter === 'all' || item.status === filter
@@ -182,9 +182,10 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
         <div className="subscription-meter-main">
           <div className="subscription-meter-labels">
             <h2 id="subscription-month-title" className="binder-heading">本月预计</h2>
-            {summary.pendingFen > 0 ? <button type="button" className="subscription-meter-stamp"
-              onClick={jumpToPending}
-              style={{ '--pending-cost-width': pendingAmount.length * .64 + 2.4 } as CSSProperties}>待扣 {pendingAmount}</button>
+            {summary.pendingFen > 0 ? <button type="button" className="subscription-pending" onClick={jumpToPending}>
+              <span className="subscription-meter-stamp"
+                style={{ '--pending-cost-width': pendingAmount.length * .64 + 2.4 } as CSSProperties}>待扣 {pendingAmount}</span>
+            </button>
               : summary.totalCount > 0 && <strong className="subscription-meter-stamp" data-paid>已扣清</strong>}
           </div>
           <button type="button" className="subscription-month-amount" aria-label={`查看本月契约日历，合计${monthlyAmount}`}
@@ -237,7 +238,7 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
       {!!upcomingTicketsForWeek.length && <section className="subscription-upcoming" aria-label="逾期及未来 7 天">
         {upcomingTicketsForWeek.length > 1 && <div className="binder-section-heading">
           <h2 className="binder-heading">逾期及未来 7 天</h2>
-          <strong>{upcomingTicketsForWeek.length} 项 · {upcomingTicketsForWeek.some(t => t.subscription.currency !== 'CNY') && '≈'}{money(upcomingTicketsForWeek.reduce((sum, row) => sum + row.amountFen, 0))}</strong>
+          <strong>{upcomingTicketsForWeek.length} 项 · {upcomingTicketsForWeek.some(t => t.subscription.currency !== 'CNY') && '≈'}{compactMoney(upcomingTicketsForWeek.reduce((sum, row) => sum + row.amountFen, 0))}</strong>
         </div>}
         {upcomingTicketsForWeek.map(({ subscription, daysUntil }) =>
           <div className="subscription-due-card" key={subscription.id} data-due={daysUntil <= 0 || undefined}>
@@ -248,11 +249,11 @@ export function Subscriptions({ data, today, jump = 0, notificationId, recorded,
                 <span className="subscription-stamp" data-payment={daysUntil <= 0 ? 'due' : 'pending'}>{dueLabel(daysUntil)}</span>
                 <time dateTime={subscription.nextRenewalDate}>{shortDate(subscription.nextRenewalDate)}</time>
               </span>
-              <b>{money(subscription.amountMinor,subscription.currency)}</b>
+              <b>{compactMoney(subscription.amountMinor,subscription.currency)}</b>
               {daysUntil > quickPayDays && <Icon name="caret-right" size={18} />}
             </button>
             {daysUntil <= quickPayDays && <button type="button" className="primary-button subscription-due-pay"
-              onClick={() => setPayment(subscription)}>已{contractKind(subscription.name,subscription.icon).action}</button>}
+              onClick={() => setPayment(subscription)}>{paymentLabel(subscription)}</button>}
           </div>)}
       </section>}
       {!upcomingTicketsForWeek.length && next && <button type="button" className="subscription-next"
@@ -337,7 +338,7 @@ function SubscriptionCalendar({ pendingOnly, toggle, month, day, today, events, 
   summary: ReturnType<typeof monthSubscriptionSummary>; onMonth: (month: string) => void; onDay: (date: string | null) => void
   open: (item: Subscription, origin?: CardOrigin | null, focusEvent?: SubscriptionEvent | null) => void; pay: (item: Subscription) => void
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const swipeStart = useRef<{ x: number; y: number } | null>(null)
   const dayEvents = new Map<string, SubscriptionEvent[]>()
   const filtered = pendingOnly ? events.filter(e => !e.paid) : events
@@ -348,8 +349,8 @@ function SubscriptionCalendar({ pendingOnly, toggle, month, day, today, events, 
   }
   const rows = day ? dayEvents.get(day) ?? [] : filtered
   const totals = day || pendingOnly ? monthSubscriptionSummary(rows) : summary
-  const monthTotal = estimate(events) + money(pendingOnly ? summary.pendingFen : summary.totalFen)
-  const monthStatus = !summary.pendingCount ? '已扣清' : summary.paidCount ? '待扣 ' + estimate(events) + money(summary.pendingFen) : '全部待扣'
+  const monthTotal = estimate(events) + compactMoney(pendingOnly ? summary.pendingFen : summary.totalFen)
+  const monthStatus = !summary.pendingCount ? '已扣清' : summary.paidCount ? '待扣 ' + estimate(events) + compactMoney(summary.pendingFen) : '全部待扣'
   const period = day ? shortDate(day) : month === today.slice(0, 7) ? '本月' : Number(month.slice(5)) + '月'
   return <>
     <section className="card subscription-calendar" aria-label="契约日历">
@@ -399,12 +400,12 @@ function SubscriptionCalendar({ pendingOnly, toggle, month, day, today, events, 
           onClick={() => { onMonth(today.slice(0, 7)); onDay(today) }}>今天</button>}
         {day ? <button className="binder-all" type="button" onClick={() => onDay(null)}>
           <Icon name="arrow-left" size={16} />查看整月
-        </button> : month === today.slice(0, 7) && totals.paidCount > 0 && totals.pendingCount > 0 && <strong>已扣 {money(totals.paidFen)}</strong>}
+        </button> : month === today.slice(0, 7) && totals.paidCount > 0 && totals.pendingCount > 0 && <strong>已扣 {compactMoney(totals.paidFen)}</strong>}
       </div>
       {day && rows.length > 0 && <p className="subscription-list-caption">
-        <strong>合计 {estimate(rows)}{money(totals.totalFen)}</strong>
+        <strong>合计 {estimate(rows)}{compactMoney(totals.totalFen)}</strong>
         {totals.paidCount > 0 && totals.pendingCount > 0 && <>
-          <span>已扣 {money(totals.paidFen)}</span><span>待扣 {estimate(rows)}{money(totals.pendingFen)}</span>
+          <span>已扣 {compactMoney(totals.paidFen)}</span><span>待扣 {estimate(rows)}{compactMoney(totals.pendingFen)}</span>
         </>}
       </p>}
       {rows.length ? <div className="subscription-tickets" key={day ?? month}>
@@ -510,10 +511,10 @@ function BinderFan({ categories, tickets, index, liftedId, open, changeTicket }:
 }
 
 const BinderCard = memo(function BinderCard({ ticket, category }: { ticket: BinderEntry; category?: string }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const { subscription, daysUntil, due } = ticket
   const { id, palette } = resolveIcon(subscription, 'repeat')
-  const price = money(subscription.amountMinor, subscription.currency)
+  const price = compactMoney(subscription.amountMinor, subscription.currency)
   const active = subscription.status === 'active'
   const payment = !active ? 'inactive' : due ? 'due' : 'pending'
   const status = !active ? statusLabels[subscription.status] : dueLabel(daysUntil)
@@ -551,8 +552,8 @@ function TicketRow({ item, subtitle, amountFen, paid, overdue, open, pay }: {
   item: Subscription; subtitle: ReactNode; amountFen: number; paid?: boolean; overdue?: boolean
   open: (item: Subscription) => void; pay?: (item: Subscription) => void
 }) {
-  const { money } = useDisplayMoney()
-  const amount = paid ? money(amountFen) : money(item.amountMinor,item.currency)
+  const { compactMoney } = useDisplayMoney()
+  const amount = paid ? compactMoney(amountFen) : compactMoney(item.amountMinor,item.currency)
   return <div className="subscription-row">
     <button className="subscription-row-main" type="button" onClick={() => open(item)}>
       <span className="subscription-row-info"><SubscriptionBadge appearance={item} />
@@ -564,7 +565,7 @@ function TicketRow({ item, subtitle, amountFen, paid, overdue, open, pay }: {
 
       </span>
     </button>
-    {pay && <button type="button" className="subscription-row-pay" onClick={() => pay(item)}>已{contractKind(item.name,item.icon).action}</button>}
+    {pay && <button type="button" className="subscription-row-pay" onClick={() => pay(item)}>{paymentLabel(item)}</button>}
   </div>
 }
 
@@ -583,7 +584,7 @@ function nextMonthlyDate(today: string, dayOfMonth: number) {
 
 function presetPriceTag(preset: SubscriptionPreset) {
   if (preset.amountMinor === undefined) return ''
-  return money(preset.amountMinor, preset.currency).replace(/\.00$/, '')
+  return compactMoney(preset.amountMinor, preset.currency)
 }
 
 function matchesPreset(preset: SubscriptionPreset, query: string) {
@@ -656,8 +657,8 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
   const [coverDragging, setCoverDragging] = useState(false)
   const [currency, setCurrency] = useState<Currency>(item?.currency ?? initialPreset?.currency ?? 'CNY')
   const [amount, setAmount] = useState(() => {
-    if (item) return inputAmount(item.amountMinor, currencyDigits(item.currency)).replace(/\.00$/, '')
-    if (initialPreset?.amountMinor !== undefined) return inputAmount(initialPreset.amountMinor, currencyDigits(initialPreset.currency)).replace(/\.00$/, '')
+    if (item) return inputAmount(item.amountMinor, currencyDigits(item.currency))
+    if (initialPreset?.amountMinor !== undefined) return inputAmount(initialPreset.amountMinor, currencyDigits(initialPreset.currency))
     return ''
   })
   const [period, setPeriod] = useState<Period>(item?.period ?? initialPreset?.period ?? 1)
@@ -691,7 +692,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
 
     endDate ? endDate + '止' : '',
     totalPeriods.trim() ? `剩 ${totalPeriods.trim()} 期` : '',
-    startedAt && startedAt !== today ? startedAt.slice(0, 7).replace('-', '/') + '起' : '',
+    startedAt && startedAt !== today ? startedAt.slice(0, 7) + '起' : '',
   ].filter(Boolean).join(' · ')
   const reminderChoices = reminderOptions.includes(reminder as typeof reminderOptions[number])
     ? [...reminderOptions] : [...reminderOptions, reminder].sort((a, b) => a - b)
@@ -751,7 +752,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
     setItemId(resolved.itemId)
     if (amountTouched.current) return
     if (preset.amountMinor !== undefined) {
-      setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)).replace(/\.00$/, ''))
+      setAmount(inputAmount(preset.amountMinor, currencyDigits(preset.currency)))
     } else {
       setAmount('')
       requestAnimationFrame(() => amountInput.current?.focus())
@@ -841,7 +842,7 @@ function SubscriptionEditor({ item, initialPreset, data, today, close, saved, op
             <div className="subscription-field-heading full-field">
               <label htmlFor={amountId}>每期金额</label>
               {currency !== 'CNY' && <button type="button" className="contract-rate" aria-label="修改参考汇率" onClick={() => setFxOpen(true)}>
-                <span>{cnyFen > 0 ? '约 ' + money(cnyFen) : '汇率'}</span>
+                <span>{cnyFen > 0 ? '约 ' + compactMoney(cnyFen) : '汇率'}</span>
                 <Icon name="caret-right" size={12}/>
               </button>}
             </div>
@@ -985,7 +986,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
   item: Subscription; data: BookData; today: string; origin: CardOrigin | null; focusEvent?: SubscriptionEvent | null
   close: () => void; edit: () => void; recorded: (bill: Bill, message?: string, undo?: BillUndoInfo) => void; editBill?: (bill: Bill) => void
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const repository = useRepository()
   const dialog = useRef<HTMLDialogElement>(null)
   const tiltRef = useRef<HTMLDivElement>(null)
@@ -1078,8 +1079,8 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
   const cancelMessage = kind.action === '续费' ? '结束后会停止提醒。请在服务商处关闭自动续费。' : '结束后会停止这项契约的提醒。'
   const rank = subscriptionRank(item, history, today)
   const amountFen = toCnyFen(item.amountMinor, item.currency)
-  const paidText = money(history.reduce((sum, row) => sum + row.amountFen, 0)).replace(/\.00$/, '')
-  const priceText = money(item.amountMinor,item.currency)
+  const paidText = compactMoney(history.reduce((sum, row) => sum + row.amountFen, 0))
+  const priceText = compactMoney(item.amountMinor,item.currency)
   const [records, setRecords] = useState<string>()
   const [resume, setResume] = useState('')
   const startResume = () => {
@@ -1248,7 +1249,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                           <div className="card-back-price">
                             <strong style={{ '--back-price-width': priceText.length * .66 } as CSSProperties}>{priceText}</strong>
                             <span>/{cycleUnit(item.period)}</span>
-                            {item.currency !== 'CNY' && <small className="card-back-fx">≈ {money(amountFen)}</small>}
+                            {item.currency !== 'CNY' && <small className="card-back-fx">≈ {compactMoney(amountFen)}</small>}
                           </div>
                           <span className="subscription-stamp" data-payment={stampState}>{stampText}</span>
                         </div>
@@ -1279,7 +1280,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                           {Number.isFinite(remaining) ? <div>
                             <span>剩余期数</span>
                             <strong>{remaining} 期</strong>
-                            <small>{remaining > 0 ? money(remaining * amountFen).replace(/\.00$/, '') : '已结清'}</small>
+                            <small>{remaining > 0 ? compactMoney(remaining * amountFen) : '已结清'}</small>
                           </div> : <div>
                             <span>已缴期数</span>
                             <strong>{history.length} 期</strong>
@@ -1301,7 +1302,7 @@ function SubscriptionDetail({ item, data, today, origin, focusEvent, close, edit
                                   <small>{compactDate(row.paidDate, today)} 实付{linkedBill ? '' : ' · 账单已删'}</small>
                                 </span>
                                 <span className="card-back-history-right">
-                                  <strong>{money(row.amountFen)}</strong>
+                                  <strong>{compactMoney(row.amountFen)}</strong>
                                   {linkedBill && editBill && <Icon name="caret-right" size={14} />}
                                 </span>
                               </>
@@ -1468,7 +1469,7 @@ function PaymentEditor({ item, today, paidCount, allowEarly = false, close, reco
           if (!amountFen) throw new Error(item.currency === 'CNY' ? '请输入大于 0 的实扣金额' : '请输入大于 0 的人民币实扣金额')
           const dueDate = item.nextRenewalDate
           const { bill, undo } = await repository.confirmRenewalWithUndo(item, amountFen, date, allowEarly, nextDate)
-          const periodText = `${money(bill.amountFen).replace(/\.00$/, '')} · ${shortDate(dueDate)} 期`
+          const periodText = `${compactMoney(bill.amountFen)} · ${shortDate(dueDate)} 期`
           const message = hasMore && nextDate <= today
             ? `已记 ${periodText}，${shortDate(nextDate)} 仍待记`
             : `已记 ${periodText}`
@@ -1476,7 +1477,7 @@ function PaymentEditor({ item, today, paidCount, allowEarly = false, close, reco
         })
       }}>
         <div className="sheet-scroll field-grid">
-          <p className="payment-context full-field"><strong>{item.name}</strong><span>正在处理 {shortDate(item.nextRenewalDate)} 期 · {money(item.amountMinor, item.currency)}</span></p>
+          <p className="payment-context full-field"><strong>{item.name}</strong><span>正在处理 {shortDate(item.nextRenewalDate)} 期 · {compactMoney(item.amountMinor, item.currency)}</span></p>
           <label className="field full-field">{item.currency !== 'CNY' ? '人民币实扣金额' : action === '还款' ? '还款金额' : '实扣金额'}<input required inputMode="decimal" value={amount}
             onChange={event => setAmount(event.currentTarget.value)} /></label>
           <div className="field full-field">

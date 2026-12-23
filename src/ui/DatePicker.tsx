@@ -180,7 +180,7 @@ export function DateField(props: PickerProps) {
   const label = mode === 'year' ? Number(value) + '年'
     : mode === 'day' ? '每月 ' + value + ' 日'
       : mode === 'time' ? value || '选择时间'
-        : value.replaceAll('-', '/') || '选择日期'
+        : value || '选择日期'
   return <>
     <button className="date-field" type="button" disabled={disabled} aria-label={title + '，' + label} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       {label}<Icon name={mode ? 'caret-down' : 'calendar'} size={16} />

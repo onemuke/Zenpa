@@ -100,7 +100,10 @@
   position: absolute; right: 6px; top: 7px; z-index: 3; padding: 2px 5px; rotate: -7deg;
   border: 2px solid currentColor; background: #fff9ed; color: var(--red); font-size: .76rem; font-weight: 900;
 }
-.gear-name { font-size: 1rem; line-height: 1.23; letter-spacing: -.02em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gear-name {
+  font-size: 1rem; line-height: 1.23; letter-spacing: -.02em; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .gear-price, .gear-headline strong { font: italic 900 1.12rem/1.14 var(--font-display); }
 .gear-price[data-long="true"] { font-size: clamp(.78rem, 9.1cqi, 1.05rem); }
 .gear-metrics { display: flex; justify-content: space-between; gap: 2px; flex-wrap: wrap; font-weight: 700; font-size: .76rem; border-top: 1px dashed var(--ink); padding-top: 3px; }

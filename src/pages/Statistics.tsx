@@ -195,7 +195,7 @@ function StatisticsSummary({ stats, type, granularity }: { stats: StatisticsData
   const averageLabel = (granularity === 'year' ? '月均' : '日均') + billTypeLabels[type]
   return <div className="stats-summary" data-wide={average.length > 11 || peak.length > 13 || undefined}>
     <dl className="stats-average">
-      <div><dt>{averageLabel}</dt><dd data-size={amountSize(average)}>{average}</dd></div>
+      <div><dt>{averageLabel}</dt><dd style={{ '--digits': average.length } as CSSProperties}>{average}</dd></div>
       <div><dt>本期笔数</dt><dd>{stats.count} 笔</dd></div>
     </dl>
     <dl className="stats-total">

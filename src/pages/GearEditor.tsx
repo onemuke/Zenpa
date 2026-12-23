@@ -3,7 +3,7 @@ import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { coverStyle, useCoverEditor } from '../ui/CoverEditor'
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { inputAmount, parseAmount } from '../data/format'
+import { amountText, inputAmount, parseAmount } from '../data/format'
 import { gearBillCategory, gearBillIcon, gearKindForCategory, gearMetrics, vehicleCategory, vehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
@@ -46,7 +46,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
   const bundled = bundle?.count ?? 0
   const duplicate = !item && data.gear.find(row => row.status === 'using' && searchKey(row.name) === searchKey(name)
     && (!row.parentId || data.gear.some(root => root.id === row.parentId && root.status === 'using')))
-  const { money, compactMoney } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [price, setPrice] = useState(seed?.priceFen !== undefined ? inputAmount(seed.priceFen) : bill ? inputAmount(bill.amountFen) : '')
   const [purchaseDate, setPurchaseDate] = useState(seed?.purchaseDate ?? bill?.date ?? today)
   const [salePrice, setSalePrice] = useState(item?.soldFen === undefined ? '' : inputAmount(item.soldFen))
@@ -249,7 +249,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               </Select>
             </label>}
             {item && bundle && !!parts.length && <strong>
-              配置合计 {money(bundle.current - item.priceFen + (fixedPurchase?.amountFen ?? (partsOnly ? 0 : parseAmount(price) ?? 0)))}
+              配置合计 {compactMoney(bundle.current - item.priceFen + (fixedPurchase?.amountFen ?? (partsOnly ? 0 : parseAmount(price) ?? 0)))}
             </strong>}
             {purchaseBill ? !fixedPurchase && <span className="gear-linked"><Icon name="check-circle" size={18} />已关联购入账单</span>
               : !draft && !item && !partsOnly && <label className="gear-sync">
@@ -285,7 +285,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
               {sold && syncSale && !saleCategory && syncCategory('income')}
             </>}
             {preview && <strong>{preview.net < 0 ? '净赚 ' : '净花费 '}{compactMoney(Math.abs(preview.net))}
-              {' · '}{preview.days} 天{kind !== 'vehicle' && preview.net >= 0 && ' · 日均 ' + money(preview.dailyFen)}</strong>}
+              {' · '}{preview.days} 天{kind !== 'vehicle' && preview.net >= 0 && ' · 日均 ' + compactMoney(preview.dailyFen)}</strong>}
           </div>}
           {!action && <label className="field">备注<input value={note} maxLength={200} onChange={event => setNote(event.target.value)} /></label>}
         </div>
@@ -311,7 +311,7 @@ export function GearEditor({ data, item, bill, kind: initialKind, today, close, 
         setIcon(gearBillIcon(cat, row.itemId))
         setColor(undefined)
         setName(row.note.trim() || cat?.name || '')
-        setPrice(inputAmount(row.amountFen).replace(/\.00$/, ''))
+        setPrice(inputAmount(row.amountFen))
         setPurchaseDate(row.date)
         if (!imageId || imageId === pickedBill?.imageId) replaceImage(row.imageId)
         const matchedKind = gearKindForCategory(cat)
@@ -391,7 +391,7 @@ export function GearBillPicker({ data, today, sale = false, pick, close }: {
         const target = gearKindForCategory(cat)
         if (!sale && (!target || (target === 'vehicle' && row.itemId !== 'vehicle-purchase'))) return false
         if (!term) return true
-        return searchKey([row.date, row.note, cat?.name ?? '', inputAmount(row.amountFen)].join(' ')).includes(term)
+        return searchKey([row.date, row.note, cat?.name ?? '', amountText(row.amountFen)].join(' ')).includes(term)
       })
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   }, [sale, today, pool, data.gear, data.categories, billQuery])

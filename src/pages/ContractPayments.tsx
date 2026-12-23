@@ -37,7 +37,7 @@ type Props = { data: BookData; today: string; close: () => void }
 export function PaymentHistory({ data, item, today, close, editBill, initial }: Props & {
   item: Subscription; editBill?: (bill: Bill) => void; initial?: Renewal
 }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const [mode, setMode] = useState<'list' | 'add' | 'edit' | 'pick' | 'new' | 'review'>(initial ? 'edit' : 'list')
   const [rowId, setRowId] = useState(initial?.id)
   const [due, setDue] = useState(initial?.dueDate ?? item.nextRenewalDate)
@@ -175,12 +175,12 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
     <Sheet title={titles[mode]} close={back} busy={task.busy}>
       <div className="sheet-scroll payment-list" key={mode}>
         <div className="payment-banner"><IconBadge appearance={item} size={32}/><strong>{item.name}</strong>
-          <b>{mode === 'list' ? money(history.reduce((sum,r) => sum + r.amountFen,0)) : money(item.amountMinor,item.currency)}</b></div>
+          <b>{mode === 'list' ? compactMoney(history.reduce((sum,r) => sum + r.amountFen,0)) : compactMoney(item.amountMinor,item.currency)}</b></div>
         {mode === 'list' && <>
           <strong>累计已付 · {history.length} 期</strong>
           {history.map(r => <button className="payment-ticket" key={r.id} onClick={() => { setRowId(r.id); setDue(r.dueDate); setMode('edit') }}>
             <span>{r.dueDate} 期<small>{r.paidDate} 实付{!bills.has(r.id) && ' · 账单已删'}</small></span>
-            <b>{money(r.amountFen)}</b><Icon name="caret-right" size={16}/></button>)}
+            <b>{compactMoney(r.amountFen)}</b><Icon name="caret-right" size={16}/></button>)}
           {!history.length && <Empty title="还没有缴费记录" icon={<Icon name="receipt"/>}/>}
         </>}
         {mode === 'add' && <>
@@ -188,7 +188,7 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           <button className="secondary-button" onClick={() => { setDue(suggestedDue(item,today)); setMode('new') }}>新增缴费并记账</button>
         </>}
         {mode === 'edit' && row && <>
-          <strong>{row.paidDate} 实付 · {money(row.amountFen)}</strong>
+          <strong>{row.paidDate} 实付 · {compactMoney(row.amountFen)}</strong>
           <label className="field">所属期次<DateField title="所属期次" value={due} future onChange={setDue}/></label>
           {bill && editBill && <button className="secondary-button" onClick={() => editBill(bill)}>查看账单</button>}
           <button className="secondary-button" onClick={() => { setLimit(pickPageSize); setMode('pick') }}>{bill ? '更换关联账单' : '重新关联账单'}</button>
@@ -212,7 +212,7 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
             setChoices(next)
             setPickedMap(nextPicked)
           }}><span>{b.note || categoryNames.get(b.categoryId)}<small>{b.date}</small></span>
-            <b>{money(b.amountFen)}</b><Icon name={choices.has(b.id) ? 'check-circle' : 'plus'} size={18}/></button>)}
+            <b>{compactMoney(b.amountFen)}</b><Icon name={choices.has(b.id) ? 'check-circle' : 'plus'} size={18}/></button>)}
           {hasMore && <button type="button" className="secondary-button" onClick={() => setLimit(v => v + pickPageSize)}>显示更多</button>}
           {!candidates.length && <Empty title="没有可关联的支出" icon={<Icon name="receipt"/>}/>}
         </>}
@@ -220,7 +220,7 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           <Following item={item} count={history.length + 1}/>}
         {mode === 'review' && row && <strong>更换后保留原账单</strong>}
         {mode === 'review' && selected.map(({bill:b, dueDate:d}) => <label className="field" key={b.id}>
-          {b.date} 实付 {money(b.amountFen)} · {d === item.nextRenewalDate ? '当前期' : '所属期次'}
+          {b.date} 实付 {compactMoney(b.amountFen)} · {d === item.nextRenewalDate ? '当前期' : '所属期次'}
           <DateField title="所属期次" value={d} future onChange={date => setChoices(new Map(choices).set(b.id,date))}/>
         </label>)}
       </div>
@@ -260,7 +260,7 @@ function RemovePayment({ data, item, row, hasBill, close, done }: Omit<Props,'to
 }
 
 export function BillContract({ bill, data, close, done }: Omit<Props,'today'> & { bill: Bill; done: () => void }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const repository = useRepository()
   const previous = data.renewals.find(r => r.id === bill.id)
   const origin = data.subscriptions.find(s => s.id === previous?.subscriptionId)
@@ -273,7 +273,7 @@ export function BillContract({ bill, data, close, done }: Omit<Props,'today'> & 
   return <>
     <Sheet title="关联契约" close={close} busy={task.busy}>
       <div className="sheet-scroll payment-list">
-        <strong>{bill.date} · {money(bill.amountFen)} {bill.note}</strong>
+        <strong>{bill.date} · {compactMoney(bill.amountFen)} {bill.note}</strong>
         <label className="field">契约<Select value={item?.id ?? ''} onChange={e => {
           const next = data.subscriptions.find(s => s.id === e.target.value)
           setItem(next)

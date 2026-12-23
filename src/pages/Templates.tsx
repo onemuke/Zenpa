@@ -3,7 +3,7 @@ import { SwitchTabs } from '../ui/p4'
 import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
 import { useMemo, useState } from 'react'
-import { inputAmount, localDate, money, parseAmount } from '../data/format'
+import { inputAmount, localDate, compactMoney, parseAmount } from '../data/format'
 import { maxEntryAmountFen, orderTemplates, templateIcon, templateLimit } from '../data/quick-entry'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { BillType, BookData, Template } from '../data/model'
@@ -19,7 +19,7 @@ type TemplateDraft = { itemId?: string; name: string; type: BillType; categoryId
 export function Templates({ data, back, notify, backLabel }: {
   data: BookData; back: () => void; notify: (value: string) => void; backLabel?: string
 }) {
-  const { money: displayMoney, privacy } = useDisplayMoney()
+  const { compactMoney: displayMoney, privacy } = useDisplayMoney()
   const [editing, setEditing] = useState<Template | TemplateDraft | 'new' | null>(null)
   const today = localDate()
   const cutoff = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
@@ -38,7 +38,7 @@ export function Templates({ data, back, notify, backLabel }: {
       const prev = groups.get(key)
       if (prev) prev.count++
       else groups.set(key, {
-        name: (note || `${itemOf(cat, bill.itemId)?.name ?? cat.name} ${money(bill.amountFen).replace(/\.00$/, '')}`).slice(0, 32),
+        name: (note || `${itemOf(cat, bill.itemId)?.name ?? cat.name} ${compactMoney(bill.amountFen)}`).slice(0, 32),
         type: bill.type, itemId: bill.itemId, categoryId: bill.categoryId, amountFen: bill.amountFen, note, count: 1,
       })
     }
@@ -59,7 +59,7 @@ export function Templates({ data, back, notify, backLabel }: {
           <span className="row-copy"><strong>{privacy && !item.note ? itemOf(category, item.itemId)?.name ?? category?.name : item.name}</strong>
             <small>{[category?.name, itemOf(category, item.itemId)?.name].filter(Boolean).join(' · ')} · 出现 {item.count} 次</small>
           </span>
-          <strong className={'row-money ' + item.type}>{displayMoney(item.amountFen).replace(/\.00$/, '')}</strong>
+          <strong className={'row-money ' + item.type}>{displayMoney(item.amountFen)}</strong>
           <Icon name="plus" size={16} className="row-chevron" />
         </button>
       })}
@@ -72,7 +72,7 @@ export function Templates({ data, back, notify, backLabel }: {
 }
 
 function TemplateList({ data, edit }: { data: BookData; edit: (template: Template) => void }) {
-  const { money } = useDisplayMoney()
+  const { compactMoney } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
   const [replacing, setReplacing] = useState<Template>()
@@ -103,7 +103,7 @@ function TemplateList({ data, edit }: { data: BookData; edit: (template: Templat
                 <strong className={'row-money ' + row.type}>
                   <Icon name={row.fixedAmount ? 'lightning' : 'edit'} size={16} active={row.fixedAmount} />
                   <span className="sr-only">{row.fixedAmount ? '一键入账' : '确认后入账'}</span>
-                  {row.amountFen !== undefined ? money(row.amountFen).replace(/\.00$/, '') : '填金额'}
+                  {row.amountFen !== undefined ? compactMoney(row.amountFen) : '填金额'}
                 </strong>
               </button>
               <button type="button" className="template-pin" aria-label={(pinned ? '取消置顶' : '置顶') + row.name}
@@ -145,7 +145,7 @@ function TemplateEditor({ data, item, draft, close, notify }: {
   const [type, setType] = useState<BillType>(seed?.type ?? 'expense')
   const [itemId, setItemId] = useState(seed?.itemId)
   const [category, setCategory] = useState(seed?.categoryId ?? '')
-  const [amount, setAmount] = useState(seed?.amountFen === undefined ? '' : inputAmount(seed.amountFen).replace(/\.00$/, ''))
+  const [amount, setAmount] = useState(seed?.amountFen === undefined ? '' : inputAmount(seed.amountFen))
   const [fixedAmount, setFixedAmount] = useState(item?.fixedAmount ?? false)
   const [note, setNote] = useState(seed?.note ?? '')
   const [icon, setIcon] = useState(item?.icon)
