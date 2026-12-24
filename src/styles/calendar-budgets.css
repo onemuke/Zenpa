@@ -154,6 +154,7 @@
 .calendar-reminder button:not(.calendar-edit) { min-height: 44px; background: var(--ink); border: none; color: var(--yellow); font-weight: 900; padding-inline: 10px; margin-right: -8px; }
 .calendar-day-details { margin-inline: calc(-1 * var(--page-gutter)); }
 .calendar-day-details .ledger-days { padding-bottom: 0; }
+.calendar-day-details .empty-tv { margin: 16px auto 0; }
 .calendar-day-details .bill-day header:has(.calendar-add-reminder + button) { --day-tools: 88px; }
 .calendar-day-details .bill-day[data-large] .bill-day-date small { display: none; }
 .calendar-day-details .bill-day[data-large] .bill-day-totals { font-size: clamp(.65rem, 2.8vw, .84rem); }

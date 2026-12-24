@@ -406,7 +406,7 @@ export function GearBillPicker({ data, today, sale = false, pick, close }: {
           <span className="row-copy"><strong>{row.note || cat?.name}</strong><small>{row.date} · {cat?.name}</small></span>
           <strong className="row-money">{compactMoney(row.amountFen)}</strong>
         </button>
-      }) : <Empty icon={<Icon name="receipt" />} title={sale ? '没有可关联的收入' : '没有可关联的装备支出'} />}
+      }) : <Empty art={billQuery ? 'search' : 'payment'} size={82} title={sale ? '没有可关联的收入' : '没有可关联的装备支出'} />}
       {candidateBills.length > limit && <button className="secondary-button" type="button" onClick={() => setLimit(limit + 60)}>更早的账单</button>}
     </div>
   </Sheet>

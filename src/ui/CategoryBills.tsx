@@ -182,7 +182,7 @@ export function CategoryBills({ budget = false, allowance, category, categories,
         </div>
       </div>
       <div className="stats-detail-rows" key={'rows-' + (selected?.id ?? 'all')}>
-        {!rows.length && <Empty title="当月还没有计入预算的支出" icon={<Icon name="receipt" />} />}
+        {!rows.length && <Empty art="budget" size={82} title="当月还没有计入预算的支出" />}
         {showGroups ? <>
           {groups.map(group => <details className="stats-bill-group" key={group.id} open>
             <summary>

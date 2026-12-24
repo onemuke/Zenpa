@@ -24,7 +24,7 @@
   from { opacity: .35; transform: translate3d(-26px, 0, 0); }
   to { opacity: 1; transform: none; }
 }
-.card, .primary-button, .secondary-button, .danger-button, .icon-button, .ledger-page > .empty .empty-icon { border: var(--outline); border-radius: var(--radius); box-shadow: var(--hard-shadow); }
+.card, .primary-button, .secondary-button, .danger-button, .icon-button { border: var(--outline); border-radius: var(--radius); box-shadow: var(--hard-shadow); }
 .card { min-width: 0; background: var(--surface); }
 .section-heading { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .section-heading h2 { display: flex; align-items: center; gap: 8px; }

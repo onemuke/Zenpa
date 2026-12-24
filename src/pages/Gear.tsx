@@ -223,7 +223,8 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
       </ul></section>) : (() => {
       const empty = emptyGearState(term, history, kind, categories)
       return <div className="gear-empty">
-        <Empty art={<EmptyArt name={empty.art} size={108} />} title={empty.title} hint={empty.hint} />
+        <Empty {...empty} size={108}
+          action={term || history ? undefined : { label: '点小电视新增装备', run: () => setEdit({}) }} />
       </div>
     })()}
     <DialogPresence>
@@ -360,7 +361,9 @@ function GearDetail({ data, today, item, parts, parent, costs, close, open, edit
               onChange={value => { setExpense(''); setMonthOnly(value === 'month') }} />
           </div>
           <div className="gear-rows">
-            {!groups.length && <p>{monthOnly ? '本月没有用车支出' : '还没有用车支出'}</p>}
+            {!groups.length && <p className="empty-inline">
+              <EmptyArt art="gearVehicle" size={50} />{monthOnly ? '本月没有用车支出' : '还没有用车支出'}
+            </p>}
             {monthOnly && !!groups.length && <p>本月合计 <b>{price(total)}</b></p>}
             {groups.map(group => <div key={group.name}>
               <button className="record-row" type="button" aria-expanded={expense === group.name}

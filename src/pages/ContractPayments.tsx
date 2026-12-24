@@ -181,7 +181,8 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           {history.map(r => <button className="payment-ticket" key={r.id} onClick={() => { setRowId(r.id); setDue(r.dueDate); setMode('edit') }}>
             <span>{r.dueDate} 期<small>{r.paidDate} 实付{!bills.has(r.id) && ' · 账单已删'}</small></span>
             <b>{compactMoney(r.amountFen)}</b><Icon name="caret-right" size={16}/></button>)}
-          {!history.length && <Empty title="还没有缴费记录" icon={<Icon name="receipt"/>}/>}
+          {!history.length && <Empty art="payment" size={88} title="还没有缴费记录"
+            action={{ label: '点小电视添加缴费记录', run: add }} />}
         </>}
         {mode === 'add' && <>
           <button className="primary-button" onClick={() => { setLimit(pickPageSize); setMode('pick') }}>选择已有账单</button>
@@ -214,7 +215,7 @@ export function PaymentHistory({ data, item, today, close, editBill, initial }: 
           }}><span>{b.note || categoryNames.get(b.categoryId)}<small>{b.date}</small></span>
             <b>{compactMoney(b.amountFen)}</b><Icon name={choices.has(b.id) ? 'check-circle' : 'plus'} size={18}/></button>)}
           {hasMore && <button type="button" className="secondary-button" onClick={() => setLimit(v => v + pickPageSize)}>显示更多</button>}
-          {!candidates.length && <Empty title="没有可关联的支出" icon={<Icon name="receipt"/>}/>}
+          {!candidates.length && <Empty art={query || month ? 'search' : 'payment'} size={82} title="没有可关联的支出" />}
         </>}
         {((mode === 'new' || mode === 'edit') && due === item.nextRenewalDate || mode === 'review' && selected.some(e => e.dueDate === item.nextRenewalDate)) &&
           <Following item={item} count={history.length + 1}/>}

@@ -9,7 +9,6 @@ import { billTypeLabels, itemOf } from '../data/model'
 import type { BillType, BookData, Template } from '../data/model'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Empty, Select, Sheet, SubHeader, useAction } from '../ui/controls'
-import { EmptyArt } from '../ui/EmptyArt'
 import { NameWithIcon } from '../ui/NameWithIcon'
 import { Icon, IconBadge, CategoryBadge } from '../ui/icons'
 import { useBillsInRange, useTemplateUsage } from '../ui/use-bills'
@@ -71,7 +70,7 @@ export function Templates({ data, back, notify, backLabel }: {
   </>
 }
 
-function TemplateList({ data, edit }: { data: BookData; edit: (template: Template) => void }) {
+function TemplateList({ data, edit }: { data: BookData; edit: (template: Template | 'new') => void }) {
   const { compactMoney } = useDisplayMoney()
   const repository = useRepository()
   const task = useAction()
@@ -79,7 +78,9 @@ function TemplateList({ data, edit }: { data: BookData; edit: (template: Templat
   const usage = useTemplateUsage(data.templates.length >= 2)
   const templates = useMemo(() => orderTemplates(data.templates, usage), [data.templates, usage])
   const pins = templates.filter(row => row.pinned)
-  if (!templates.length) return <section className="card"><Empty art={<EmptyArt name="template" size={108} />} title="还没有模板" /></section>
+  if (!templates.length) return <section className="card">
+    <Empty art="template" size={108} title="还没有模板" action={{ label: '点小电视新增模板', run: () => edit('new') }} />
+  </section>
   return <>
     {[true, false].map(pinned => {
       const items = templates.filter(row => !!row.pinned === pinned)

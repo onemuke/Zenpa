@@ -7,9 +7,8 @@ type Move = typeof idleMoves[number] | 'left' | 'right'
 type Mark = 'wink' | 'smile' | 'star'
 
 // 宣传分镜 Mascot 的眼形，坐标原点移到每只金币中心。
-function EyeMark({ mark, left }: { mark: Mark; left: boolean }) {
-  return <svg className="zenpa-mark" viewBox="-106 -106 212 212" aria-hidden="true"
-    stroke="#080709" strokeLinecap="round" strokeLinejoin="round" fill="none">
+export function EyeMark({ mark, left }: { mark: Mark; left: boolean }) {
+  return <g stroke="#080709" strokeLinecap="round" strokeLinejoin="round" fill="none">
     {mark === 'wink' && <path d="M65 -66 -60 3 57 44" strokeWidth="40" transform={left ? 'scale(-1 1)' : undefined} />}
     {mark === 'smile' && <path d={left ? 'M-70 35Q-1 -126 64 28' : 'M-67 32Q-9 -123 68 28'} strokeWidth="39" />}
     {mark === 'star' && <g transform="rotate(-9)">
@@ -20,7 +19,7 @@ function EyeMark({ mark, left }: { mark: Mark; left: boolean }) {
       <path d="M0 -25Q2 -2 20 0Q2 2 0 25Q-2 2 -20 0Q-2 -2 0 -25Z"
         transform="translate(-39 -25)" fill="white" stroke="white" strokeWidth="2" />
     </g>}
-  </svg>
+  </g>
 }
 
 export function ZenpaEyes({ privacy, reduced, entry }: {
@@ -75,7 +74,9 @@ export function ZenpaEyes({ privacy, reduced, entry }: {
         }}>
         <span className="zenpa-eye" data-mark={mark}>
           <i />
-          {mark && <EyeMark mark={mark} left={left} />}
+          {mark && <svg className="zenpa-mark" viewBox="-106 -106 212 212" aria-hidden="true">
+            <EyeMark mark={mark} left={left} />
+          </svg>}
         </span>
         <svg className="zenpa-cheek" viewBox="0 0 68 44" aria-hidden="true">
           <path d="M26 8 8 36M58 8 40 36" fill="none" stroke="#ff7f7f" strokeWidth="14" strokeLinecap="round" />

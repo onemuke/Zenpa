@@ -1,4 +1,5 @@
 import { MonthlyReminderEditor } from '../ui/MonthlyReminderEditor'
+import { EmptyArt } from '../ui/EmptyArt'
 import { DateField } from '../ui/DatePicker'
 import { ExchangeRates } from '../ui/ExchangeRates'
 import { Wordmark } from '../ui/Startup'
@@ -398,7 +399,7 @@ function MonthlyReminders({ data, today, notify }: { data: BookData; today: stri
       </button>}
     </div>
     {!schedules.length && <button className="setting-toggle" type="button" onClick={() => setEditing('new')}>
-      添加提醒<Icon name="plus" size={16} />
+      <span className="empty-inline"><EmptyArt art="reminder" size={46} />添加提醒</span><Icon name="plus" size={16} />
     </button>}
     {schedules.length > 0 && <ul className="monthly-settings-list">
       {schedules.map(row => {

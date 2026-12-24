@@ -1,4 +1,5 @@
 import { MonthlyReminderEditor } from '../ui/MonthlyReminderEditor'
+import { EmptyArt } from '../ui/EmptyArt'
 import { DialogPresence } from '../ui/animation'
 import { useMemo, useRef, useState } from 'react'
 import { calendarMonth, calendarSpending } from '../data/calendar'
@@ -53,6 +54,7 @@ export function Calendar({ data, bills, month, today, selected, onSelect, onMont
     }
     return dates
   }, [month, current, data.settings.reminder.schedules, due])
+  const dayReminders = reminders.get(focused) ?? []
   return <div className="calendar-page">
     <MonthToolbar month={month} onMonth={onMonth} back={back}>
       <button type="button" className="secondary-button" onClick={() => { onMonth(current); onSelect(today) }}>今天</button>
@@ -100,7 +102,9 @@ export function Calendar({ data, bills, month, today, selected, onSelect, onMont
       <LedgerDays key={focused} emptyDate={focused} bills={day.records} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlightId}
         reminderButton={<button type="button" className="bill-day-add calendar-add-reminder"
           aria-label={`新增每月 ${day.day} 日提醒`} onClick={() => setEditing('new')}><Icon name="bell" size={17} /></button>}>
-        {reminders.get(focused)?.map(row => {
+        {!day.records.length && !dayReminders.length && focused <= today &&
+          <EmptyArt art="ledger" size={76} action={{ label: '点小电视记一笔', run: () => actions.add(focused) }} />}
+        {dayReminders.map(row => {
           const occurrence = due.find(item => item.id === row.id && item.dueDate === focused)
           return <div className="calendar-reminder" key={row.id}>
             <button type="button" className="calendar-edit" aria-label={'编辑' + row.title} onClick={() => setEditing(row)}>

@@ -6,7 +6,6 @@ import type { Bill, BookData, Budget } from '../data/model'
 import { DialogPresence } from '../ui/animation'
 import { CategoryBills } from '../ui/CategoryBills'
 import { Confirm, Empty, Select, Sheet, useAction } from '../ui/controls'
-import { EmptyArt } from '../ui/EmptyArt'
 import { CategoryBadge, Icon } from '../ui/icons'
 import { MonthToolbar } from '../ui/p4'
 import { useRepository } from '../ui/RepositoryProvider'
@@ -25,6 +24,7 @@ export function Budgets({ data, bills: sharedBills, today, month, onMonth, back,
   const pace = month === today.slice(0, 7) ? budgetPace(today) : undefined
   const total = rows.find(row => !row.categoryId)
   const categories = data.categories.filter(row => row.type === 'expense')
+  const canAddCategory = categories.some(row => !row.disabled && !rows.some(budget => budget.categoryId === row.id))
   const categoryBudgets = categories.flatMap(category => {
     const budget = rows.find(row => row.categoryId === category.id)
     return budget ? [{ category, budget, usage: budgetUsage(budget, spending, pace?.percent) }] : []
@@ -59,7 +59,7 @@ export function Budgets({ data, bills: sharedBills, today, month, onMonth, back,
     <section className="budget-list" aria-label="分类预算">
       <div className="binder-section-heading">
         <h2 className="binder-heading">分类预算</h2>
-        {categories.some(row => !row.disabled && !rows.some(budget => budget.categoryId === row.id)) && <button className="icon-button budget-add" type="button"
+        {canAddCategory && <button className="icon-button budget-add" type="button"
           aria-label="新增分类预算" onClick={() => setEditing('category')}><Icon name="plus" size={22} /></button>}
       </div>
       {categoryBudgets.length ? categoryBudgets.map(({ category, budget, usage }) =>
@@ -74,7 +74,8 @@ export function Budgets({ data, bills: sharedBills, today, month, onMonth, back,
           <button className="budget-category-edit" type="button" aria-label={'编辑' + category.name + '预算'}
             onClick={() => setEditing(budget)}><Icon name="edit" size={18} /></button>
         </div>) : <div className="card">
-          <Empty art={<EmptyArt name="budget" size={104} />} title="还没有分类预算" />
+          <Empty art="budget" title="还没有分类预算"
+            action={canAddCategory ? { label: '点小电视新增分类预算', run: () => setEditing('category') } : undefined} />
         </div>}
     </section>
     <DialogPresence>{editing && <BudgetEditor key="budget" data={data} month={month} mode={editing} close={() => setEditing(null)} notify={notify} />}</DialogPresence>

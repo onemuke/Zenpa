@@ -287,7 +287,7 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
           onChange={value => { setEnd(value); if (value < start) setStart(value); resetResults() }} />
       </div>}
       <div ref={scrollRef} className="sheet-scroll ledger-search">
-        {result.ready && !result.totalCount ? <Empty icon={<Icon name="search" />} title={data.billCount ? '没有匹配的账单' : '还没有账单'} /> : result.totalCount > 0 ? <>
+        {result.ready && !result.totalCount ? <Empty art="search" size={88} title={data.billCount ? '没有匹配的账单' : '还没有账单'} /> : result.totalCount > 0 ? <>
           <div className="search-summary" role="status" style={result.ready ? undefined : { visibility: 'hidden' }}>
             <span>共 <b>{result.totalCount}</b> 笔</span>
             {result.expense > 0n && <span className="expense">支出 <b>{compactMoney(result.expense)}</b></span>}

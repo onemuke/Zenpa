@@ -98,7 +98,7 @@ export function SaleChoices({ data, today, select, close, direct }: ChoiceProps)
           <b>{compactMoney(current)}</b><Icon name="caret-right" size={15} />
         </button>
       })}
-      {!rows.length && <Empty icon={<Icon name="game" />} title={query ? '没有匹配的装备' : '暂无可出售的装备'} />}
+      {!rows.length && <Empty art={query ? 'search' : 'gear'} size={82} title={query ? '没有匹配的装备' : '暂无可出售的装备'} />}
     </div>
     <footer className="sheet-footer"><button type="button" className="secondary-button" onClick={direct}>直接记收入</button></footer>
   </Sheet>

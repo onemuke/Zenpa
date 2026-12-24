@@ -84,9 +84,6 @@
 }
 .app-shell[data-page="profile"][data-profile-section] :is(.icon-button, .profile-menu .record-icon) { border-radius: 0; }
 .app-shell[data-page="profile"][data-profile-section] .empty { padding: 18px 12px; }
-.app-shell[data-page="profile"][data-profile-section] .empty-icon {
-  border: 2.5px solid var(--ink); border-radius: 0; background: var(--yellow-soft); color: var(--ink); box-shadow: 2px 2px var(--ink);
-}
 .profile-menu { background: #fffdf4; }
 .profile-menu .record-icon:not(.account-icon), .import-file .record-icon {
   color: var(--ink); background: var(--yellow); border: var(--outline); box-shadow: 2px 2px var(--ink); rotate: -4deg;

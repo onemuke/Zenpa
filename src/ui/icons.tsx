@@ -1,5 +1,6 @@
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { useState } from 'react'
+import { EmptyArt } from './EmptyArt'
 import type { IconProps } from '@phosphor-icons/react'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -199,7 +200,7 @@ export function IconPicker({ value, onChange, brandFirst }: {
           <small>{label}</small>
         </button>
       })}
-    </div> : <p className="quiet-row" role="status">没有匹配的图标</p>}
+    </div> : <p className="quiet-row empty-inline" role="status"><EmptyArt art="search" size={50} />没有匹配的图标</p>}
   </div>
 }
 

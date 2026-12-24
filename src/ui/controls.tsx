@@ -1,4 +1,5 @@
 import { Icon } from './icons'
+import { EmptyArt, type EmptyArtProps } from './EmptyArt'
 import { m, type Variants, usePresence, usePresenceData } from 'motion/react'
 import { createContext, useCallback, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -58,11 +59,11 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
 
 export { Select } from './OptionPicker'
 
-export function Empty({ icon, art, title, hint, children }: {
-  icon?: ReactNode; art?: ReactNode; title: string; hint?: string; children?: ReactNode
+export function Empty({ title, hint, children, ...illustration }: EmptyArtProps & {
+  title: string; hint?: string; children?: ReactNode
 }) {
-  return <div className={art ? 'empty empty-illustrated' : 'empty'}>
-    {art ? <span className="empty-art">{art}</span> : icon ? <span className="empty-icon">{icon}</span> : null}
+  return <div className="empty">
+    <span className="empty-art"><EmptyArt {...illustration} /></span>
     <p>{title}</p>
     {hint && <small className="empty-hint">{hint}</small>}
     {children}

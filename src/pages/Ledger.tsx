@@ -14,7 +14,6 @@ import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { LedgerScreen } from '../ui/tv/LedgerScreen'
 import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
-import { PeekingTV } from '../ui/tv/PeekingTV'
 import { FeatureIcon, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { useMonthPull } from '../ui/use-month-pull'
@@ -136,7 +135,7 @@ export function Ledger({ coldStart, data, bills, month, today, onMonth, newBill,
     {monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
     : <div className="ledger-empty-wrap">
       <section className="ledger-empty-card">
-        <Empty art={<PeekingTV onAdd={newBill} />} title="本月还没有账单">
+        <Empty art="ledger" size={108} action={{ label: '点小电视记一笔', run: newBill }} title="本月还没有账单">
           <button type="button" className="primary-button ledger-empty-cta" onClick={() => newBill()}>
             <Icon name="plus" size={18} />记一笔
           </button>
