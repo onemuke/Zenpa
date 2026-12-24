@@ -5,6 +5,7 @@ import ledgerSticker from '../assets/nav/ledger.svg'
 import subscriptionSticker from '../assets/nav/subscriptions.svg'
 import gearSticker from '../assets/nav/gear.svg'
 import profileSticker from '../assets/nav/profile.svg'
+import { monthLabel } from '../data/format'
 import type { RecordIconId } from '../data/icon-catalog'
 import { triggerFeedback } from '../native/feedback'
 import { LedgerScreen } from '../ui/tv/LedgerScreen'
@@ -338,9 +339,9 @@ function SplitTapBillDemo() {
 }
 
 const tvMonths = [
-  { label: '2026年10月', income: 680000n, expense: 214000n },
-  { label: '2026年11月', income: 720000n, expense: 289000n },
-  { label: '2026年12月', income: 850000n, expense: 162000n },
+  { month: '2026-10', income: 680000n, expense: 214000n },
+  { month: '2026-11', income: 720000n, expense: 289000n },
+  { month: '2026-12', income: 850000n, expense: 162000n },
 ]
 
 function TvSwipeDemo() {
@@ -352,7 +353,7 @@ function TvSwipeDemo() {
     const next = (index + tvMonths.length - 1) % tvMonths.length
     triggerFeedback('select')
     setIndex(next)
-    setFeedback(`已切到 ${tvMonths[next].label}`)
+    setFeedback(`已切到 ${monthLabel(tvMonths[next].month)}`)
   }
 
   return (
@@ -370,18 +371,10 @@ function TvSwipeDemo() {
               <circle cx="87" cy="6" r="3.5" />
             </g>
           </svg>
-          <LedgerScreen month={current.label} current={index === 2}
+          <LedgerScreen month={current.month} currentMonth={tvMonths[2].month} openMonth={switchMonth}
             totals={{ ...current, balance: current.income - current.expense }}
             demo={id => { const item = findTvChannel(id); setFeedback(`${item.code} ${item.name}`) }}
-            chart={type => setFeedback(`↗ 查看 ${current.label} ${type === 'income' ? '收入' : '支出'}图表`)}
-            monthControl={
-              <button type="button" className="ledger-month" aria-label="切换示例月份" onClick={switchMonth}>
-                <span className="ledger-month-pill">
-                  <span>{current.label}</span>
-                  <Icon name="caret-down" size={11} />
-                </span>
-              </button>
-            } />
+            chart={type => setFeedback(`↗ 查看 ${monthLabel(current.month)} ${type === 'income' ? '收入' : '支出'}图表`)} />
         </div>
       </div>
       <div className={`tip-status-pill ${feedback ? 'tip-status-dark' : ''}`} role="status">
@@ -1043,7 +1036,7 @@ const tipsByTab: Record<TipTab, readonly TipItem[]> = {
       id: 'tv-swipe',
       where: '明细 · 顶部电视',
       title: '滑动电视换台，点金额看图表',
-      copy: '左右滑动电视或点频道号换台。点左上角月份切月，也可以在页顶下拉或页底上拉切月。',
+      copy: '左右滑动电视或点频道号换台。点月份切月，钱波频道的月份在小票标题上。也可以在页顶下拉或页底上拉切月。',
       Demo: TvSwipeDemo,
     },
     {

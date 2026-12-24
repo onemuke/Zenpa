@@ -1,0 +1,406 @@
+/* CH.04 钱波本体。机壳与四键只替换材质，宽高和间距沿用其他频道。 */
+.ledger-summary:has([data-channel="4"]) {
+  --tv-edge: #09080b;
+  --tv-shell: #1a191e;
+  --tv-back: #101015;
+  --tv-rim: #fff;
+}
+.ledger-summary:has([data-channel="4"])::before {
+  background: #fa0080; border-color: #fa0080;
+  box-shadow: 1px 4px 4px #35111942;
+}
+.ledger-deck:has([data-channel="4"]) {
+  background: linear-gradient(135deg, #2b2c30, #101012 42%, #201f24 64%, #101014);
+  box-shadow: inset 1.5px 1.5px 0 white, inset 5px 5px 0 #00f3f5, inset -2px -2px 0 #07060c;
+}
+.ledger-deck:has([data-channel="4"])::before {
+  content: ""; position: absolute; pointer-events: none; inset: 0; border-radius: inherit;
+  background: linear-gradient(141deg, transparent 30%, #151516 39% 46%, #fff 51%, #363638 55%, #0a0a0c 62%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude; padding: 4px;
+}
+.ledger-summary:has([data-channel="4"]) .ledger-antennas circle {
+  fill: #242428; stroke: #070709; stroke-width: 2.4;
+}
+.ledger-summary:has([data-channel="4"]) .ledger-antennas path[stroke="#92948a"] { stroke: #e0e0e3; }
+.ledger-antennas .antenna-left { transform-origin: 53px 37px; --side: -1; }
+.ledger-antennas .antenna-right { transform-origin: 62px 37px; --side: 1; }
+:where(:root[data-reduced-motion="false"]) .ledger-deck:has([data-channel="4"]) :is(.antenna-left, .antenna-right) {
+  rotate: calc(8deg * var(--zenpa-look, 0));
+  transition: rotate 180ms var(--motion-ease);
+}
+.ledger-deck:has(.zenpa-glass[data-privacy]) :is(.antenna-left, .antenna-right) {
+  rotate: calc(17deg * var(--side));
+}
+.ledger-deck:has(.zenpa-glass[data-entry]:not([data-privacy])) :is(.antenna-left, .antenna-right) {
+  animation: zenpa-bounce 510ms 210ms ease-out;
+}
+.ledger-deck:has(.zenpa-eyes:is([data-pose="left"], [data-pose="twitch"])) .antenna-left,
+.ledger-deck:has(.zenpa-eyes[data-pose="right"]) .antenna-right {
+  animation: zenpa-bounce 380ms ease-out;
+}
+@keyframes zenpa-bounce {
+  24% { rotate: calc(14deg * var(--side)); }
+  47% { rotate: calc(-8deg * var(--side)); }
+  72% { rotate: calc(4deg * var(--side)); }
+}
+.ledger-screen[data-channel="4"] {
+  --panel: clamp(48px, 19.4%, 88px);
+  isolation: isolate; color: var(--ink); background: linear-gradient(105deg,#0e0d11 74%, #222125 91%, #110f13);
+  border-color: #08080a; border-radius: 35px 33px 31px 32px / 38px 37px 34px 34px;
+  box-shadow: 0 1.5px 1px #c8c7c9, 0 0 0 3px #101014, inset 0 1px 5px #030305;
+}
+[data-channel="4"] :is(.ledger-screen-scanlines,.ledger-screen-glare) { display: none; }
+[data-channel="4"] .ledger-screen-static { right: var(--panel); border-radius: 0 25px 24px 0; animation: none; }
+[data-channel="4"] + .ledger-shortcuts {
+  border-color: #050508; background: #0e0e12; box-shadow: inset 0 2px 4px #000, 0 1px 1px #4a4950;
+}
+[data-channel="4"] + .ledger-shortcuts .ledger-shortcut-inner {
+  border: 1px solid #cdced2; border-radius: 6px;
+  background: linear-gradient(120deg,#343438,#242429 66%,#1b1a1e);
+  box-shadow: inset 0 1px #fff, inset 0 -2px #17151a, 0 2px 2px #000;
+}
+[data-channel="4"] + .ledger-shortcuts button:is(:active,[data-pressing]) .ledger-shortcut-inner {
+  box-shadow: inset 0 2px 3px #050508; border-color: var(--key-light);
+}
+
+/* 暖白玻璃和金币眼睛 */
+.zenpa-glass {
+  --slot-top: max(20.5%, 44px);
+  position: absolute; inset: 0 var(--panel) 0 0; z-index: 2;
+  border-radius: 29px 23px 21px 30px / 37px 28px 27px 35px;
+  background:
+    radial-gradient(ellipse at 18% 26%, #fff8ec, transparent 52%),
+    linear-gradient(116deg,#f8e4c6, #ffefd6 55%,#f8e5ca);
+  box-shadow: 1px 0 0 2px #09080a, 2px 0 0 2px #444348, inset 0 1px 4px #d4b996;
+  overflow: clip; container: zenpa / inline-size;
+}
+.zenpa-glass::before {
+  content: ""; position: absolute; top: 4px; left: 5px; width: 70%; height: 53%;
+  border-radius: 31px 0 0 0; background: linear-gradient(147deg,#fff 12%,#ffffff66 46%,transparent);
+  clip-path: polygon(0 0, 100% 0, 24% 9%, 9% 18%, 0 100%); pointer-events: none;
+}
+.zenpa-head {
+  position: relative; height: var(--slot-top); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+}
+.zenpa-head .ledger-current-month { justify-self: end; margin: 0 5px 0 0; }
+.zenpa-eyes {
+  --eye: clamp(29px, 14.4cqi, 37px);
+  grid-column: 2; display: flex; gap: calc(var(--eye) - 24px);
+}
+.zenpa-eyes button {
+  display: grid; place-items: center; position: relative; width: 44px; height: 44px;
+  padding: 0; background: none; border: 0;
+}
+.zenpa-eyes button:disabled { opacity: 1; pointer-events: none; }
+.zenpa-eye {
+  position: relative; width: var(--eye); aspect-ratio: 1; pointer-events: none;
+  translate: calc(var(--zenpa-look, 0) * 5px) 0;
+}
+:root[data-reduced-motion="false"] .zenpa-eye { transition: translate 120ms var(--motion-ease); }
+.zenpa-eye i {
+  position: absolute; inset: 0;
+  border-radius: 50%; border: clamp(2px,1.1cqi,3.5px) solid #09080a;
+  background: radial-gradient(circle at 37% 32%, #ffda00 0 57%, #ff9c00 60%, #ff8300);
+}
+.zenpa-eye i::before {
+  content: ""; position: absolute; width: 47%; height: 21%; left: 6%; top: 18%;
+  border-radius: 65% 45% 45% 65%; transform: rotate(-48deg); background: #fff;
+}
+.zenpa-mark {
+  position: absolute; inset: -5%; width: 110%; height: 110%; opacity: 0; overflow: visible;
+}
+.zenpa-cheek {
+  position: absolute; width: clamp(14px, 7cqi, 19px); top: 61%; opacity: .64; pointer-events: none;
+}
+.zenpa-eyes button:first-child .zenpa-cheek { right: var(--cheek-offset, calc(100% + 2px)); }
+.zenpa-eyes button:last-child .zenpa-cheek { left: var(--cheek-offset, calc(100% + 2px)); }
+.zenpa-eye::after {
+  content: ""; position: absolute; inset: 32% 6% 27%; border-radius: 0 0 50% 50%;
+  border-bottom: 5px solid #080709; scale: 1 0;
+}
+:root[data-reduced-motion="false"] .zenpa-eye i, :root[data-reduced-motion="false"] .zenpa-eye::after {
+  transition: scale 135ms var(--motion-ease) var(--open-delay, 0ms);
+}
+.zenpa-eyes:not([data-pose="sleep"]) button:last-child { --open-delay: 125ms; }
+[data-pose="sleep"] .zenpa-eye i { scale: 1 0; }
+[data-pose="sleep"] .zenpa-eye::after { scale: 1; }
+[data-pose="sleep"] .zenpa-cheek { opacity: 1; }
+
+/* 出票口与纸张 */
+.zenpa-slot {
+  position: absolute; top: var(--slot-top); left: 6.5%; right: 6.5%; height: 13%;
+  border-radius: 14px; border: 2px solid #101013;
+  background: linear-gradient(#f6f6f8, #aaa9ac 40%,#cac8c6 72%,#737274);
+  box-shadow: inset 0 1px 2px #fff, 0 2px 1px #7b603c80;
+}
+.zenpa-slot::after {
+  content: ""; position: absolute; inset: 30% 3.5% 24%; border-radius: 8px;
+  background: #080709; box-shadow: 0 -1px 1px white, 0 1px 2px #53504b;
+}
+.zenpa-printer {
+  /* 遮住槽内纸张，保留标题向上的点击范围。 */
+  --lip: 8%;
+  position: absolute; inset: var(--slot-top) 0 0;
+  mask: linear-gradient(transparent var(--lip), #000 var(--lip));
+  overflow: clip; clip-path: polygon(10.5% 0,89.5% 0,100% 30%,100% 100%,0 100%,0 30%);
+}
+.zenpa-paper {
+  position: absolute; inset: 0 3.7% 3%; z-index: 1;
+  display: flex; flex-direction: column; padding: 0 7.6% 3px;
+  color: #0d0c0e;
+}
+.zenpa-paper::before {
+  content: ""; position: absolute; inset: var(--lip) 0 0; z-index: -1;
+  background: url('../../assets/tv-receipt.svg') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 2px #54381566); pointer-events: none;
+}
+.zenpa-paper button, .zenpa-panel button {
+  padding: 0; border: 0; background: none; min-height: 44px; min-width: 44px; color: inherit;
+}
+.zenpa-paper button:is(:active, [data-pressing]):not(.broadcast-record) { translate: 0 1px; }
+.zenpa-glass button:focus-visible, .zenpa-panel button:focus-visible { outline: 2px solid #009dad; outline-offset: -2px; }
+.zenpa-expense { flex: 1; display: flex; flex-direction: column; justify-content: start; align-items: stretch; }
+.zenpa-paper .zenpa-caption {
+  flex: none; display: flex; align-items: center; gap: 2.5%; margin-inline: 5%; transform: skewX(-9deg);
+  padding-top: 19px; font-size: clamp(11px, 6.9cqi, 19px); line-height: 1.1; font-weight: 1000;
+  -webkit-text-stroke: .035em;
+}
+.zenpa-paper .zenpa-caption[data-year] { font-size: clamp(10px, 5.85cqi, 17px); }
+.zenpa-caption::before, .zenpa-caption::after {
+  content: ""; height: 1.5px; flex: 1; background: repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 10px);
+}
+.zenpa-amount {
+  display: grid; place-items: center; flex: 1; container-type: size; white-space: nowrap;
+}
+.zenpa-amount strong {
+  font: italic 900 min(28cqi, 94cqb, calc(99cqi / var(--print-width)))/1 var(--font-display);
+  transform: translateY(-2px) scaleY(1.08); letter-spacing: -.035em;
+}
+.zenpa-amount small, .zenpa-totals small { font-size: max(.5em,10px); margin-left: .04em; }
+.zenpa-totals {
+  position: relative; display: flex; justify-content: space-evenly; align-items: center; flex: none;
+  container-type: inline-size; font-weight: 900;
+}
+.zenpa-totals::before, .zenpa-headline::before {
+  position: absolute; content: ""; inset: 0 0 auto; height: 1px;
+  background: repeating-linear-gradient(90deg, #363132 0 5px, transparent 5px 7px);
+}
+.zenpa-totals::before { top: 8px; }
+.zenpa-totals :is(button, span) {
+  padding-top: 7px;
+  display: flex; align-items: center; gap: 2cqi; white-space: nowrap; transform: skewX(-7deg);
+  font-size: min(7.2cqi, 16px); -webkit-text-stroke: .025em;
+}
+.zenpa-totals i { width: 1.5px; height: 15px; background: currentColor; transform: skewX(-22deg); margin-top: 7px; }
+.zenpa-totals strong {
+  font: italic 900 min(8.3cqi,19px)/1 var(--font-display); color: #00a593;
+  transform: skewX(7deg); letter-spacing: -.025em;
+}
+.zenpa-totals [data-negative] strong { color: #ed006b; }
+.zenpa-totals[data-long] :is(button, span) {
+  flex-direction: column; justify-content: center; width: 48%; gap: 1px;
+  font-size: 12px; line-height: 1.2; transform: none;
+}
+.zenpa-totals[data-long] strong {
+  transform: none; font-size: min(8.3cqi,calc(75cqi / var(--print-length)),17px);
+}
+.zenpa-totals[data-long] small { font-size: .82em; }
+.zenpa-totals[data-rows] { display: grid; grid-template: 44px / 100%; }
+.zenpa-totals[data-rows]::before { top: 2px; }
+.zenpa-totals[data-rows] :is(button,span) {
+  grid-area: 1 / 1; width: 100%; flex-direction: row; justify-content: space-between; padding-top: 0;
+}
+.zenpa-totals[data-rows] button { padding: 3px 0 19px; }
+.zenpa-totals[data-rows] span { padding-top: 20px; pointer-events: none; }
+.zenpa-totals[data-rows] strong { font-size: min(14px,calc(108cqi / var(--print-length))); }
+.zenpa-totals[data-rows] i { display: none; }
+
+/* 快讯只占小票末行，展开后整张纸换成快讯清单。 */
+.zenpa-headline { position: relative; overflow: clip; flex: none; }
+.zenpa-line {
+  display: flex; align-items: center; gap: 5px; font-size: clamp(11px,5.5cqi,15px);
+  font-weight: 900; line-height: 1.15; transform: skewX(-7deg);
+}
+.zenpa-line span { flex: none; }
+.zenpa-line i {
+  flex: 1; min-width: 5px; height: 3px; background: radial-gradient(#191518 1px, transparent 1.4px) 0 0 / 6px 3px;
+}
+.zenpa-line b {
+  font: italic 900 1em/1.2 var(--font-display); text-align: right; overflow-wrap: anywhere;
+  transform: skewX(7deg);
+}
+.zenpa-headline .zenpa-line { padding-bottom: 8px; }
+.zenpa-headline .zenpa-line b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zenpa-headline .zenpa-line[data-wide] { font-size: min(4.7cqi,14px); }
+.zenpa-paper .zenpa-back { margin-bottom: 6px; }
+.zenpa-list {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; text-align: center;
+  font-weight: 800; font-size: .8rem; scrollbar-width: thin; padding-inline: 2px;
+}
+.zenpa-list .zenpa-line { padding: 5px 0; }
+.zenpa-paper .ledger-broadcast { flex: none; margin: 0 -5% 5px; height: 44px; }
+.zenpa-paper .ledger-broadcast::before { inset: 2px 0 3px; transform: skewX(-5deg); }
+.zenpa-paper .broadcast-tag { display: none; }
+.zenpa-paper .ledger-broadcast button { font-size: 12px; }
+.zenpa-paper .ledger-broadcast :is(.broadcast-record, .broadcast-toggle:only-child) { padding-left: 6px; }
+.zenpa-paper .broadcast-copy { padding: 0; grid-template-columns: minmax(0,1fr); }
+.zenpa-paper .broadcast-copy strong { font-size: 13px; }
+.zenpa-paper .broadcast-copy small { font-size: 11px; }
+.zenpa-paper .broadcast-next::before { margin: 0; }
+
+/* 同一块实体控制面板容纳调台旋钮、指示灯和喇叭。 */
+.zenpa-panel {
+  position: absolute; inset: 0 0 0 auto; width: var(--panel);
+  display: grid; grid-template-rows: 43% 14% 43%; justify-items: center; align-items: center;
+  color: white; font: italic 900 clamp(12px, 3.85cqi, 17px)/1 var(--font-display);
+  text-shadow: 1px 2px 1px #08080a;
+}
+.zenpa-panel button {
+  position: relative; width: 100%; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: space-evenly; padding-right: 2px;
+  letter-spacing: -.025em; -webkit-text-stroke: .035em;
+}
+.zenpa-panel .zenpa-tune { padding-top: 3px; font-size: .94em; }
+.zenpa-knob {
+  position: relative; display: grid; place-items: center; width: min(76%,49px); aspect-ratio: 1;
+  border-radius: 50%; border: 2.5px solid #060608;
+  background: repeating-conic-gradient(#07070a 0 4deg, #fff 4deg 11.25deg);
+  box-shadow: 0 3px 3px #0009;
+}
+.zenpa-knob::before {
+  position: absolute; content: ""; inset: 2px; border-radius: 50%;
+  background: conic-gradient(from -52deg,#ddd9d8,#fff 22%,#b3b1b1 39%,#fff 59%,#a4a2a2 77%,#ddd9d8);
+  box-shadow: inset 0 1px 1px #888, 0 0 1px 1px #fff;
+}
+.zenpa-knob::after {
+  content: ""; position: absolute; width: 70%; height: 12%; border-radius: 4px;
+  background: #0a0a0b; transform: rotate(-45deg); box-shadow: 0 1px 1px #fff;
+}
+.zenpa-light {
+  width: 19px; height: 19px; border-radius: 50%; border: 3px solid #09080a;
+  background: radial-gradient(ellipse 29% 21% at 36% 29%,white 65%,transparent), linear-gradient(155deg,#ff00b8 46%,#cc005a 75%,#ff98be);
+  box-shadow: 0 1px 1px #555; rotate: -18deg;
+}
+.zenpa-light[data-pending] {
+  display: grid; place-items: center; min-width: 24px; width: auto; height: 24px; padding: 1px 4px;
+  background: #ea006b; rotate: none; border-width: 2px; box-shadow: 0 0 8px #ff0a8ba8;
+  font-size: 12px; text-shadow: none;
+}
+.zenpa-panel .zenpa-speaker { padding-bottom: 5px; gap: 7px; }
+.zenpa-grille { width: min(76%, 54px); display: grid; gap: 5px; }
+.zenpa-grille i {
+  display: block; height: clamp(8px,3cqi,12px); border-radius: 8px;
+  border: 1.5px solid #77777b; background: linear-gradient(#030305 55%,#201f23);
+  box-shadow: 0 -1px 0 #e0dfe1, inset 1px -1px 1px #050508;
+}
+.zenpa-speaker:is(:active,[data-pressing]) .zenpa-grille i { border-color: #00dce5; }
+.zenpa-tune:is(:active,[data-pressing]) .zenpa-knob { translate: 0 1px; box-shadow: none; }
+
+@container zenpa (width < 226px) {
+  .zenpa-head:has(.ledger-current-month) .zenpa-eyes { margin-right: 16px; }
+  /* 窄屏留出提醒标题的空间，仍可左右滑动切换提醒。 */
+  .zenpa-paper .broadcast-skip + .broadcast-next { display: none; }
+}
+@container zenpa (width < 240px) {
+  .zenpa-headline .zenpa-line[data-wide] { flex-direction: column; gap: 1px; font-size: 11px; padding-bottom: 6px; }
+  .zenpa-headline .zenpa-line[data-wide] i { display: none; }
+}
+@container zenpa (width < 195px) {
+  .zenpa-head .ledger-current-month { margin-right: 0; }
+  .zenpa-head:has(.ledger-current-month) .zenpa-eyes { margin-right: 6px; --cheek-offset: 96%; }
+  .zenpa-head:has(.ledger-current-month) .zenpa-cheek { width: 11px; }
+  .zenpa-paper .zenpa-caption { margin-inline: 3%; }
+  .zenpa-paper .ledger-broadcast { margin-inline: -7%; }
+  .zenpa-totals i { display: none; }
+}
+
+/* 只在进出 CH.04 时收放面板。切出先收纸 150ms，随即用 100ms 雪花显出下一台。 */
+.ledger-screen[data-step="-1"] { --turn: -1; }
+[data-switch] .ledger-channel-static::after {
+  content: ""; position: absolute; inset: 39% 0 auto; height: 7%;
+  background: var(--p4-bars); animation: zenpa-signal 160ms steps(5) both;
+}
+[data-switch="enter"] .ledger-channel-static {
+  right: var(--panel); border-radius: 0 25px 24px 0;
+  animation-duration: 350ms; animation-timing-function: cubic-bezier(0,.82,.16,1);
+}
+[data-switch="leave"] .ledger-channel-static {
+  animation-duration: 65ms; animation-delay: 85ms; animation-direction: reverse; animation-fill-mode: forwards;
+  opacity: 0;
+}
+[data-switch="resume"] .ledger-channel-static { animation-duration: 100ms; }
+[data-switch="enter"] .zenpa-glass { transform-origin: left; animation: zenpa-screen 175ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-glass {
+  pointer-events: none; transform-origin: left; animation: zenpa-screen 105ms 45ms ease-in reverse both;
+}
+[data-switch="enter"] .zenpa-knob { animation: zenpa-dial 240ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-knob { animation: zenpa-dial 140ms ease-out reverse both; }
+.ledger-deck:has([data-switch="enter"])::before { animation: zenpa-shine 215ms ease-out both; }
+[data-switch="enter"] .zenpa-eyes { animation: zenpa-wake 135ms 105ms ease-out both; }
+[data-switch="leave"] .zenpa-eyes { animation: zenpa-wake 90ms reverse both; }
+[data-switch="enter"] .zenpa-paper { animation: zenpa-print 175ms 175ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-paper { animation: zenpa-print 110ms ease-in reverse both; }
+.zenpa-headline .zenpa-line { animation: zenpa-next 190ms var(--motion-ease); }
+.zenpa-glass[data-entry] .zenpa-paper { animation: zenpa-feed 340ms 285ms var(--motion-ease); }
+.zenpa-eyes :where(button:enabled) i::before { animation: zenpa-glint 300ms var(--motion-ease); }
+@keyframes zenpa-signal {
+  from { translate: calc(100% * var(--turn, 1)); opacity: .8; }
+  to { translate: calc(-100% * var(--turn, 1)); opacity: 0; }
+}
+@keyframes zenpa-shine { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes zenpa-screen { from { scale: 1.25 1; } to { scale: 1; } }
+@keyframes zenpa-dial { from { rotate: calc(-100deg * var(--turn, 1)); } to { rotate: 0deg; } }
+@keyframes zenpa-wake { from { scale: .7 0; } 72% { scale: 1 1.13; } to { scale: 1; } }
+@keyframes zenpa-glint { from { translate: 55% 65%; opacity: 0; } }
+@keyframes zenpa-print { from { translate: 0 -105%; } to { translate: 0 0; } }
+@keyframes zenpa-feed { from { translate: 0 -11px; } 55% { translate: 0 1px; } }
+@keyframes zenpa-next { from { translate: 0 90%; opacity: 0; } }
+
+/* 收起金币再亮出表情。左右眼的点击热区始终不动。 */
+.zenpa-eyes:is([data-pose="smile"], [data-pose="star"]) { --beat: 620ms 175ms; }
+.zenpa-eyes:is([data-pose="left"], [data-pose="right"]) { --beat: 460ms 0ms; }
+.zenpa-eye[data-mark] i { animation: zenpa-squint var(--beat) ease-in-out; }
+.zenpa-eye[data-mark] .zenpa-mark { animation: zenpa-emote var(--beat) ease-out; }
+.zenpa-eyes:is([data-pose="left"], [data-pose="right"], [data-pose="smile"]) .zenpa-cheek {
+  animation: zenpa-blush var(--beat) ease-out;
+}
+.zenpa-eye[data-mark="star"] i { animation-name: zenpa-flip; }
+.zenpa-eye[data-mark="star"] .zenpa-mark { animation-name: zenpa-star; }
+[data-pose="star"] .zenpa-cheek { animation: zenpa-fade var(--beat); }
+[data-pose="star"] button::after {
+  content: ""; position: absolute; top: 3px; width: 15px; height: 18px; opacity: 0;
+  background: #ffbe00; clip-path: polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%);
+  animation: zenpa-sparkle 390ms 295ms ease-out;
+}
+[data-pose="star"] button:first-child::after { right: 100%; }
+[data-pose="star"] button:last-child::after { left: 100%; animation-delay: 360ms; }
+@keyframes zenpa-squint { 14%, 84% { transform: scaleY(0); } }
+@keyframes zenpa-emote {
+  0%, 12%, 87%, 100% { transform: scaleY(0); opacity: 0; }
+  25%, 74% { transform: scaleY(1); opacity: 1; }
+}
+@keyframes zenpa-blush { 20%, 76% { opacity: 1; translate: 0 -2px; scale: 1.09; } }
+@keyframes zenpa-fade { 15%, 85% { opacity: 0; } }
+@keyframes zenpa-flip { 16%, 84% { transform: rotateY(90deg); } }
+@keyframes zenpa-star {
+  0%, 15% { transform: rotateY(-90deg); opacity: 0; }
+  30% { transform: scale(1.08) rotate(8deg); opacity: 1; }
+  45%, 70% { transform: none; opacity: 1; }
+  85%, 100% { transform: rotateY(90deg); opacity: 0; }
+}
+@keyframes zenpa-sparkle {
+  from { scale: 0; translate: 0 8px; }
+  40% { scale: 1; opacity: 1; }
+  to { scale: 0; rotate: 65deg; }
+}
+
+/* 待机只触发短动作，避免常驻循环动画。 */
+[data-pose="blink"] .zenpa-eye i { animation: zenpa-blink 180ms ease-in-out; }
+[data-pose="peek"] .zenpa-eye i { animation: zenpa-peek 820ms var(--motion-ease); }
+[data-pose="read"] .zenpa-eye i { animation: zenpa-look 640ms ease-out; }
+[data-pose="read"] .zenpa-eye i::before { animation: zenpa-glance 640ms ease-out; }
+@keyframes zenpa-blink { 42%, 58% { transform: scaleY(.08); } }
+@keyframes zenpa-peek { 18%, 38% { translate: -4px; } 58%, 78% { translate: 4px; } }
+@keyframes zenpa-look { 32%, 62% { translate: 0 3px; transform: scaleY(.86); } }
+@keyframes zenpa-glance { 32%, 62% { translate: 14% 105%; } }

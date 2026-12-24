@@ -51,7 +51,7 @@
   background: var(--glass);
   box-shadow: 0 -1.5px 0 2px #262821, 0 1px 0 2px #75766c, 0 0 0 3.5px #35372f;
 }
-.ledger-screen:has(.ledger-broadcast) {
+.ledger-screen:has(.ledger-broadcast, [data-broadcast]) {
   min-height: clamp(244px, 70cqi, 258px);
 }
 

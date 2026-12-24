@@ -27,19 +27,22 @@
 .startup[data-exiting] .startup-curtain { animation: startup-exit 205ms 40ms ease-in both; }
 .startup[data-exiting] .startup-stage { animation: startup-counter 205ms 40ms ease-in both; }
 .startup-tv { display: block; width: 100%; will-change: transform; animation: startup-pop 450ms both; }
-.startup-screen { animation: startup-hide 1ms 424ms forwards; }
-.startup-light { transform-origin: 510px 700px; animation: startup-light 130ms 130ms both; }
+.startup-screen { animation: startup-hide 1ms 292ms forwards; }
+.startup-light { transform-origin: 498px 650px; animation: startup-light 130ms 130ms both; }
 .startup-signal { animation: startup-flash 95ms 200ms step-end both; }
-.startup-yen { transform-origin: 510px 700px; animation: startup-stamp 132ms 292ms both; }
-.startup-ray { animation: startup-hide 1ms 380ms both; }
-.startup-ray:nth-child(2) { animation-delay: 425ms; }
-.startup-ray:nth-child(3) { animation-delay: 470ms; }
+.startup-printer { animation: startup-hide 1ms 560ms forwards; }
+.startup-receipt { animation: startup-feed 250ms 310ms both; }
+@keyframes startup-feed {
+  0% { transform: translate(48px, -256px); }
+  48%, 56% { transform: translate(21px, -112px); }
+  100% { transform: none; }
+}
 .startup-title {
   position: absolute; width: 100%; left: 0; bottom: 1%; overflow: visible;
   will-change: transform, opacity;
-  transform: rotate(-6deg) skewX(-19deg); animation: startup-title 210ms 400ms both;
+  transform: rotate(-6deg) skewX(-19deg); animation: startup-title 210ms 460ms both;
 }
-.startup-testcard { animation: startup-stamp 115ms 525ms both; transform-box: fill-box; transform-origin: center; }
+.startup-testcard { animation: startup-stamp 115ms 580ms both; transform-box: fill-box; transform-origin: center; }
 @keyframes startup-pop {
   0% { transform: translate3d(0, 12%, 0) rotate(15deg) scale(.05); }
   25% { transform: rotate(-3deg) scale(1.07); }

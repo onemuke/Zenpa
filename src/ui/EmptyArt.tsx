@@ -1,13 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react'
 import gearSticker from '../assets/nav/gear.svg'
-import ledgerSticker from '../assets/nav/ledger.svg'
 import subscriptionSticker from '../assets/nav/subscriptions.svg'
 import type { RecordIconId } from '../data/icon-catalog'
 import { FeatureIcon, Icon, RecordIcon } from './icons'
 import { Spark } from './p4'
 
 export type EmptyArtName =
-  | 'ledger'
   | 'contract'
   | 'gear'
   | 'gearHistory'
@@ -31,12 +29,6 @@ type ArtSpec = {
 const sticker = (id: RecordIconId) => (size: number) => <RecordIcon name={id} size={size} />
 
 const specs: Record<EmptyArtName, ArtSpec> = {
-  ledger: {
-    bg: '#fff3a8',
-    spark: '#ff3b7f',
-    main: size => <img className="empty-nav-sticker" src={ledgerSticker} width={size} height={size} alt="" draggable={false} />,
-    sub: sticker('receipt'),
-  },
   contract: {
     bg: '#eee0ff',
     spark: '#ffdf57',

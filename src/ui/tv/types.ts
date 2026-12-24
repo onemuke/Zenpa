@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Bill } from '../../data/model'
+import type { LedgerHeadline } from '../../data/ledger-news'
 
 export type TvChannelProps = {
   month: string
@@ -9,6 +10,11 @@ export type TvChannelProps = {
   highlight?: { sequence: number; totals: Bill['type'][] }
   privacy: boolean
   reduced: boolean
+  monthControl: ReactNode
+  currentControl: ReactNode
+  switchChannel: () => void
+  headlines: LedgerHeadline[]
+  reminderCount: number
   children?: ReactNode
 }
 

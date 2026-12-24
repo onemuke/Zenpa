@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import television from '../assets/zenpa-tv.webp'
 
-const screen = 'M232 911 Q228 807 297 609 Q311 565 363 547 Q545 478 702 434 Q786 414 788 511 Q783 669 724 876 Q721 902 697 908 Q512 964 306 972 Q233 976 232 911Z'
+const screen = 'M214 794L235 568Q250 458 350 435Q526 397 654 392Q776 386 775 520L768 780Q766 901 671 903L311 910Q209 909 214 794Z'
 const signalBars = ['#00d2ff', '#ffe000', '#ff3b9a', '#2ce074', '#2d6bff', '#ff3b30'] as const
 const letters = 'M0 0H103V22L52 75H103V100H0V78L52 25H0Z ' +
   'M111 0H207V24H144V38H202V61H144V76H207V100H111Z ' +
@@ -34,27 +34,47 @@ export function Startup({ ready, completeIntro, finish }: { ready: boolean; comp
             <svg viewBox="0 0 1254 1254" className="startup-tv">
               <defs>
                 <clipPath id="startup-screen"><path d={screen} /></clipPath>
+                <clipPath id="startup-feed"><rect x="295" y="767" width="358" height="260" /></clipPath>
+                <clipPath id="startup-paper">
+                  <path d="M404 765H639Q595 839 595 1008L585 1012L549 987L513 1019L476 987L441 1019L402 987L359 1015Q307 865 404 765Z" />
+                </clipPath>
+                <linearGradient id="startup-bezel" gradientUnits="userSpaceOnUse" x1="321" y1="923" x2="322" y2="969">
+                  <stop stopColor="#333337" />
+                  <stop offset=".39" stopColor="#535358" />
+                  <stop offset=".46" stopColor="#ababaf" />
+                  <stop offset=".53" stopColor="#85858d" />
+                  <stop offset=".62" stopColor="#424245" />
+                  <stop offset="1" stopColor="#222" />
+                </linearGradient>
                 <image id="startup-tv-image" href={television} width="1254" height="1254" />
               </defs>
               <use href="#startup-tv-image" />
+              {/* 出票前补齐原图中被纸遮住的机壳、屏幕和槽口，送纸结束后显示完整原图。 */}
+              <g className="startup-printer">
+                <path fill="#0b0b0b" d="M326 899H642V1018H351L334 960Z" />
+                <path fill="url(#startup-bezel)" d="M321 923L646 918V962L321 969Z" />
+                <path fill="#fceed8" d="M317 809H655V884L317 891Z" />
+                <path fill="#f3dbbe" d="M317 890L655 883V900L317 906Z" />
+                <path fill="black" d="M368 761H643V810H368Z" />
+                <path stroke="#a89a88" strokeWidth="14" d="M368 792H643" />
+                <g clipPath="url(#startup-feed)">
+                  <g className="startup-receipt">
+                    <use href="#startup-tv-image" clipPath="url(#startup-paper)" />
+                  </g>
+                </g>
+              </g>
               <g className="startup-screen" clipPath="url(#startup-screen)">
                 <path d={screen} fill="black" />
-                <g transform="rotate(-13 510 700)">
+                <g transform="rotate(-6 498 650)">
                   <g className="startup-light">
-                    <rect x="180" y="370" width="660" height="660" fill="white" />
+                    <rect x="160" y="340" width="680" height="640" fill="white" />
                     <g className="startup-signal">
                       {signalBars.map((fill, index) => (
-                        <rect key={fill} x={230 + index * 93.34} y="370" width="94" height="660" fill={fill} />
+                        <rect key={fill} x={136 + index * 118} y="340" width="119" height="640" fill={fill} />
                       ))}
                     </g>
                   </g>
                 </g>
-                <use className="startup-yen" href="#startup-tv-image" />
-              </g>
-              <g fill="var(--yellow)">
-                <path className="startup-ray" d="M880 300L920 152L997 169L930 300Z" />
-                <path className="startup-ray" d="M920 307L1034 168L1092 226L956 320Z" />
-                <path className="startup-ray" d="M960 328L1092 276L1104 354L976 361Z" />
               </g>
             </svg>
             <Wordmark completeIntro={completeIntro} />

@@ -23,21 +23,21 @@ Android 包名由 `app.bookie.android` 变更为 `app.zenpa.android`。系统将
 
 ![钱波桌面图标](../android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png)
 
-- **桌面图标**使用独立电视图形。明黄底 `#FFE000`，倾斜黑色机身，白色屏幕中央是笔刷 ¥，配双天线、双旋钮、青色高光、玫红硬阴影和三道漫画强调线。
-- **开屏组合标志**在电视下方叠放全大写 ZENPA。字标压在底脚前方，整体向右上倾斜，使用白色粗体字面、黑色描边和玫红偏移阴影。P 的内孔亮起青、黄、玫红三色电视彩条。
+- **桌面图标**采用纯明黄 `#FFE000` 背景和倾斜的复古电视。暖白屏幕以金币为眼睛，出票口吐出小票。右侧排列银色旋钮、玫红指示灯和扬声器格栅。
+- **开屏与「我的 → 关于钱波」组合标志**在电视下方叠放全大写 ZENPA。字标压在底脚前方，整体向右上倾斜，使用白色粗体字面、黑色描边和玫红偏移阴影。P 的内孔亮起青、黄、玫红三色电视彩条。
 
 | 调整对象 | 实现位置 |
 | --- | --- |
 | 电视原图 | [zenpa-tv.webp](../src/assets/zenpa-tv.webp) |
 | 组合标志、字母轮廓和 P 内彩条 | [Startup.tsx](../src/ui/Startup.tsx) 中的 `letters`、`startup-title` 和 `startup-testcard` |
-| 比例、位置和动画节奏 | [styles.css](../src/styles.css) 中的 `.startup-*` |
+| 比例、位置和动画节奏 | [startup.css](../src/styles/startup.css) 中的 `.startup-*` |
 | Android 自适应图标 | [图层定义](../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml)、[彩色前景](../android/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png)、[单色图形](../android/app/src/main/res/drawable/ic_launcher_monochrome.xml) |
 | 常规与圆形图标 | [Android 资源目录](../android/app/src/main/res/) 下各密度的 `mipmap-*/ic_launcher.png` 和 `ic_launcher_round.png` |
 | 网页图标 | [index.html](../index.html) 引用的 `mipmap-mdpi/ic_launcher.png` |
 
 ## 启动体验
 
-冷启动时同步加载账本，静音播放约 1.05 秒。电视弹入、亮屏调频、¥ 落下、ZENPA 从左下方入场，最后彩条斜切进入明细页。核对组合标志时，在 390 × 844 视口查看约 720 毫秒处的画面。
+冷启动时同步加载账本，静音播放约 1.05 秒。电视弹入、亮屏调频、从出票口送出小票、ZENPA 从左下方入场，最后彩条斜切进入明细页。核对组合标志时，在 390 × 844 视口查看约 720 毫秒处的画面。
 
 后台返回保留原页面。桌面小组件的「记一笔」直达分类选择。系统或应用开启减少动效时直接进入目标页面。
 

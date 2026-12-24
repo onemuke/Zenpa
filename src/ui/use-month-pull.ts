@@ -27,7 +27,7 @@ export function useMonthPull(page: RefObject<HTMLDivElement | null>, month: stri
       const touch = event.touches[0]
       gesture = undefined
       detachMove()
-      if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('[data-swipe-open], dialog'))) {
+      if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('[data-swipe-open], dialog, .zenpa-list'))) {
         reveal.set(0)
         setPull(undefined)
         return
