@@ -1,3 +1,4 @@
+import '../styles/tips.css'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { CloudFogIcon } from '@phosphor-icons/react/dist/csr/CloudFog'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
@@ -14,7 +15,8 @@ import { LedgerScreen } from '../ui/tv/LedgerScreen'
 import { findTvChannel } from '../ui/tv/channels'
 import { SubHeader } from '../ui/controls'
 import { Icon, IconBadge, RecordIcon as StickerIcon } from '../ui/icons'
-import { RecordIcon, Spark, SwitchTabs } from '../ui/p4'
+import { RecordIcon, Spark } from '../ui/p4'
+import { SwitchTabs } from '../ui/SwitchTabs'
 
 const navMiniTabs = [
   { id: 'ledger', label: '明细', icon: ledgerSticker },

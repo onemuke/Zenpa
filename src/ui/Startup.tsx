@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { feedbackPreload } from '../native/feedback'
 import television from '../assets/zenpa-tv.webp'
 
 const screen = 'M214 794L235 568Q250 458 350 435Q526 397 654 392Q776 386 775 520L768 780Q766 901 671 903L311 910Q209 909 214 794Z'
@@ -27,7 +28,17 @@ export function Startup({ ready, prepareSummary, completeIntro, finish }: {
     return () => window.clearTimeout(timer)
   }, [ready, canExit, finish])
   return <div className="startup startup-playing" data-exiting={ready && canExit || undefined} aria-hidden="true">
-    <div className="startup-curtain" onAnimationEnd={event => {
+    <div className="startup-curtain" onAnimationStart={event => {
+      if (event.animationName !== 'startup-exit') return
+      const preload = feedbackPreload()
+      if (!preload) return
+      const curtain = event.currentTarget
+      // 幕布已开始合成层平移，首页尚不可操作。错过前段空闲帧就留到首页空闲时。
+      const start = performance.now()
+      window.requestIdleCallback?.(() => {
+        if (curtain.isConnected && performance.now() - start < 60) preload()
+      })
+    }} onAnimationEnd={event => {
       if (event.animationName === 'startup-feed') prepareSummary()
       if (event.animationName === 'startup-exit') finish()
     }}>

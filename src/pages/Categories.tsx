@@ -6,7 +6,7 @@ import { Confirm, Sheet, SubHeader, useAction } from '../ui/controls'
 import { Select } from '../ui/OptionPicker'
 import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { NameWithIcon } from '../ui/NameWithIcon'
-import { SwitchTabs } from '../ui/p4'
+import { SwitchTabs } from '../ui/SwitchTabs'
 import { useRepository } from '../ui/RepositoryProvider'
 import { SortableList } from '../ui/SortableList'
 

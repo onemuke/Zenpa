@@ -22,7 +22,7 @@ import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
 import { scheduleInitialSync, schedulePreloads } from './native/startup-work'
 import { cancelOnHide, foregroundTimeout } from './native/foreground'
-import { preloadFeedback, triggerFeedback } from './native/feedback'
+import { feedbackPreload, triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
 import { skipStartupEnabled, usePrivacyMode } from './native/preferences'
@@ -53,6 +53,7 @@ const Profile = memo(lazy(() => loadProfile().then(module => ({ default: module.
 const Subscriptions = memo(lazy(() => loadSubscriptions().then(module => ({ default: module.Subscriptions }))))
 const Tips = lazy(() => import('./pages/Tips').then(module => ({ default: module.Tips })))
 
+const tabLoaders = { subscriptions: loadSubscriptions, gear: loadGear, profile: loadProfile }
 const destinations = [
   { id: 'ledger', label: '明细', icon: ledgerSticker },
   { id: 'subscriptions', label: '契约', icon: subscriptionSticker },
@@ -187,12 +188,8 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   const autoCheckedUpdate = useRef(false)
   const ready = !deferHome && !!data && monthBillsState !== undefined
   useEffect(() => {
-    if (ready && !startupActive && Capacitor.getPlatform() === 'android') return preloadFeedback()
-  }, [ready, startupActive])
-  useEffect(() => {
     if (!ready || startupActive) return
-    const background = Capacitor.getPlatform() === 'android' ? [loadSubscriptions, loadGear, loadProfile] : []
-    return schedulePreloads(loadEditor, background)
+    return schedulePreloads(loadEditor, feedbackPreload())
   }, [ready, startupActive])
 
   const activeMonth = monthBillsState?.month ?? month
@@ -588,6 +585,11 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
     const hasNotices = id === 'subscriptions' && notices > 0
     return <button type="button" key={id} data-tab={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
+      onPointerDown={event => {
+        if (event.isPrimary && event.button === 0 && id !== 'ledger' && !mountedTabs.has(id)) {
+          void tabLoaders[id]().catch(() => {})
+        }
+      }}
       onClick={() => {
         if (active && pendingPage) { setPendingPage(undefined); return }
         if (active && id === 'ledger') {

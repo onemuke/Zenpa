@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { AnimatePresence, LazyMotion, MotionConfig, domMax } from 'motion/react'
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation } from 'motion/react'
 
 export const motionTime = { micro: 0.13, page: 0.22, sheet: 0.22, close: 0.18, row: 0.16, data: 0.36 }
 export const motionEase = [0.2, 0.75, 0.25, 1] as const
@@ -103,7 +103,7 @@ export function AnimationProvider({ children }: { children: ReactNode }) {
 
   return <AnimationContext.Provider value={value}>
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'} transition={{ ease: motionEase }}>
-      <LazyMotion features={domMax} strict>{children}</LazyMotion>
+      <LazyMotion features={domAnimation} strict>{children}</LazyMotion>
     </MotionConfig>
   </AnimationContext.Provider>
 }

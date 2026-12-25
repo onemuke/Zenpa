@@ -1,3 +1,4 @@
+import '../styles/statements.css'
 import { useDisplayMoney } from '../native/preferences'
 import { DateField } from '../ui/DatePicker'
 import { useMemo, useState } from 'react'
@@ -5,7 +6,8 @@ import type { DayStat } from '../data/model'
 import { periodAverage } from '../data/statistics'
 import { statementTotalsFromDays } from '../data/statements'
 import { Icon } from '../ui/icons'
-import { LedgerBackButton, Spark, SwitchTabs } from '../ui/p4'
+import { LedgerBackButton, Spark } from '../ui/p4'
+import { SwitchTabs } from '../ui/SwitchTabs'
 
 const zero = { income: 0n, expense: 0n, balance: 0n }
 

@@ -1,4 +1,3 @@
-import { MonthlyReminderEditor } from '../ui/MonthlyReminderEditor'
 import { EmptyArt } from '../ui/EmptyArt'
 import { DateField } from '../ui/DatePicker'
 import { ExchangeRates } from '../ui/ExchangeRates'
@@ -6,10 +5,9 @@ import { Wordmark } from '../ui/Startup'
 import television from '../assets/zenpa-tv.webp'
 import { Capacitor } from '@capacitor/core'
 import { hapticsEnabled, setHapticsEnabled, setSoundEnabled, soundEnabled } from '../native/feedback'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties } from 'react'
-import { Categories } from './Categories'
-import { createZip, readZip } from '../data/archive'
+import type { readZip } from '../data/archive'
 import { createCsv } from '../data/backup'
 import { budgetPace, budgetsForMonth, budgetUsage, monthlySpending } from '../data/budgets'
 import { compareReminders, defaultMonthlyTime, nextReminderDate, validReminderTime } from '../data/reminders'
@@ -24,12 +22,14 @@ import { checkForUpdate, type ReleaseUpdate } from '../native/update'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, SubHeader, useAction } from '../ui/controls'
-import { Templates } from './Templates'
 import { CategoryBadge, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
-import { BudgetUsage } from './Budgets'
+import { BudgetUsage } from '../ui/BudgetUsage'
 import { useBillsInRange } from '../ui/use-bills'
 
+const MonthlyReminderEditor = lazy(() => import('../ui/MonthlyReminderEditor').then(module => ({ default: module.MonthlyReminderEditor })))
+const Categories = lazy(() => import('./Categories').then(module => ({ default: module.Categories })))
+const Templates = lazy(() => import('./Templates').then(module => ({ default: module.Templates })))
 const CsvImport = lazy(() => import('./CsvImport').then(module => ({ default: module.CsvImport })))
 const Tips = lazy(() => import('./Tips').then(module => ({ default: module.Tips })))
 
@@ -152,6 +152,7 @@ function Backup({ data, back, notify, importCsv }: { data: BookData; back: () =>
     if (!file) return
     void task.run(async () => {
       setOperation('正在检查备份文件…')
+      const { readZip } = await import('../data/archive')
       setRestore(await readZip(file))
     })
   }
@@ -163,6 +164,7 @@ function Backup({ data, back, notify, importCsv }: { data: BookData; back: () =>
         <button type="button" className="record-row" disabled={task.busy}
           onClick={() => void task.run(async () => {
             setOperation('正在准备备份…')
+            const { createZip } = await import('../data/archive')
             const message = await exportBinaryFile(
               `钱波-备份-${localDate()}.zip`,
               await createZip(await repository.backupFiles()),
@@ -390,17 +392,18 @@ function MonthlyReminders({ data, today, notify }: { data: BookData; today: stri
   const repository = useRepository()
   const task = useAction()
   const [editing, setEditing] = useState<'new' | MonthlyReminder | null>(null)
+  const openEditor = (row: 'new' | MonthlyReminder) => startTransition(() => setEditing(row))
   const privacy = usePrivacyMode()
   const schedules = [...(data.settings.reminder.schedules ?? [])].sort(compareReminders)
 
   return <section className="card settings-card settings-group monthly-settings" aria-labelledby="monthly-settings-title">
     <div className="section-heading">
       <h2 className="manage-label" id="monthly-settings-title">固定收支提醒</h2>
-      {schedules.length > 0 && <button type="button" className="icon-button" aria-label="新增固定收支提醒" disabled={task.busy} onClick={() => setEditing('new')}>
+      {schedules.length > 0 && <button type="button" className="icon-button" aria-label="新增固定收支提醒" disabled={task.busy} onClick={() => openEditor('new')}>
         <Icon name="plus" size={20} />
       </button>}
     </div>
-    {!schedules.length && <button className="setting-toggle" type="button" onClick={() => setEditing('new')}>
+    {!schedules.length && <button className="setting-toggle" type="button" onClick={() => openEditor('new')}>
       <span className="empty-inline"><EmptyArt art="reminder" size={46} />添加提醒</span><Icon name="plus" size={16} />
     </button>}
     {schedules.length > 0 && <ul className="monthly-settings-list">
@@ -409,7 +412,7 @@ function MonthlyReminders({ data, today, notify }: { data: BookData; today: stri
         const next = nextReminderDate(row, today)
         const showDate = row.enabled && (Number(next.slice(8)) !== row.dayOfMonth || (row.startMonth && row.startMonth > today.slice(0, 7)))
         return <li key={row.id}>
-          <button type="button" className="monthly-settings-edit" aria-label={`编辑${row.title}`} disabled={task.busy} onClick={() => setEditing(row)}>
+          <button type="button" className="monthly-settings-edit" aria-label={`编辑${row.title}`} disabled={task.busy} onClick={() => openEditor(row)}>
             <CategoryBadge category={category} className="record-icon" size={20} />
             <span className="row-copy">
               <strong>{row.title}</strong>

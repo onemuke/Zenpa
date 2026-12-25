@@ -536,6 +536,19 @@ async function checkGearDates(item: GearItem) {
     part.parentId === item.id && (part.endDate ?? part.purchaseDate) > end).first()) throw new Error('结束日期早于配件记录')
 }
 
+// 同一装备可能同时命中多笔购入和出售账单，删除与撤销都只处理一次。
+async function gearForBills(ids: string[]) {
+  const lookup = (index: 'purchaseBillIds' | 'soldBillId') => {
+    const where = db.gear.where(index)
+    return (ids.length === 1 ? where.equals(ids[0]) : where.anyOf(ids)).toArray()
+  }
+  const [purchases, sales] = await Promise.all([lookup('purchaseBillIds'), lookup('soldBillId')])
+  const unique = new Map<string, GearItem>()
+  for (const item of purchases) unique.set(item.id, item)
+  for (const item of sales) unique.set(item.id, item)
+  return [...unique.values()]
+}
+
 async function deleteBills(ids: string[], strict = true) {
   return db.transaction('rw', imageStores, async () => {
     const unique = [...new Set(ids)]
@@ -544,8 +557,7 @@ async function deleteBills(ids: string[], strict = true) {
     if (strict && rows.length !== unique.length) throw new Error('部分账单已变更，请重新选择')
     if (!rows.length) return
     const removed = new Set(rows.map(row => row.id))
-    const linked = await db.gear.filter(item => !!(item.soldBillId && removed.has(item.soldBillId))
-      || !!item.purchaseBillIds?.some(billId => removed.has(billId))).toArray()
+    const linked = await gearForBills([...removed])
     const items = linked.map(before => {
       const kept = before.purchaseBillIds?.filter(billId => !removed.has(billId))
       const after = { ...before, purchaseBillIds: kept?.length ? kept : undefined,
@@ -715,7 +727,7 @@ async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: 
     if (Object.hasOwn(input, 'excludeBudget') && !input.excludeBudget) delete updated.excludeBudget
     await db.bills.put(updated)
     await applyDayStats([current], [updated])
-    const linkedGear = await db.gear.filter(row => row.purchaseBillIds?.includes(current.id) === true || row.soldBillId === current.id).toArray()
+    const linkedGear = await gearForBills([current.id])
     if (!linkedGear.length && amountFen !== current.amountFen) checkEntryAmount(amountFen)
     const syncedGear = []
     for (const before of linkedGear) {
@@ -872,7 +884,7 @@ async function saveGear(input: GearInput, options: {
     if (options.billId) {
       const bill = await db.bills.get(options.billId)
       if (!bill || bill.subscriptionId) throw new Error('请重新选择账单')
-      if (await db.gear.filter(row => !!row.purchaseBillIds?.includes(bill.id) || row.soldBillId === bill.id).first()) {
+      if ((await gearForBills([bill.id])).length) {
         throw new Error('这笔账单已关联装备')
       }
       if (bill.type === 'income') {
@@ -1278,7 +1290,6 @@ async function managePayments(target: Subscription, entries: {
       }
     }
     if (!entries.length) return
-    const gear = entries.some(entry => entry.bill) ? await db.gear.toArray() : []
     let count = await db.renewals.where('subscriptionId').equals(item.id).count()
     for (const entry of [...entries].sort((a, b) => a.dueDate.localeCompare(b.dueDate))) {
       const { dueDate } = entry
@@ -1295,7 +1306,7 @@ async function managePayments(target: Subscription, entries: {
         const saved = await db.bills.get(entry.bill.id)
         if (!saved || saved.type !== 'expense' || saved.subscriptionId || saved.source === 'subscription'
           || saved.amountFen !== entry.bill.amountFen || saved.date !== entry.bill.date
-          || gear.some(g => g.purchaseBillIds?.includes(saved.id)) || await db.renewals.get(saved.id))
+          || await db.gear.where('purchaseBillIds').equals(saved.id).first() || await db.renewals.get(saved.id))
           throw new Error('账单已变更或已关联，请重新选择')
         bill = saved
       } else if (editing && previous && !entry.paidDate) {

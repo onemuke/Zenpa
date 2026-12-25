@@ -4,7 +4,7 @@ import { useBackHandler } from '../native/back-stack'
 import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { coverStyle } from '../ui/CoverEditor'
-import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, startTransition, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { gearGroups, gearMetrics, gearStatusLabels, gearTotals, vehicleCategory, vehicleCosts, vehicleExpenses, type VehicleCosts } from '../data/gear'
 import { searchKey } from '../data/global-search'
 import { resolveIcon } from '../data/icon-catalog'
@@ -13,11 +13,15 @@ import { DialogPresence } from '../ui/animation'
 import { Confirm, Empty, Sheet, useAction } from '../ui/controls'
 import { EmptyArt, type EmptyArtName } from '../ui/EmptyArt'
 import { Icon, IconBadge, RecordIcon } from '../ui/icons'
-import { P4HeroTitle, SwitchTabs } from '../ui/p4'
+import { P4HeroTitle } from '../ui/p4'
+import { SwitchTabs } from '../ui/SwitchTabs'
 import { useRepository } from '../ui/RepositoryProvider'
 import { useBillsByCategory, useBillsByIds } from '../ui/use-bills'
-import { GearBillPicker, GearEditor } from './GearEditor'
 import { GearCategories } from './GearCategories'
+
+const loadGearEditor = () => import('./GearEditor')
+const GearEditor = lazy(() => loadGearEditor().then(module => ({ default: module.GearEditor })))
+const GearBillPicker = lazy(() => loadGearEditor().then(module => ({ default: module.GearBillPicker })))
 
 const specialEmptyStates: Record<string, { art: EmptyArtName; title: string; hint: string }> = {
   computer: { art: 'gearComputer', title: '还没有组装电脑', hint: '将硬件组装成一台电脑，随时查看整机配置和成本' },
@@ -111,6 +115,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
   const [returnTo, setReturnTo] = useState('')
   const [selected, setSelected] = useState('')
   const [edit, setEdit] = useState<Edit>()
+  const openEditor = (selection: Edit) => startTransition(() => setEdit(selection))
   const { gear, settings: { gearCategories: categories } } = data
   const kind = categories.find(row => row.id === filter)?.id ?? ''
   const groups = useMemo(() => gearGroups(gear), [gear])
@@ -161,7 +166,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
   const smallPrice = (value: number) => shortMoney(value, price)
   return <div className="gear-page">
     <P4HeroTitle title="装备">
-      <button className="primary-button p4-hero-action" type="button" onClick={() => setEdit({})}>
+      <button className="primary-button p4-hero-action" type="button" onClick={() => openEditor({})}>
         <Icon name="plus" size={19} />新增装备
       </button>
     </P4HeroTitle>
@@ -224,7 +229,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
       const empty = emptyGearState(term, history, kind, categories)
       return <div className="gear-empty">
         <Empty {...empty} size={108}
-          action={term || history ? undefined : { label: '点小电视新增装备', run: () => setEdit({}) }} />
+          action={term || history ? undefined : { label: '点小电视新增装备', run: () => openEditor({}) }} />
       </div>
     })()}
     <DialogPresence>
@@ -242,7 +247,7 @@ export function Gear({ data, today, notify, editBill, visible }: GearProps & { v
       parent={byId.get(current.parentId ?? '')} data={data} today={today} notify={notify} editBill={editBill}
       open={id => { setReturnTo(current.parentId ? '' : current.id); setSelected(id) }}
       restored={() => { setView('collection'); setFilter(''); closeSearch() }}
-      edit={setEdit} close={() => { setSelected(returnTo); setReturnTo('') }} />}</DialogPresence>
+      edit={openEditor} close={() => { setSelected(returnTo); setReturnTo('') }} />}</DialogPresence>
     <DialogPresence>{edit && <GearEditor key="editor" {...edit} editBill={editBill} data={data} today={today} notify={notify}
       kind={edit.replace?.kind ?? kind} close={() => setEdit(undefined)}
       saved={item => {
@@ -470,7 +475,7 @@ function LinkRecord({ item, data, today, sale, close }: {
     <Sheet title={sale ? '关联出售账单' : '关联购入账单'} compact busy={task.busy} close={close}>
       <div className="sheet-scroll gear-fields">
         <strong>{item.name} · {date} · {compactMoney(amount)}</strong>
-        <button className="secondary-button" onClick={() => setPicking(true)}>
+        <button className="secondary-button" onClick={() => startTransition(() => setPicking(true))}>
           <Icon name="receipt" />{chosen ? chosen.date + ' · ' + compactMoney(chosen.amountFen) : '选择已有' + direction}
         </button>
         {chosen && (sale || item.kind !== 'vehicle') && (amount !== chosen.amountFen || date !== chosen.date) &&

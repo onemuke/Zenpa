@@ -1,3 +1,4 @@
+import '../styles/statistics.css'
 import { useDisplayMoney } from '../native/preferences'
 import { type CSSProperties, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { daysInMonth, monthLabel, shiftMonth, shortDate } from '../data/format'

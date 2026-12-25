@@ -1,5 +1,5 @@
 import { useDisplayMoney } from '../native/preferences'
-import { SwitchTabs } from '../ui/p4'
+import { SwitchTabs } from '../ui/SwitchTabs'
 import { SortableList } from '../ui/SortableList'
 import { DialogPresence } from '../ui/animation'
 import { useMemo, useState } from 'react'

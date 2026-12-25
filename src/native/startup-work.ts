@@ -14,20 +14,15 @@ export function scheduleInitialSync(delay: number, sync: () => void) {
   return cancel
 }
 
-type Preload = () => Promise<unknown>
-
-// 按需打开页面不经过此队列。预加载每次只做一件事，异步任务结束后再让出几帧。
-export function schedulePreloads(editor: Preload, background: Preload[]) {
+// 首页只预取记账入口。跳过开屏时沿用首个空闲帧准备音效，避免在第一次点击中创建。
+export function schedulePreloads(editor: () => Promise<unknown>, audio?: () => void) {
   if (!window.requestIdleCallback) return
-  const tasks = [editor, ...background]
-  const start = performance.now()
-  let index = 0
+  let notBefore = performance.now()
   let timer: number | undefined
   let idle: number | undefined
   let stopped = false
   let busy = false
-  // Android 先给音效留出空闲帧，再准备记账。Web 只预加载记账入口。
-  let notBefore = start + (background.length ? 50 : 0)
+  const tasks = audio ? [audio, editor] : [editor]
   const events = ['pointerdown', 'pointerup', 'keydown', 'scroll'] as const
 
   function cancel() {
@@ -57,15 +52,13 @@ export function schedulePreloads(editor: Preload, background: Preload[]) {
     if (stopped || document.hidden) return
     if (performance.now() < notBefore) return schedule()
     busy = true
-    try { await tasks[index++]() } catch { /* 加载失败时由实际入口重试。 */ }
+    const task = tasks.shift()!
+    try { await task() } catch { /* 加载失败时由实际入口重试。 */ }
     busy = false
     if (stopped) return
-    if (index === tasks.length) stop()
-    else {
-      // 预留小组件与通知的首次同步窗口，再逐个加载低优先级资源。
-      notBefore = Math.max(notBefore, start + 500, performance.now() + 50)
-      schedule()
-    }
+    if (!tasks.length) return stop()
+    notBefore = Math.max(notBefore, performance.now() + 50)
+    schedule()
   }
   for (const event of events) window.addEventListener(event, pause, { capture: true, passive: true })
   document.addEventListener('visibilitychange', pause)

@@ -2,7 +2,7 @@ import { useDisplayMoney } from '../native/preferences'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBackHandler } from '../native/back-stack'
 import type { CSSProperties } from 'react'
-import { LayoutGroup, m } from 'motion/react'
+import { m } from 'motion/react'
 import { monthLabel, shortDate } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BillType, BookData, Category } from '../data/model'
@@ -14,7 +14,8 @@ import { MonthControl } from '../ui/DatePicker'
 import { Empty } from '../ui/controls'
 import { CategoryBadge, Icon, IconBadge } from '../ui/icons'
 import { CategoryBills } from '../ui/CategoryBills'
-import { LedgerBackButton, SwitchTabs } from '../ui/p4'
+import { LedgerBackButton } from '../ui/p4'
+import { SwitchTabs, TabLayout } from '../ui/SwitchTabs'
 import { useBillsInRange } from '../ui/use-bills'
 
 const granularities = { week: '周', month: '月', year: '年' } as const
@@ -121,14 +122,14 @@ export default function Statistics({ data, today, back, editBill, initial }: {
           </svg> : <Icon name="chart" size={23} />}
         </button>
       </div>
-      <LayoutGroup id="stats-granularity"><div className="stats-granularity" role="group" aria-label="统计周期">
+      <TabLayout id="stats-granularity"><div className="stats-granularity" role="group" aria-label="统计周期">
         {(Object.keys(granularities) as StatsGranularity[]).map(value => <button key={value} type="button"
           aria-pressed={value === granularity} onClick={() => setGranularity(value)}>
           {value === granularity && <m.span className="stats-granularity-active" aria-hidden="true"
             layoutId={reduced ? undefined : 'active'} transition={motionSpring} />}
           {granularities[value]}
         </button>)}
-      </div></LayoutGroup>
+      </div></TabLayout>
       <div className="stats-periods-row">
         <div className="stats-periods" data-period={granularity} role="group" aria-label="选择周期" ref={rail}>
           {periods.map(option => {

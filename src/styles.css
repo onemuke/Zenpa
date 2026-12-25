@@ -8,7 +8,6 @@
 @import './styles/settings.css';
 @import './styles/subscriptions.css';
 @import './styles/page-layout.css';
-@import './styles/statistics.css';
 @import './styles/profile.css';
 @import './styles/hero.css';
 @import './styles/tv/shell.css';
@@ -17,10 +16,8 @@
 @import './styles/tv/channel-shanshui.css';
 @import './styles/tv/channel-zenpa.css';
 @import './styles/ledger.css';
-@import './styles/statements.css';
 @import './styles/editor.css';
 @import './styles/gear.css';
 @import './styles/ledger-actions.css';
 @import './styles/backup.css';
-@import './styles/tips.css';
 @import './styles/startup.css';

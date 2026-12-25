@@ -8,7 +8,7 @@ import { Confirm, Sheet, useAction } from './controls'
 import { Select } from './OptionPicker'
 import { DateField } from './DatePicker'
 import { Icon } from './icons'
-import { SwitchTabs } from './p4'
+import { SwitchTabs } from './SwitchTabs'
 import { useRepository } from './RepositoryProvider'
 
 export function MonthlyReminderEditor({ item, data, today, close, notify }: {

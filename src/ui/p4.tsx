@@ -1,6 +1,4 @@
-import { useId, type ReactNode } from 'react'
-import { LayoutGroup, m } from 'motion/react'
-import { motionSpring, useAnimationPreference } from './animation'
+import type { ReactNode } from 'react'
 import { monthLabel, shiftMonth } from '../data/format'
 import { MonthControl } from './DatePicker'
 import { Icon } from './icons'
@@ -9,21 +7,6 @@ export function LedgerBackButton({ back }: { back: () => void }) {
   return <button type="button" className="icon-button ledger-back-button" aria-label="返回" onClick={back}>
     <Icon name="arrow-left" size={20} />
   </button>
-}
-
-export function SwitchTabs<T extends string>({ label, options, value, onChange }: {
-  label: string; options: Record<T, ReactNode>; value: T; onChange: (key: T) => void
-}) {
-  const { reduced } = useAnimationPreference()
-  const id = useId()
-  return <LayoutGroup id={id}><div className="segmented switch-tabs" role="group" aria-label={label}>
-    {(Object.keys(options) as T[]).map(key => <button type="button" key={key}
-      aria-pressed={key === value} onClick={() => onChange(key)}>
-      {key === value && <m.span className="switch-tab-active" aria-hidden="true"
-        layoutId={reduced ? undefined : 'active-view'} transition={motionSpring} />}
-      {options[key]}
-    </button>)}
-  </div></LayoutGroup>
 }
 
 export function MonthPicker({ month, onMonth }: { month: string; onMonth: (value: string) => void }) {
