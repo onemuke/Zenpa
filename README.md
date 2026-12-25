@@ -40,3 +40,9 @@ npm run dev -- --host
 | `npm run android:install` | 用 ADB 安装 Release APK |
 
 `src/pages` 存放各页面，`src/ui` 存放共享控件，`src/data` 存放数据模型与本地存储，`android` 存放原生工程。
+
+## 许可与素材
+
+钱波的自有代码与自有界面素材采用 [MIT 许可](LICENSE)。许可不授予商标使用权，也不代表对衍生版本的官方背书。
+
+第三方字体、组件和品牌标识的权利归各自权利人，详见[素材说明](docs/ATTRIBUTION.md)。Android 版可在「我的 → 关于钱波 → 开源许可」中离线查看[许可与版权声明](public/NOTICES.txt)。

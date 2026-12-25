@@ -29,6 +29,16 @@
 .about-update-button {
   margin-top: 14px; min-width: 148px; font-weight: 800; font-variant-numeric: tabular-nums;
 }
+.about-notices {
+  min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--ink);
+  font-size: .875rem; font-weight: 800; text-decoration: underline; text-underline-offset: 4px;
+}
+.license-list { overflow-wrap: anywhere; font-size: .875rem; line-height: 1.55; }
+.license-list details + details { border-top: 1px solid var(--border); }
+.license-list summary { min-height: 44px; padding: 12px 0; font-weight: 800; cursor: pointer; }
+.license-list pre {
+  margin: 0 0 16px; white-space: pre-wrap; font: inherit; -webkit-user-select: text; user-select: text;
+}
 [data-profile-section] .sheet-heading { background: var(--p4-check) 0 0 / 16px 16px, var(--ink); color: var(--yellow); }
 [data-profile-section] .sheet-heading h2 { transform: skewX(-7deg); font-weight: 900; }
 [data-profile-section] .sheet-heading button { color: var(--ink); background: white; }

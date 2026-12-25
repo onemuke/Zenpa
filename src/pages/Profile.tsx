@@ -21,7 +21,7 @@ import { setSkipStartup, usePrivacyMode, useSkipStartup } from '../native/prefer
 import { checkForUpdate, type ReleaseUpdate } from '../native/update'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
-import { Confirm, SubHeader, useAction } from '../ui/controls'
+import { Confirm, Sheet, SubHeader, useAction } from '../ui/controls'
 import { CategoryBadge, Icon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { BudgetUsage } from '../ui/BudgetUsage'
@@ -241,6 +241,18 @@ function About({ back, notify, availableUpdate, onOpenUpdate }: {
   onOpenUpdate?: (update: ReleaseUpdate) => void
 }) {
   const [checking, setChecking] = useState(false)
+  const [notices, setNotices] = useState('')
+
+  async function openNotices() {
+    try {
+      const response = await fetch('./NOTICES.txt')
+      const text = await response.text()
+      if (!response.ok || !text.startsWith('## ')) throw new Error()
+      setNotices(text)
+    } catch {
+      notify('暂时无法读取许可声明', undefined, true)
+    }
+  }
 
   async function handleCheck() {
     if (availableUpdate && onOpenUpdate) {
@@ -278,7 +290,20 @@ function About({ back, notify, availableUpdate, onOpenUpdate }: {
         disabled={checking} onClick={() => void handleCheck()}>
         {checking ? '检查中…' : availableUpdate ? `发现新版本 v${availableUpdate.version}` : '检查更新'}
       </button>
+      <button className="about-notices" type="button" onClick={() => void openNotices()}>开源许可</button>
     </section>
+    <DialogPresence>{notices && <Sheet title="开源许可" close={() => setNotices('')}>
+      <div className="sheet-scroll license-list">
+        {notices.trim().slice(3).split('\n## ').map(section => {
+          const end = section.indexOf('\n')
+          const title = section.slice(0, end)
+          return <details key={title}>
+            <summary>{title}</summary>
+            <pre>{section.slice(end).trim()}</pre>
+          </details>
+        })}
+      </div>
+    </Sheet>}</DialogPresence>
   </>
 }
 
