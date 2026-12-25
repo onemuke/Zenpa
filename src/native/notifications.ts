@@ -9,9 +9,12 @@ const range = 100_000_000
 type PlannedNotification = LocalNotificationSchema & { nextMonth?: Date }
 export const notificationPermissionEvent = 'zenpa:notification-permission'
 
-export async function notificationsEnabled() {
-  const status = await LocalNotifications.checkPermissions().catch(() => undefined)
-  return status?.display === 'granted'
+// 提醒设置页与前台同步可共用正在进行的权限查询。失败不当作用户撤销权限。
+let checking: Promise<boolean> | undefined
+export function notificationsEnabled() {
+  return checking ??= LocalNotifications.checkPermissions()
+    .then(status => status.display === 'granted')
+    .finally(() => { checking = undefined })
 }
 
 export async function requestZenpaNotifications(notify: (text: string) => void) {
@@ -84,40 +87,53 @@ export function notificationPlan(data: Pick<Snapshot, 'settings' | 'subscription
 }
 
 let reconcile = Promise.resolve()
-let lastPlan = ''
-export function syncZenpaNotifications(plan: PlannedNotification[], force = false) {
+let synced: { plan: PlannedNotification[]; signature: string; allowed: boolean; exact: boolean; checkedAt: number } | undefined
+
+export function syncZenpaNotifications(plan: PlannedNotification[], refresh = false) {
   if (!Capacitor.isNativePlatform()) return
-  const signature = JSON.stringify(plan)
-  if (!force && signature === lastPlan) return
-  lastPlan = signature
+  const signature = synced?.plan === plan ? synced.signature : JSON.stringify(plan)
   reconcile = reconcile.then(async () => {
-    const { display } = await LocalNotifications.checkPermissions()
-    if (display !== 'granted') {
-      const { notifications } = await LocalNotifications.getPending().catch(() => ({ notifications: [] }))
-      const own = notifications.filter(row => row.id >= range && row.id < 4 * range)
-      if (own.length) await LocalNotifications.cancel({ notifications: own.map(({ id }) => ({ id })) }).catch(() => {})
+    // 没有提醒且已清理完旧计划时，切回前台无需跨桥查询。
+    const previous = synced?.signature === signature ? synced : undefined
+    if (previous && (!refresh || !plan.length)) return
+    const allowed = await notificationsEnabled()
+    const exact = allowed && (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
+    const now = new Date()
+    const checkedAt = now.getTime()
+    // 同一天也可能越过提醒时间，固定收支到点后要补排下一期。
+    if (previous && previous.allowed === allowed && previous.exact === exact && checkedAt >= previous.checkedAt &&
+      !plan.some(row => {
+        const at = row.schedule?.at?.getTime()
+        return at !== undefined && at > previous.checkedAt && at <= checkedAt
+      })) return
+
+    const state = { plan, signature, allowed, exact, checkedAt }
+    const { notifications } = await LocalNotifications.getPending()
+    const own = notifications.filter(row => row.id >= range && row.id < 4 * range)
+    if (!allowed || !plan.length) {
+      if (own.length) await LocalNotifications.cancel({ notifications: own.map(({ id }) => ({ id })) })
+      synced = state
       return
     }
-    const [{ exact_alarm }, { notifications }] = await Promise.all([
-      LocalNotifications.checkExactNotificationSetting(), LocalNotifications.getPending(),
-    ])
-    const exact = exact_alarm === 'granted'
-    const now = new Date()
     const saved = new Map(notifications.map(row => [row.id, row.extra?.signature]))
+    let awaitingDelivery = false
     const desired = new Map(plan.map(({ nextMonth, ...notification }) => {
       const sign = () => JSON.stringify([notification.title, notification.body, notification.schedule, notification.extra, exact])
-      if (nextMonth && notification.schedule?.at && notification.schedule.at <= now && saved.get(notification.id) !== sign()) {
-        notification.schedule = { at: nextMonth }
+      if (nextMonth && notification.schedule?.at && notification.schedule.at <= now) {
+        // 系统有时延迟送达。保留尚在等待的本期，下次回前台再核对。
+        if (saved.get(notification.id) === sign()) awaitingDelivery = true
+        else notification.schedule = { at: nextMonth }
       }
       return [notification.id, { ...notification, isExactNotification: exact, extra: { ...notification.extra, signature: sign() } }]
     }))
-    const stale = notifications.filter(row => row.id >= range && row.id < 4 * range &&
-      desired.get(row.id)?.extra.signature !== row.extra?.signature)
+    const stale = own.filter(row => desired.get(row.id)?.extra.signature !== row.extra?.signature)
     if (stale.length) await LocalNotifications.cancel({ notifications: stale.map(({ id }) => ({ id })) })
     const installed = new Set(notifications.filter(row => desired.get(row.id)?.extra.signature === row.extra?.signature).map(row => row.id))
     const next = [...desired.values()].filter(row => !installed.has(row.id) && (!row.schedule?.at || row.schedule.at > now))
     if (next.length) await LocalNotifications.schedule({ notifications: next })
+    synced = awaitingDelivery ? undefined : state
   }).catch(() => {
-    if (lastPlan === signature) lastPlan = ''
+    // 查询或写入失败后，下次同步必须重新核对系统中的实际计划。
+    synced = undefined
   })
 }

@@ -134,14 +134,20 @@ export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof ty
   return <Icon name={features[name]} size={size} />
 }
 
-export function categoryIconPreloads(categories: readonly Category[]) {
-  const urls = categories.filter(row => !row.disabled)
-    .map(row => customIcon(resolveIcon(row, categoryIconFallback(row.type)).id))
-  return [...new Set(urls)].filter(Boolean).map(url => () => {
+// 按下记账键后只预热首排，余下图标交给分类网格本身加载。
+const warmedIcons = new Set<string>()
+export async function warmEntryIcons(categories: readonly Category[]) {
+  let count = 0
+  for (const row of categories) {
+    if (row.disabled || row.type !== 'expense') continue
+    if (document.hidden || ++count > 4) break
+    const url = customIcon(resolveIcon(row, categoryIconFallback(row.type)).id)
+    if (!url || warmedIcons.has(url)) continue
+    warmedIcons.add(url)
     const image = new Image()
     image.src = url
-    return image.decode()
-  })
+    try { await image.decode() } catch { warmedIcons.delete(url) }
+  }
 }
 
 export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {

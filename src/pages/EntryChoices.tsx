@@ -1,4 +1,5 @@
 import { PeriodPicker } from './ContractPayments'
+import { foregroundTimeout } from '../native/foreground'
 import { useDisplayMoney } from '../native/preferences'
 import { StoredImage } from '../ui/StoredImage'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -21,8 +22,7 @@ export function EntryTemplateSheet({ close, error, ...choices }: TemplateChoices
   const [notice, setNotice] = useState<{ text: string }>()
   useEffect(() => {
     if (!notice) return
-    const timer = window.setTimeout(() => setNotice(undefined), 1800)
-    return () => window.clearTimeout(timer)
+    return foregroundTimeout(() => setNotice(undefined), 1800)
   }, [notice])
 
   function back() {

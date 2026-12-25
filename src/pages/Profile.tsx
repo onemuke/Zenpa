@@ -346,7 +346,9 @@ function Reminders({ data, today, back, notify }: { data: BookData; today: strin
 
   useEffect(() => {
     if (!isNative) return
-    const refresh = () => void notificationsEnabled().then(setAllowed)
+    const refresh = () => {
+      if (!document.hidden) void notificationsEnabled().then(setAllowed).catch(() => setAllowed(undefined))
+    }
     refresh()
     window.addEventListener(notificationPermissionEvent, refresh)
     document.addEventListener('visibilitychange', refresh)

@@ -1,3 +1,4 @@
+import { foregroundTimeout } from '../native/foreground'
 import { useDisplayMoney } from '../native/preferences'
 import { animate, AnimatePresence, m, usePresenceData } from 'motion/react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -206,8 +207,7 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
 
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(undefined), 2200)
-    return () => window.clearTimeout(timer)
+    return foregroundTimeout(() => setToast(undefined), 2200)
   }, [toast])
 
   function focusAmount() {

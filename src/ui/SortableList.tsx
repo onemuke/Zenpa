@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { cancelOnHide } from '../native/foreground'
 import { triggerFeedback } from '../native/feedback'
 
 type Drag = {
@@ -19,13 +20,11 @@ export function SortableList<T extends { id: string; name: string }>({ items, bu
     const blockScroll = (event: TouchEvent) => {
       if (drag.current?.active && event.cancelable) event.preventDefault()
     }
+    const stop = cancelOnHide(() => finish())
     node.addEventListener('touchmove', blockScroll, { passive: false })
     return () => {
       node.removeEventListener('touchmove', blockScroll)
-      if (drag.current) {
-        clearTimeout(drag.current.timer)
-        cancelAnimationFrame(drag.current.frame)
-      }
+      stop()
     }
   }, [])
 
@@ -83,14 +82,14 @@ export function SortableList<T extends { id: string; name: string }>({ items, bu
     else state.timer = window.setTimeout(lift, 340)
   }
 
-  function finish(event: PointerEvent<HTMLDivElement>) {
+  function finish(event?: PointerEvent<HTMLDivElement>) {
     const state = drag.current
-    if (!state || event.pointerId !== state.pointer) return
+    if (!state || (event && event.pointerId !== state.pointer)) return
     clearTimeout(state.timer)
     cancelAnimationFrame(state.frame)
     drag.current = null
     setPreview(undefined)
-    if (event.type === 'pointerup' && state.active && state.from !== state.to) {
+    if (event?.type === 'pointerup' && state.active && state.from !== state.to) {
       move(items[state.from], state.to - state.from)
     }
   }

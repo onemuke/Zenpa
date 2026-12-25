@@ -1,5 +1,5 @@
 import { useDisplayMoney } from '../native/preferences'
-import { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { monthLabel, shiftMonth, shortDate } from '../data/format'
 import { parseSearchTerms, searchKey } from '../data/global-search'
 import { itemOf } from '../data/model'
@@ -98,7 +98,18 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
   const scrollRef = useRef<HTMLDivElement>(null)
   const task = useAction()
 
-  useEffect(() => repository.subscribeChanges(() => setRevision(v => v + 1)), [repository])
+  // 多次后台写入和中断的大账本扫描，回前台时合并为一次刷新。
+  const refresh = useCallback(function refresh() {
+    if (document.hidden) document.addEventListener('visibilitychange', refresh, { once: true })
+    else setRevision(v => v + 1)
+  }, [])
+  useEffect(() => {
+    const stop = repository.subscribeChanges(refresh)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [refresh])
 
   const categoryIndex = useMemo(() => {
     const byId = new Map<string, Category>()
@@ -131,6 +142,7 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
   }), [days, revision])
 
   useEffect(() => {
+    if (document.hidden) return refresh()
     const current = ++generation.current
     setResult(emptyResult)
     setReadError('')
@@ -195,6 +207,7 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
         }
         const batch = await pending
         if (current !== generation.current) return
+        if (document.hidden) return refresh()
         end = batch.nextDay
         for (const bill of batch.bills) {
           if (!matchesBill(bill)) continue
@@ -214,7 +227,7 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
       if (current === generation.current) setReadError(errorText(cause))
     })
     return () => { generation.current++ }
-  }, [days, isUnfiltered, terms, typeFilter, categoryIndex, cache])
+  }, [days, isUnfiltered, terms, typeFilter, categoryIndex, cache, refresh])
 
   async function loadMore() {
     if (result.matches) {

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from 'react'
+import { cancelOnHide } from '../native/foreground'
 import { triggerFeedback } from '../native/feedback'
 import { Spark } from './p4'
 
@@ -19,7 +20,7 @@ export const AmountKeys = memo(function AmountKeys({ press, busy, canComplete, d
   function cancelErase() {
     window.clearTimeout(eraseTimer.current)
   }
-  useEffect(() => cancelErase, [])
+  useEffect(() => cancelOnHide(cancelErase), [])
   const action = date ? 'date' : 'clear'
   const keys = ['7', '8', '9', action, '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', 'Backspace', 'Enter']
   return <div className="editor-keypad" role="group" aria-label="金额键盘">

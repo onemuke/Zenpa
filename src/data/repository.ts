@@ -1568,6 +1568,34 @@ async function rememberSearch(value: string) {
   })
 }
 
+// 页面查询在后台首次失效时退订，前台再读一次最新值。未失效的查询无需在每次解锁时重读。
+const paused = Symbol('paused')
+function observeView<T>(query: () => Promise<T>, next: (value: T) => void, error: (cause: unknown) => void) {
+  const rows = liveQuery<T | typeof paused>(() => document.hidden ? paused : query())
+  let sub: ReturnType<typeof rows.subscribe> | undefined
+  function resume() {
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', resume, { once: true })
+      return
+    }
+    sub = rows.subscribe({
+      next(value) {
+        if (value !== paused && !document.hidden) return next(value)
+        sub?.unsubscribe()
+        resume()
+      },
+      error,
+    })
+  }
+  resume()
+  return {
+    unsubscribe() {
+      document.removeEventListener('visibilitychange', resume)
+      sub?.unsubscribe()
+    },
+  }
+}
+
 function subscribeChanges(listener: () => void) {
   // 仅监听账单事务，覆盖其他标签页写入，不因推荐汇总本身的读写触发搜索。
   const prefix = 'idb://' + db.name + '/bills/'
@@ -1582,25 +1610,26 @@ export const repository = {
   observe: (next: (data: Snapshot) => void, error: (cause: unknown) => void) =>
     liveQuery(querySnapshot).subscribe({ next, error }),
   prepare: () => db.open(),
+  // 汇总和契约还驱动桌面小组件与系统通知，保存后立即离开也要完成同步。
   observeLedger: (next: (data: LedgerData) => void, error: (cause: unknown) => void, homeDate?: string) =>
     liveQuery(() => queryLedger(homeDate)).subscribe({ next, error }),
   observeLinks: (next: (data: LinkedData) => void, error: (cause: unknown) => void, full = true) =>
     liveQuery(() => queryLinks(full)).subscribe({ next, error }),
   observeBillsInRange: (start: string, end: string, next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
-    liveQuery(() => readBillsInRange(start, end)).subscribe({ next, error }),
+    observeView(() => readBillsInRange(start, end), next, error),
   observeBillsByCategory: (categoryId: string, start: string, end: string, next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
-    liveQuery(() => readBillsByCategory(categoryId, start, end)).subscribe({ next, error }),
+    observeView(() => readBillsByCategory(categoryId, start, end), next, error),
   observeBillsByIds: (ids: readonly string[], next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
-    liveQuery(() => readBillsByIds(ids)).subscribe({ next, error }),
+    observeView(() => readBillsByIds(ids), next, error),
   observeLatestCategoryDate: (categoryId: string, today: string, next: (date?: string) => void) =>
-    liveQuery(async () => {
+    observeView(async () => {
       const last = await db.bills.where('[categoryId+date]').between([categoryId, ''], [categoryId, today], true, true).last()
       return last?.date
-    }).subscribe({ next, error: () => next() }),
+    }, next, () => next()),
   observeTemplateUsage: (next: (usage: TemplateUsage) => void, error: (cause: unknown) => void) =>
-    liveQuery(readTemplateUsage).subscribe({ next, error }),
+    observeView(readTemplateUsage, next, error),
   observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
-    liveQuery(readBillUndo).subscribe({ next, error }),
+    observeView(readBillUndo, next, error),
   readBillsInRange, readBillsByAmount, readBillsByCategory, readBillsByCategories, readBillsByIds, readTemplateUsage, readCategoryNoteSummary, readAmountSummary, countItemBills, scanBillsReverse,
   subscribeChanges,
   readSnapshot, backupFiles, restoreBackup, rememberSearch, clearBookData,

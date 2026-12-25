@@ -7,6 +7,7 @@ import gearSticker from '../assets/nav/gear.svg'
 import profileSticker from '../assets/nav/profile.svg'
 import { monthLabel } from '../data/format'
 import type { RecordIconId } from '../data/icon-catalog'
+import { cancelOnHide } from '../native/foreground'
 import { triggerFeedback } from '../native/feedback'
 import { useMotionVisibility } from '../ui/use-motion-visibility'
 import { LedgerScreen } from '../ui/tv/LedgerScreen'
@@ -31,7 +32,7 @@ function LongPressEntryDemo() {
   const timer = useRef<number | undefined>(undefined)
   const triggered = useRef(false)
 
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => cancelOnHide(stopPress), [])
 
   function stopPress() {
     window.clearTimeout(timer.current)

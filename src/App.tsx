@@ -1,7 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { categoryIconPreloads, FeatureIcon, Icon } from './ui/icons'
+import { FeatureIcon, Icon, warmEntryIcons } from './ui/icons'
 import { Activity, type CSSProperties, lazy, memo, type ReactNode, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
@@ -21,6 +21,7 @@ import { repository, type LedgerData, type LinkedData } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
 import { scheduleInitialSync, schedulePreloads } from './native/startup-work'
+import { cancelOnHide, foregroundTimeout } from './native/foreground'
 import { preloadFeedback, triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
@@ -188,14 +189,11 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   useEffect(() => {
     if (ready && !startupActive && Capacitor.getPlatform() === 'android') return preloadFeedback()
   }, [ready, startupActive])
-  const categories = data?.categories
   useEffect(() => {
-    if (!categories || !ready || startupActive) return
-    const background = Capacitor.getPlatform() === 'android'
-      ? [loadSubscriptions, loadGear, loadProfile, ...categoryIconPreloads(categories)]
-      : []
+    if (!ready || startupActive) return
+    const background = Capacitor.getPlatform() === 'android' ? [loadSubscriptions, loadGear, loadProfile] : []
     return schedulePreloads(loadEditor, background)
-  }, [categories, ready, startupActive])
+  }, [ready, startupActive])
 
   const activeMonth = monthBillsState?.month ?? month
   const monthBills = monthBillsState?.bills ?? []
@@ -273,24 +271,23 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   }, [reminderSettings])
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(undefined), toast.exitHint ? exitBackWindow : toast.undoId ? 6500 : 3200)
-    return () => window.clearTimeout(timer)
+    return foregroundTimeout(() => setToast(undefined), toast.exitHint ? exitBackWindow : toast.undoId ? 6500 : 3200)
   }, [toast])
   useLayoutEffect(() => {
     if (!highlight) return
     const interrupt = () => setHighlight(undefined)
-    const timer = window.setTimeout(interrupt, 950)
+    const cancel = foregroundTimeout(interrupt, 950)
     window.addEventListener('pointerdown', interrupt, true)
     window.addEventListener('keydown', interrupt, true)
     window.addEventListener('wheel', interrupt, true)
     return () => {
-      window.clearTimeout(timer)
+      cancel()
       window.removeEventListener('pointerdown', interrupt, true)
       window.removeEventListener('keydown', interrupt, true)
       window.removeEventListener('wheel', interrupt, true)
     }
   }, [highlight])
-  useEffect(() => () => { cancelEntryPress(); releaseGuard.current?.() }, [])
+  useEffect(() => cancelOnHide(() => { cancelEntryPress(); releaseGuard.current?.() }), [])
 
   const privacy = usePrivacyMode()
   const dayStats = data?.dayStats
@@ -309,7 +306,7 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   useEffect(() => {
     if (!ready || startupActive || autoCheckedUpdate.current || !shouldAutoCheckUpdate()) return
     let active = true
-    const timer = window.setTimeout(() => {
+    const cancel = foregroundTimeout(() => {
       if (autoCheckedUpdate.current) return
       autoCheckedUpdate.current = true
       void checkForUpdate().then(result => {
@@ -320,21 +317,30 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
         }
       })
     }, 2500)
-    return () => { active = false; window.clearTimeout(timer) }
+    return () => { active = false; cancel() }
   }, [ready, startupActive])
 
   const subscriptions = links?.subscriptions
   const settings = data?.settings
-  const notificationsStarted = useRef(false)
+  const notificationDay = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (startupActive || !Capacitor.isNativePlatform() || !settings || !subscriptions || !dayStats) return
-    const sync = (force = false) => {
-      notificationsStarted.current = true
-      syncZenpaNotifications(notificationPlan({ settings, subscriptions, dayStats }, today), force)
+    let plan: ReturnType<typeof notificationPlan> | undefined
+    let offset: number
+    const sync = (refresh = false) => {
+      const newDay = notificationDay.current !== today
+      notificationDay.current = today
+      const zone = new Date().getTimezoneOffset()
+      if (!plan || offset !== zone) {
+        plan = notificationPlan({ settings, subscriptions, dayStats }, today)
+        offset = zone
+      }
+      syncZenpaNotifications(plan, refresh || newDay)
     }
-    const cancel = notificationsStarted.current ? sync() : scheduleInitialSync(350, sync)
+    const cancel = notificationDay.current ? sync() : scheduleInitialSync(350, sync)
     const refresh = () => {
-      if (document.hidden) return
+      // 跨日时交给时钟更新后的新计划，避免先拿昨天的计划同步一次。
+      if (document.hidden || localDate() !== today) return
       cancel?.()
       sync(true)
     }
@@ -746,6 +752,7 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
             if (!event.isPrimary || event.button !== 0) return
             cancelEntryPress()
             void loadEditor().catch(() => {})
+            if (data && Capacitor.getPlatform() === 'android') void warmEntryIcons(data.categories)
             entryPress.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => {
               guardLongPressRelease()
               triggerFeedback('select')
