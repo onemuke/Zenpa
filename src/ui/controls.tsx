@@ -1,3 +1,4 @@
+import { refreshMotionVisibility, watchSheet } from './use-motion-visibility'
 import { Icon } from './icons'
 import { EmptyArt, type EmptyArtProps } from './EmptyArt'
 import { m, type Variants, usePresence, usePresenceData } from 'motion/react'
@@ -131,6 +132,10 @@ export function Sheet({ title, close, confirm, onBack, children, headingAction, 
     }
   }, [])
   useLayoutEffect(() => {
+    const element = dialog.current
+    if (present && element?.open) return watchSheet(element)
+  }, [present])
+  useLayoutEffect(() => {
     if (present) return
     const element = dialog.current
     // 原生模态会锁住整个页面，保存后立即释放，退场画面由 CSS 保留。
@@ -148,7 +153,10 @@ export function Sheet({ title, close, confirm, onBack, children, headingAction, 
       data-sheet-state={present ? 'open' : 'closing'} variants={reduced ? sheetMotion : variants ?? (fullHeight ? editorMotion : sheetMotion)} initial={reduced ? false : 'enter'}
       animate={present || reduced ? 'open' : posting === 'burst' && fullHeight ? 'posted' : 'closing'}
       transition={reduced ? { duration: 0 } : motionSpring}
-      onAnimationComplete={state => { if (!present && (state === 'closing' || state === 'posted')) finishExit() }}
+      onAnimationComplete={state => {
+        if (present && state === 'open') refreshMotionVisibility()
+        if (!present && (state === 'closing' || state === 'posted')) finishExit()
+      }}
       onCancel={event => { event.preventDefault(); if (present) back() }}
       onClick={event => { if (event.target === event.currentTarget && present && !busy) close() }}>
       <div className="sheet-surface" inert={!present}>

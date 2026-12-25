@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import television from '../../assets/zenpa-tv.webp'
 import { useAnimationPreference } from '../animation'
+import { useMotionVisibility } from '../use-motion-visibility'
 import { EyeMark } from './ZenpaEyes'
 
 type Face = 'coin' | 'curious' | 'wink' | 'smile' | 'star'
@@ -32,6 +33,7 @@ export function PeekingTV({ size, action, face = 'coin', peek, tilt = 0, behind,
   size: number; action?: TVAction; face?: Face; peek?: boolean; tilt?: number; behind?: ReactNode; children: ReactNode
 }) {
   const { reduced } = useAnimationPreference()
+  const [observe, inView] = useMotionVisibility()
   const [jumping, setJumping] = useState(false)
   const gaze = useRef<SVGGElement>(null)
   const jumpTimer = useRef<number | undefined>(undefined)
@@ -39,7 +41,7 @@ export function PeekingTV({ size, action, face = 'coin', peek, tilt = 0, behind,
 
   // 只在张望时播放，避免整个插画常驻合成层造成文字和轮廓发虚。
   useEffect(() => {
-    if (reduced) return
+    if (reduced || !inView) return
     let motion: Animation | undefined
     let timer = window.setTimeout(look, 1500)
     function look() {
@@ -57,7 +59,7 @@ export function PeekingTV({ size, action, face = 'coin', peek, tilt = 0, behind,
       window.clearTimeout(timer)
       motion?.cancel()
     }
-  }, [reduced, face])
+  }, [reduced, face, inView])
 
   function jump(button: HTMLButtonElement, run: () => void) {
     if (reduced) return run()
@@ -70,7 +72,7 @@ export function PeekingTV({ size, action, face = 'coin', peek, tilt = 0, behind,
     }, 150)
   }
 
-  const art = <svg viewBox="0 0 128 100" aria-hidden="true" stroke="#111" strokeLinejoin="round" strokeLinecap="round">
+  const art = <svg ref={observe} viewBox="0 0 128 100" aria-hidden="true" stroke="#111" strokeLinejoin="round" strokeLinecap="round">
     {behind}
     <g className="peek-tv">
       {/* 在品牌原图坐标内绘制眼神。有前景的小票和装备箱只露出机身上半截。 */}

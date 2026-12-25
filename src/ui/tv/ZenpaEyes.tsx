@@ -22,8 +22,8 @@ export function EyeMark({ mark, left }: { mark: Mark; left: boolean }) {
   </g>
 }
 
-export function ZenpaEyes({ privacy, reduced, entry }: {
-  privacy: boolean; reduced: boolean; entry?: Bill['type']
+export function ZenpaEyes({ visible, privacy, reduced, entry }: {
+  visible: boolean; privacy: boolean; reduced: boolean; entry?: Bill['type']
 }) {
   const eyes = useRef<HTMLDivElement>(null)
   const [move, setMove] = useState<Move>()
@@ -32,7 +32,7 @@ export function ZenpaEyes({ privacy, reduced, entry }: {
     entry === 'income' ? 'star' : entry === 'expense' ? 'smile' : move
 
   useEffect(() => {
-    if (disabled || entry) {
+    if (disabled || entry || !visible) {
       setMove(undefined)
       return
     }
@@ -43,10 +43,7 @@ export function ZenpaEyes({ privacy, reduced, entry }: {
     let timer: number
     function schedule() {
       timer = window.setTimeout(() => {
-        const face = eyes.current
-        const box = face?.getBoundingClientRect()
-        if (document.hidden || !box || box.bottom <= 0 || box.top >= window.innerHeight ||
-          document.querySelector('dialog[open]') || face?.closest('[inert], .ledger-screen:active')) {
+        if (document.querySelector('dialog[open]') || eyes.current?.closest('[inert], .ledger-screen:active')) {
           schedule()
           return
         }
@@ -55,7 +52,7 @@ export function ZenpaEyes({ privacy, reduced, entry }: {
     }
     schedule()
     return () => window.clearTimeout(timer)
-  }, [disabled, entry, move])
+  }, [disabled, entry, visible, move])
 
   return <div ref={eyes} className="zenpa-eyes" data-pose={pose}
     onPointerDown={() => setMove(undefined)}

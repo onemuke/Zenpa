@@ -3,6 +3,7 @@ import { compactMoney, shortDate } from '../data/format'
 import { type DueReminder, type dailyReminder } from '../data/reminders'
 import { usePrivacyMode } from '../native/preferences'
 import { useAnimationPreference } from './animation'
+import { useMotionVisibility } from './use-motion-visibility'
 import { Icon } from './icons'
 
 type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: DueReminder }
@@ -58,6 +59,7 @@ export function NewsStrip({ headlines }: { headlines: string[] }) {
   const track = useRef<HTMLElement>(null)
   const count = headlines.length
   const rolling = count > 1 && !reduced
+  const [observe, visible] = useMotionVisibility()
   const signature = headlines.join('\0')
   useLayoutEffect(() => {
     const element = track.current
@@ -84,8 +86,8 @@ export function NewsStrip({ headlines }: { headlines: string[] }) {
   if (!count) return null
   return <section className="ledger-broadcast ledger-news" aria-label="账本快讯">
     <span className="broadcast-tag" aria-hidden="true">NEWS</span>
-    <span className="news-window" data-rolling={rolling || undefined}>
-      {rolling ? <strong className="news-track" ref={track}>
+    <span className="news-window" ref={rolling ? observe : undefined} data-rolling={rolling || undefined}>
+      {rolling ? <strong className="news-track" ref={track} style={{ animationPlayState: visible ? undefined : 'paused' }}>
         <span className="news-group">
           {headlines.map((headline, i) => <span className="news-item" key={i}>{newsText(headline)}</span>)}
         </span>

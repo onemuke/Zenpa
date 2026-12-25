@@ -45,6 +45,29 @@ function createSynth(context: AudioContext) {
   limiter.curve = Float32Array.from({ length: 2049 }, (_, i) => .15 * Math.tanh((i / 1024 - 1) / .15))
   const voices = new Map<AudioScheduledSourceNode, GainNode>()
   let lastKey = -1
+  let idleTimer: number | undefined
+  let suspending = false
+
+  function suspendIfIdle() {
+    window.clearTimeout(idleTimer)
+    if (voices.size || suspending || context.state !== 'running') return
+    suspending = true
+    void context.suspend().catch(() => {}).finally(() => { suspending = false })
+  }
+
+  // 连续按键共用一次唤醒，最后一个音符结束后才开始计时。
+  function scheduleSleep() {
+    window.clearTimeout(idleTimer)
+    if (voices.size) return
+    if (document.hidden || !soundEnabled()) suspendIfIdle()
+    else idleTimer = window.setTimeout(suspendIfIdle, 1500)
+  }
+
+  function wake(warmOnly = false) {
+    // 刚请求挂起时 state 仍可能是 running，此时也要发出恢复请求。
+    if (suspending || context.state !== 'running') return context.resume().then(scheduleSleep)
+    if (warmOnly) scheduleSleep()
+  }
 
   // Times in milliseconds. The shared output stays connected only while voices are active.
   function play(kind: Feedback) {
@@ -63,7 +86,10 @@ function createSynth(context: AudioContext) {
       gain.exponentialRampToValueAtTime(.0001, end - .002)
       gain.linearRampToValueAtTime(0, end)
 
-      if (!voices.size) lowpass.connect(limiter).connect(context.destination)
+      if (!voices.size) {
+        window.clearTimeout(idleTimer)
+        lowpass.connect(limiter).connect(context.destination)
+      }
       voices.set(source, envelope)
       if (band) source.connect(band).connect(envelope)
       else source.connect(envelope)
@@ -76,6 +102,7 @@ function createSynth(context: AudioContext) {
         if (!voices.size) {
           lowpass.disconnect()
           limiter.disconnect()
+          scheduleSleep()
         }
       }
       if ('buffer' in source) source.start(start, Math.random() * (noise.duration - length / 1000))
@@ -154,6 +181,7 @@ function createSynth(context: AudioContext) {
   }
 
   function mute() {
+    if (!voices.size) return suspendIfIdle()
     const now = context.currentTime
     for (const [source, envelope] of voices) {
       const gain = envelope.gain
@@ -165,7 +193,7 @@ function createSynth(context: AudioContext) {
     }
   }
 
-  return { context, play, mute }
+  return { context, play, mute, wake, suspendIfIdle }
 }
 
 function prepareAudio() {
@@ -182,29 +210,34 @@ export function preloadFeedback() {
   const idle = window.requestIdleCallback(() => {
     if (document.hidden || !soundEnabled() || synth) return
     try {
-      const { context } = prepareAudio()
-      if (context.state === 'running') void context.suspend().catch(() => {})
+      prepareAudio().suspendIfIdle()
     } catch { /* WebView 要求手势时，由首次交互重新初始化。 */ }
   })
   return () => window.cancelIdleCallback(idle)
 }
 
+export function suspendHiddenFeedback() {
+  if (!document.hidden) return
+  requestId++
+  synth?.suspendIfIdle()
+}
+
 export async function warmFeedback() {
-  if (!soundEnabled() || !window.AudioContext || navigator.userActivation?.isActive === false) return
+  if (document.hidden || !soundEnabled() || !window.AudioContext || navigator.userActivation?.isActive === false) return
   try {
-    const { context } = prepareAudio()
-    if (context.state !== 'running') await context.resume()
+    await prepareAudio().wake(true)
   } catch { /* Retry on the next interaction. */ }
 }
 
 async function playSound(kind: Feedback) {
-  if (!soundEnabled() || !window.AudioContext) return
+  if (document.hidden || !soundEnabled() || !window.AudioContext) return
   const id = ++requestId
   try {
     const engine = prepareAudio()
-    if (engine.context.state !== 'running') {
+    const pending = engine.wake()
+    if (pending) {
       const requested = performance.now()
-      await warmFeedback()
+      await pending
       // Never replay a queue of old taps after an audio interruption.
       if (id !== requestId || performance.now() - requested > 120 || !soundEnabled()) return
     }

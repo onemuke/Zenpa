@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { compactMoney } from '../../data/format'
 import type { LedgerHeadline } from '../../data/ledger-news'
 import { triggerFeedback } from '../../native/feedback'
+import { useMotionVisibility } from '../use-motion-visibility'
 import { motionEase } from '../animation'
 import { Icon } from '../icons'
 import type { TvChannelProps } from './types'
@@ -50,6 +51,8 @@ function NewsLine({ item }: { item: LedgerHeadline }) {
 
 export function ChannelZenpa(props: TvChannelProps) {
   const { month, currentControl, switchChannel, headlines, reminderCount, highlight, reduced, privacy, children } = props
+  const [observeNews, newsVisible] = useMotionVisibility()
+  const [observeEyes, eyesVisible] = useMotionVisibility()
   const [expanded, setExpanded] = useState(false)
   const [index, setIndex] = useState(0)
   const count = headlines.length
@@ -62,10 +65,10 @@ export function ChannelZenpa(props: TvChannelProps) {
     setExpanded(false)
   }, [month, privacy, reminderCount, highlight?.sequence])
   useEffect(() => {
-    if (!canCycle || reduced) return
+    if (!canCycle || reduced || !newsVisible) return
     const timer = window.setTimeout(() => setIndex(i => i + 1), 4500)
     return () => window.clearTimeout(timer)
-  }, [canCycle, reduced, index, month, headlines])
+  }, [canCycle, reduced, newsVisible, index, month, headlines])
 
   function toggleNews() {
     triggerFeedback('select')
@@ -80,8 +83,8 @@ export function ChannelZenpa(props: TvChannelProps) {
   return <>
     <div className="zenpa-glass" data-privacy={privacy || undefined} data-entry={entry}
       data-broadcast={!!(count || reminderCount) || undefined}>
-      <div className="zenpa-head">
-        <ZenpaEyes privacy={privacy} reduced={reduced} entry={entry} />
+      <div className="zenpa-head" ref={observeEyes}>
+        <ZenpaEyes visible={eyesVisible} privacy={privacy} reduced={reduced} entry={entry} />
         {currentControl}
       </div>
       <div className="zenpa-slot" />
@@ -100,7 +103,7 @@ export function ChannelZenpa(props: TvChannelProps) {
               </div>
             </> : <>
               <ReceiptTotals {...props} />
-              {!reminderCount && headline && <button type="button" className="zenpa-headline" onClick={toggleNews}
+              {!reminderCount && headline && <button type="button" className="zenpa-headline" ref={observeNews} onClick={toggleNews}
                 aria-label={headline.text + '，查看全部快讯'}>
                 <NewsLine item={headline} key={index} />
               </button>}

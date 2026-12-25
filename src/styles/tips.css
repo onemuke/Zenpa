@@ -266,6 +266,7 @@
   border: 2.5px solid #ff3b7f; transform: skewX(-5deg);
   animation: tip-spot-pulse 1.8s ease-in-out infinite;
 }
+.tip-bookmark-spot[data-paused]::after { animation-play-state: paused; }
 
 /* 7. 选分类浮出联动页签 */
 .tip-demo-context { gap: 10px; }

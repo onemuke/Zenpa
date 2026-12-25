@@ -8,6 +8,7 @@ import profileSticker from '../assets/nav/profile.svg'
 import { monthLabel } from '../data/format'
 import type { RecordIconId } from '../data/icon-catalog'
 import { triggerFeedback } from '../native/feedback'
+import { useMotionVisibility } from '../ui/use-motion-visibility'
 import { LedgerScreen } from '../ui/tv/LedgerScreen'
 import { findTvChannel } from '../ui/tv/channels'
 import { SubHeader } from '../ui/controls'
@@ -415,6 +416,7 @@ function SunshineDemo() {
 }
 
 function SaveTemplateDemo() {
+  const [observe, visible] = useMotionVisibility()
   const [saved, setSaved] = useState(false)
 
   return (
@@ -428,6 +430,7 @@ function SaveTemplateDemo() {
           <button
             type="button"
             className="editor-tool tip-bookmark-spot"
+            ref={observe} data-paused={!visible || undefined}
             data-saved={saved}
             aria-pressed={saved}
             aria-label={saved ? '已存为模板，点击重置' : '点击体验存为模板'}
