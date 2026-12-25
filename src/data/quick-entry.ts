@@ -137,17 +137,35 @@ export function templateIcon(template: Template, category?: Category) {
   return template.icon ?? itemOf(category, template.itemId)?.icon ?? category?.icon
 }
 
-export function commonAmounts(bills: Bill[], categoryId: string, today: string, itemId?: string) {
-  const counts = new Map<number, { count: number; latest: string }>()
-  const start = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
-  for (const bill of bills) {
-    if (bill.categoryId !== categoryId || (itemId && bill.itemId !== itemId) || bill.date < start || bill.date > today || bill.subscriptionId) continue
-    const entry = counts.get(bill.amountFen) ?? { count: 0, latest: '' }
-    entry.count++
-    if (entry.latest < bill.date) entry.latest = bill.date
-    counts.set(bill.amountFen, entry)
+type AmountCounts = Map<number, { count: number; latest: string; first: string }>
+export type AmountSummary = { today: string; start: string; groups: Map<string, AmountCounts> }
+
+export function emptyAmountSummary(today: string): AmountSummary {
+  return { today, start: String(Number(today.slice(0, 4)) - 1) + today.slice(4), groups: new Map() }
+}
+
+export function addAmount(summary: AmountSummary, bill: Bill) {
+  if (bill.subscriptionId || bill.date < summary.start || bill.date > summary.today) return
+  // 同频同日时，保持原先按日期、主键读取流水的顺序，补记也能排在正确位置。
+  const order = bill.date + bill.id
+  for (const key of bill.itemId ? ['', bill.itemId] : ['']) {
+    let counts = summary.groups.get(key)
+    if (!counts) summary.groups.set(key, counts = new Map())
+    const row = counts.get(bill.amountFen)
+    if (!row) counts.set(bill.amountFen, { count: 1, latest: bill.date, first: order })
+    else {
+      row.count++
+      if (row.latest < bill.date) row.latest = bill.date
+      if (row.first > order) row.first = order
+    }
   }
+}
+
+export function commonAmounts(summary: AmountSummary, itemId = '') {
+  const counts = summary.groups.get(itemId)
+  if (!counts) return []
   return [...counts].filter(([, row]) => row.count >= 2)
-    .sort(([, a], [, b]) => b.count - a.count || (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0))
+    .sort(([, a], [, b]) => b.count - a.count || (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0)
+      || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))
     .slice(0, 4).map(([amount]) => amount)
 }

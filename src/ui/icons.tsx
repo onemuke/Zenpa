@@ -135,12 +135,19 @@ export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof ty
 }
 
 export function preloadCategoryIcons(categories: readonly Category[]) {
-  for (const category of categories) {
-    if (category.disabled) continue
-    const image = new Image()
-    image.src = customIcon(resolveIcon(category, categoryIconFallback(category.type)).id)
-    void image.decode().catch(() => {})
+  if (!window.requestIdleCallback) return
+  const pending = [...new Set(categories.filter(row => !row.disabled)
+    .map(row => customIcon(resolveIcon(row, categoryIconFallback(row.type)).id)))]
+  let idle = window.requestIdleCallback(next)
+  function next() {
+    for (const url of pending.splice(0, 3)) {
+      const image = new Image()
+      image.src = url
+      void image.decode().catch(() => {})
+    }
+    if (pending.length) idle = window.requestIdleCallback(next)
   }
+  return () => window.cancelIdleCallback(idle)
 }
 
 export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {

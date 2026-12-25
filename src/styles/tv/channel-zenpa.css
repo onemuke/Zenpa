@@ -23,8 +23,8 @@
   fill: #242428; stroke: #070709; stroke-width: 2.4;
 }
 .ledger-summary:has([data-channel="4"]) .ledger-antennas path[stroke="#92948a"] { stroke: #e0e0e3; }
-.ledger-antennas .antenna-left { transform-origin: 53px 37px; --side: -1; }
-.ledger-antennas .antenna-right { transform-origin: 62px 37px; --side: 1; }
+.ledger-antennas .antenna-left { transform-origin: 48.18% 84.09%; --side: -1; }
+.ledger-antennas .antenna-right { transform-origin: 56.36% 84.09%; --side: 1; }
 :where(:root[data-reduced-motion="false"]) .ledger-deck:has([data-channel="4"]) :is(.antenna-left, .antenna-right) {
   rotate: calc(8deg * var(--zenpa-look, 0));
   transition: rotate 180ms var(--motion-ease);
@@ -44,14 +44,20 @@
   47% { rotate: calc(-8deg * var(--side)); }
   72% { rotate: calc(4deg * var(--side)); }
 }
-.ledger-screen[data-channel="4"] {
+.ledger-screen:is([data-channel="4"],[data-switch="leave"]) {
   --panel: clamp(48px, 19.4%, 88px);
-  isolation: isolate; color: var(--ink); background: linear-gradient(105deg,#0e0d11 74%, #222125 91%, #110f13);
+}
+.zenpa-unit {
+  position: absolute; inset: 0; z-index: 2; color: var(--ink);
+  background: linear-gradient(105deg,#0e0d11 74%, #222125 91%, #110f13);
+}
+.ledger-screen[data-channel="4"] {
+  isolation: isolate; background: #101014;
   border-color: #08080a; border-radius: 35px 33px 31px 32px / 38px 37px 34px 34px;
   box-shadow: 0 1.5px 1px #c8c7c9, 0 0 0 3px #101014, inset 0 1px 5px #030305;
 }
 [data-channel="4"] :is(.ledger-screen-scanlines,.ledger-screen-glare) { display: none; }
-[data-channel="4"] .ledger-screen-static { right: var(--panel); border-radius: 0 25px 24px 0; animation: none; }
+[data-channel="4"] .ledger-screen-static { right: var(--panel); border-radius: 0 25px 24px 0; }
 [data-channel="4"] + .ledger-shortcuts {
   border-color: #050508; background: #0e0e12; box-shadow: inset 0 2px 4px #000, 0 1px 1px #4a4950;
 }
@@ -315,32 +321,41 @@
   .zenpa-totals i { display: none; }
 }
 
-/* 只在进出 CH.04 时收放面板。切出先收纸 150ms，随即用 100ms 雪花显出下一台。 */
+/* 面板在雪花最浓时隐去。换入时先收拢玻璃，再让小票滑出，随后眨眼。 */
 .ledger-screen[data-step="-1"] { --turn: -1; }
 [data-switch] .ledger-channel-static::after {
   content: ""; position: absolute; inset: 39% 0 auto; height: 7%;
   background: var(--p4-bars); animation: zenpa-signal 160ms steps(5) both;
 }
 [data-switch="enter"] .ledger-channel-static {
+  --switch-time: 330ms;
   right: var(--panel); border-radius: 0 25px 24px 0;
-  animation-duration: 350ms; animation-timing-function: cubic-bezier(0,.82,.16,1);
+  animation-timing-function: cubic-bezier(0,.82,.16,1);
 }
 [data-switch="leave"] .ledger-channel-static {
-  animation-duration: 65ms; animation-delay: 85ms; animation-direction: reverse; animation-fill-mode: forwards;
-  opacity: 0;
+  --switch-time: 240ms;
+  animation-name: ledger-switch-out; animation-timing-function: linear;
 }
-[data-switch="resume"] .ledger-channel-static { animation-duration: 100ms; }
-[data-switch="enter"] .zenpa-glass { transform-origin: left; animation: zenpa-screen 175ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-unit {
+  z-index: 7; animation: zenpa-off 125ms step-end forwards;
+}
+@keyframes ledger-switch-out {
+  0%, 27%, 100% { opacity: 0; }
+  52% { opacity: .95; }
+}
+/* 旋钮可继续连按，面板隐去时再把触控交给下一台。 */
+@keyframes zenpa-off { to { visibility: hidden; } }
+[data-switch="enter"] .zenpa-glass { transform-origin: left; animation: zenpa-screen 140ms var(--motion-ease) both; }
 [data-switch="leave"] .zenpa-glass {
-  pointer-events: none; transform-origin: left; animation: zenpa-screen 105ms 45ms ease-in reverse both;
+  pointer-events: none; transform-origin: left; animation: zenpa-screen 95ms 30ms ease-in reverse both;
 }
-[data-switch="enter"] .zenpa-knob { animation: zenpa-dial 240ms var(--motion-ease) both; }
-[data-switch="leave"] .zenpa-knob { animation: zenpa-dial 140ms ease-out reverse both; }
-.ledger-deck:has([data-switch="enter"])::before { animation: zenpa-shine 215ms ease-out both; }
-[data-switch="enter"] .zenpa-eyes { animation: zenpa-wake 135ms 105ms ease-out both; }
+[data-switch="enter"] .zenpa-knob { animation: zenpa-dial 175ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-knob { animation: zenpa-dial 120ms ease-out reverse both; }
+.ledger-deck:has([data-switch="enter"])::before { animation: zenpa-shine 145ms ease-out both; }
+[data-switch="enter"] .zenpa-eyes { animation: zenpa-wake 135ms 80ms ease-out both; }
 [data-switch="leave"] .zenpa-eyes { animation: zenpa-wake 90ms reverse both; }
-[data-switch="enter"] .zenpa-paper { animation: zenpa-print 175ms 175ms var(--motion-ease) both; }
-[data-switch="leave"] .zenpa-paper { animation: zenpa-print 110ms ease-in reverse both; }
+[data-switch="enter"] .zenpa-paper { animation: zenpa-print 200ms 130ms var(--motion-ease) both; }
+[data-switch="leave"] .zenpa-paper { animation: zenpa-print 100ms ease-in reverse both; }
 .zenpa-headline .zenpa-line { animation: zenpa-next 190ms var(--motion-ease); }
 .zenpa-glass[data-entry] .zenpa-paper { animation: zenpa-feed 340ms 285ms var(--motion-ease); }
 .zenpa-eyes :where(button:enabled) i::before { animation: zenpa-glint 300ms var(--motion-ease); }

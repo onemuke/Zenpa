@@ -78,6 +78,8 @@ export const LedgerDays = memo(function LedgerDays({ skipEntrance, emptyDate, re
     return marks
   }, [data.gear])
   const categories = useMemo(() => new Map(data.categories.map(row => [row.id, row])), [data.categories])
+  // 仅在当天的记录变化时重建行高缓存并重新绑定 ResizeObserver。
+  const previousDays = useRef(new Map<string, { date: string; records: Bill[]; heights: Measurements }>())
   const days = useMemo(() => {
     const groups = new Map<string, Bill[]>()
     if (!bills.length && emptyDate) groups.set(emptyDate, [])
@@ -86,10 +88,17 @@ export const LedgerDays = memo(function LedgerDays({ skipEntrance, emptyDate, re
       if (day) day.push(bill)
       else groups.set(bill.date, [bill])
     }
-    return [...groups].map(([date, records]) => ({
-      date, records, heights: { rows: [] } as Measurements,
-    }))
+    return [...groups].map(([date, records]) => {
+      const previous = previousDays.current.get(date)
+      if (previous && previous.records.length === records.length && records.every((row, i) => previous.records[i] === row)) {
+        return previous
+      }
+      return { date, records, heights: { rows: [] } as Measurements }
+    })
   }, [bills, emptyDate])
+  useLayoutEffect(() => {
+    previousDays.current = new Map(days.map(day => [day.date, day]))
+  }, [days])
 
   const shouldWindow = bills.length > windowThreshold
   const swipeActions = useMemo(() => ({ ...actions, setOpen, preview }), [actions])

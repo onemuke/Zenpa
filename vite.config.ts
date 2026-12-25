@@ -2,6 +2,36 @@ import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Phosphor 每个图标都导出六套路径。只裁剪生产包中的样式表，保留原组件与路径。
+function iconWeights(): Plugin {
+  return {
+    name: 'zenpa-icon-weights',
+    apply: 'build',
+    transform(code, id) {
+      if (!id.includes('/@phosphor-icons/react/dist/defs/') || !id.endsWith('.es.js')) return
+      // Rollup 在 ESTree 节点上提供源代码偏移量。
+      const span = (node: unknown) => node as { start: number; end: number }
+      for (const statement of this.parse(code).body) {
+        if (statement.type !== 'VariableDeclaration') continue
+        const init = statement.declarations[0]?.init
+        if (init?.type !== 'NewExpression' || init.callee.type !== 'Identifier' || init.callee.name !== 'Map') continue
+        const entries = init.arguments[0]
+        if (entries?.type !== 'ArrayExpression') continue
+        const kept = entries.elements.flatMap(entry => {
+          if (entry?.type !== 'ArrayExpression') return []
+          const key = entry.elements[0]
+          if (key?.type !== 'Literal' || (key.value !== 'bold' && key.value !== 'fill')) return []
+          return [code.slice(span(entry).start, span(entry).end)]
+        })
+        if (kept.length === 2) {
+          return code.slice(0, span(entries).start) + '[' + kept.join(',') + ']' + code.slice(span(entries).end)
+        }
+      }
+      this.warn('图标模块结构有变化，保留全部样式 ' + id)
+    },
+  }
+}
+
 function offlineShell(): Plugin {
   return {
     name: 'zenpa-offline-shell',
@@ -45,4 +75,4 @@ function offlineShell(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), offlineShell()] })
+export default defineConfig({ plugins: [react(), iconWeights(), offlineShell()] })

@@ -78,12 +78,10 @@ export function useTemplateUsage(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     let active = true
-    const load = () => repository.readTemplateUsage().then(rows => {
-      if (active) setUsage(new Map(rows))
-    })
-    void load()
-    const unsubscribe = repository.subscribeChanges(load)
-    return () => { active = false; unsubscribe() }
+    const sub = repository.observeTemplateUsage(rows => {
+      if (active) setUsage(rows)
+    }, () => setUsage(emptyUsage))
+    return () => { active = false; sub.unsubscribe() }
   }, [repository, enabled])
   return enabled ? usage : emptyUsage
 }
@@ -96,7 +94,7 @@ export function useNoteSuggestions(enabled: boolean, note: string, templates: Te
     let active = true
     void repository.readCategoryNoteSummary(categoryId).then(rows => {
       if (active) setSummary({ categoryId, rows })
-    })
+    }).catch(() => { if (active) setSummary(undefined) })
     return () => { active = false }
   }, [repository, enabled, categoryId])
   const history = useMemo(() => enabled && categoryId && summary?.categoryId === categoryId

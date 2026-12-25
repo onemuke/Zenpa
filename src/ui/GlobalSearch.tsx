@@ -13,6 +13,8 @@ import { CategoryBadge, Icon, IconBadge } from './icons'
 import { repository } from '../data/repository'
 
 const pageSize = 40
+const batchSize = 1500
+const cachedBatches = 4
 const typeFilters = [
   { id: 'all', label: '全部' },
   { id: 'expense', label: '支出' },
@@ -61,11 +63,14 @@ const emptyResult: SearchState = {
 }
 
 // 按整天取数，避免同一日期跨批次时遗漏更晚创建的账单。
-async function readDays(days: DayStat[], end: number, count: number) {
+async function readDays(days: DayStat[], end: number, count: number, amount?: number) {
   let start = end
   while (start > 0 && count > 0) count -= days[--start].count
   if (start === end) return { bills: [], nextDay: end }
-  const bills = await repository.readBillsInRange(days[start].date, days[end - 1].date)
+  const from = days[start].date
+  const through = days[end - 1].date
+  const bills = amount === undefined ? await repository.readBillsInRange(from, through)
+    : await repository.readBillsByAmount(amount, from, through)
   return {
     bills: [...bills].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)
       || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
@@ -119,6 +124,11 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
   const [result, setResult] = useState(emptyResult)
   const [readError, setReadError] = useState('')
   const generation = useRef(0)
+  // 只在搜索弹窗内复用最近四批。切换日期或写入账单时丢弃，避免长期持有整个账本。
+  const cache = useMemo(() => ({
+    batches: new Map<number, ReturnType<typeof readDays>>(),
+    notes: new WeakMap<Bill, string>(),
+  }), [days, revision])
 
   useEffect(() => {
     const current = ++generation.current
@@ -142,6 +152,8 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
         return
       }
 
+      // 裸数字仍可能出现在备注、分类和项目里。只有明确带符号或货币单位的词才能缩小候选集。
+      const exact = terms.find(t => t.amount !== null && (t.sign || t.currency))?.amount ?? undefined
       const needsTextMatch = terms.some(t => !(t.amount !== null && (t.sign || t.currency)))
       const matchesBill = (bill: Bill) => {
         if (typeFilter !== 'all' && bill.type !== typeFilter) return false
@@ -153,7 +165,13 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
           if (amount !== null && (sign || currency)) return (!sign || bill.type === sign) && bill.amountFen === amount
           if (bill.amountFen === amount) return true
           if (catNorm.includes(text) || itemNorm.includes(text)) return true
-          noteNorm ??= searchKey(bill.note)
+          if (noteNorm === undefined) {
+            noteNorm = cache.notes.get(bill)
+            if (noteNorm === undefined) {
+              noteNorm = searchKey(bill.note)
+              cache.notes.set(bill, noteNorm)
+            }
+          }
           return noteNorm.includes(text)
         })
       }
@@ -165,7 +183,17 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
       let firstPage = false
       let end = days.length
       while (end > 0) {
-        const batch = await readDays(days, end, 1500)
+        // 精确金额只读命中的账单，允许每批覆盖更多日期。
+        const cached = exact === undefined ? cache.batches.get(end) : undefined
+        const pending = cached ?? readDays(days, end, exact === undefined ? batchSize : batchSize * 8, exact)
+        if (!cached && exact === undefined && cache.batches.size < cachedBatches) {
+          const key = end
+          cache.batches.set(key, pending)
+          void pending.then(batch => {
+            if (batch.bills.length > batchSize * 2) cache.batches.delete(key)
+          }, () => cache.batches.delete(key))
+        }
+        const batch = await pending
         if (current !== generation.current) return
         end = batch.nextDay
         for (const bill of batch.bills) {
@@ -186,7 +214,7 @@ export function GlobalSearch({ data, today, close, openBill, notify }: {
       if (current === generation.current) setReadError(errorText(cause))
     })
     return () => { generation.current++ }
-  }, [days, isUnfiltered, terms, typeFilter, categoryIndex, revision])
+  }, [days, isUnfiltered, terms, typeFilter, categoryIndex, cache])
 
   async function loadMore() {
     if (result.matches) {

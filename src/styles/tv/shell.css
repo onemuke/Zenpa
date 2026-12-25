@@ -1,11 +1,4 @@
 /* 复古电视公共外壳、物理按键、换台过场与屏幕基础骨架（不含单套频道皮肤）。 */
-[data-tuning] .ledger-screen-static { animation: tv-static 230ms steps(4); }
-@keyframes tv-static {
-  0% { opacity: .72; transform: scaleY(.1); }
-  40% { opacity: .54; transform: scaleY(1); }
-  100% { opacity: 0; }
-}
-
 .ledger-summary {
   --score-green: #32df85;
   --score-pink: #ff2185;
@@ -30,7 +23,11 @@
 .ledger-antennas {
   position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: -1;
   width: clamp(94px, 26vw, 114px); height: auto; overflow: visible;
-  transform: translateX(-50%); pointer-events: none;
+  transform: translateX(-50%); pointer-events: none; aspect-ratio: 110 / 44;
+}
+/* 旋转外层，避免每帧重新计算 SVG 路径。 */
+.ledger-antennas > span, .ledger-antennas svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
 }
 .ledger-hero:has(.sun-chip) .ledger-antennas { width: 76px; }
 .ledger-deck {
@@ -136,16 +133,28 @@
 }
 /* 换台只覆盖显像管，机壳和按键保持静止。 */
 .ledger-channel-static {
-  position: absolute; inset: 0; z-index: 8; pointer-events: none;
-  background: linear-gradient(transparent 36%, #fff8 40%, #1119 42%, transparent 46%) 0 0 / 100% 150%,
-    url('../../assets/tv-static.svg') 0 0 / 108px 68px;
-  animation: ledger-switch 270ms steps(7) both;
+  --switch-time: 270ms;
+  position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: clip;
+  animation: ledger-switch var(--switch-time) steps(7) both;
+}
+/* 纹理只绘制一次。整层平移模拟雪花抖动，亮线独立扫过屏幕。 */
+.ledger-channel-static::before {
+  content: ""; position: absolute; inset: -16px;
+  background: url('../../assets/tv-static.svg') 0 0 / 108px 68px;
+  animation: ledger-noise var(--switch-time) steps(7) both;
+}
+.ledger-channel-static > i {
+  position: absolute; inset: 0 0 auto; height: 16%;
+  background: linear-gradient(transparent, #fff8 40%, #1119 60%, transparent);
+  animation: ledger-beam var(--switch-time) steps(7) both;
 }
 @keyframes ledger-switch {
   0% { opacity: .95; }
   45% { opacity: .64; }
-  100% { opacity: 0; background-position: 0 230%, 123px 271px; }
+  100% { opacity: 0; }
 }
+@keyframes ledger-noise { from { transform: translate(-15px,-15px); } to { transform: translate(15px,15px); } }
+@keyframes ledger-beam { from { transform: translateY(340%); } to { transform: translateY(-110%); } }
 
 /* 机壳里的按键槽，按压时只移动键帽，保留原触控热区。 */
 .ledger-shortcuts {

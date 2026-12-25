@@ -10,7 +10,7 @@ import { gearBillIcon, gearKindForBill } from '../data/gear'
 import { BillImagePreview } from '../ui/BillImagePreview'
 import { useImagePicker } from '../ui/StoredImage'
 import { periodLabel, type Bill, type BookData, type Category, type MonthlyReminder, type Template } from '../data/model'
-import { appendAmountKey, commonAmounts, entryFrom, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, type EntryLink } from '../data/quick-entry'
+import { appendAmountKey, commonAmounts, type AmountSummary, entryFrom, entryTemplates, evaluateAmountExpression, entryAmountLimit, maxEntryAmountFen, templateLimit, type EntryLink } from '../data/quick-entry'
 import { triggerFeedback } from '../native/feedback'
 import type { AmountAction } from '../ui/AmountKeys'
 import { BillAmountPanel, ExcludeBudgetTab } from '../ui/BillAmountPanel'
@@ -138,24 +138,17 @@ export function BillEditor({ data, currentMonth, currentMonthBills, bill, preset
     const due = dueReminderDate(row, new Date())
     return due ? due.startsWith(month) : month === today.slice(0, 7)
   })
-  const yearAgo = String(Number(today.slice(0, 4)) - 1) + today.slice(4)
-  const recentByCategory = useMemo(() => new Map<string, Promise<Bill[]>>(), [today])
-  const [recentCategoryState, setRecentCategoryState] = useState<{ categoryId: string; bills: Bill[] }>()
+  const [recent, setRecent] = useState<{ categoryId: string; summary: AmountSummary }>()
   useEffect(() => {
     if (bill || !selectedId) return
     let active = true
-    const recent = recentByCategory.get(selectedId) ?? repository.readBillsByCategory(selectedId, yearAgo, today)
-    recentByCategory.set(selectedId, recent)
-    void recent.then(rows => {
-      if (active) setRecentCategoryState({ categoryId: selectedId, bills: rows })
-    })
+    void repository.readAmountSummary(selectedId, today).then(summary => {
+      if (active) setRecent({ categoryId: selectedId, summary })
+    }).catch(() => { if (active) setRecent(undefined) })
     return () => { active = false }
-  }, [repository, bill, selectedId, yearAgo, today, recentByCategory])
-  const recentCategoryBills = recentCategoryState && recentCategoryState.categoryId === selectedId ? recentCategoryState.bills : []
-  const amounts = useMemo(
-    () => selectedId && !bill ? commonAmounts(recentCategoryBills, selectedId, today, itemId) : [],
-    [recentCategoryBills, selectedId, today, bill, itemId],
-  )
+  }, [repository, bill, selectedId, today])
+  const amounts = useMemo(() => recent && !bill && recent.categoryId === selectedId && recent.summary.today === today
+    ? commonAmounts(recent.summary, itemId) : [], [recent, selectedId, today, bill, itemId])
   const categoryBudget = type === 'expense' && selectedId && !bill
     ? monthBudgets.find(row => row.categoryId === selectedId) : undefined
   const sharedMonthBills = currentMonth === month ? currentMonthBills : undefined

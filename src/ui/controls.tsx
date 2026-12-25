@@ -57,8 +57,6 @@ export function SubHeader({ title, back, action, children, backLabel = '我的' 
   </header>
 }
 
-export { Select } from './OptionPicker'
-
 export function Empty({ title, hint, children, ...illustration }: EmptyArtProps & {
   title: string; hint?: string; children?: ReactNode
 }) {

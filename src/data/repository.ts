@@ -1,7 +1,7 @@
 import { budgetsForMonth } from './budgets'
 import { referencedImages } from './image'
 import Dexie, { liveQuery } from 'dexie'
-import type { Table } from 'dexie'
+import type { ObservabilitySet, Table } from 'dexie'
 import { ICON_LIBRARY, categoryIconFallback, iconCatalog, iconKeys, isBrandIcon, isIconColor, isRecordIcon } from './icon-catalog'
 import type { IconAppearance } from './icon-catalog'
 import { billFingerprint } from './bill-undo'
@@ -9,7 +9,7 @@ import type { BillUndoInfo, BillUndoRecord } from './bill-undo'
 import { csvCategoryKey, duplicateBillKey } from './csv'
 import type { BillImport } from './csv'
 import { gearBillCategory, gearKindForBill, gearPurchaseItem, specialGearKinds } from './gear'
-import { entryAmountLimit, maxEntryAmountFen, orderTemplates, templateLimit, type CategoryNoteSummary, type EntryLink, type TemplateUsage } from './quick-entry'
+import { addAmount, emptyAmountSummary, type AmountSummary, entryAmountLimit, maxEntryAmountFen, orderTemplates, templateLimit, type CategoryNoteSummary, type EntryLink, type TemplateUsage } from './quick-entry'
 import { remainingPeriods, subscriptionAppearance } from './subscriptions'
 import { defaultReminder, dueReminderDate, pendingMonth, validReminderTime } from './reminders'
 import type {
@@ -18,7 +18,7 @@ import type {
 } from './model'
 import { defaultCategories, defaultGearCategories, gearStatuses, validPeriod } from './model'
 import { searchKey } from './global-search'
-import { localDate, MAX_AMOUNT, nextRenewal, shiftMonth, validDate } from './format'
+import { daysBetween, localDate, MAX_AMOUNT, nextRenewal, shiftMonth, validDate } from './format'
 
 interface SettingsRow {
   id: 'app'
@@ -32,6 +32,8 @@ interface SettingsRow {
 const ledgerTables = ['bills', 'categories', 'subscriptions', 'renewals', 'budgets', 'templates', 'gear'] as const
 
 class ZenpaDatabase extends Dexie {
+  declare noteStats: Table<Map<string, CategoryNoteSummary>, string>
+  declare amountStats: Table<AmountSummary, string>
   declare images: Table<Blob, string>
   declare templates: Table<Template, string>
   declare budgets: Table<Budget, string>
@@ -58,6 +60,15 @@ class ZenpaDatabase extends Dexie {
       dailyStats: 'date',
       undo: 'key',
       settings: 'id',
+    })
+    this.version(12).stores({
+      bills: 'id, date, categoryId, [categoryId+date], imageId, [amountFen+date], [templateId+createdAt]',
+      noteStats: '',
+      amountStats: '',
+    })
+    this.version(13).stores({
+      subscriptions: 'id, categoryId, imageId, status',
+      gear: 'id, kind, status, imageId, *purchaseBillIds, soldBillId',
     })
     this.on('populate', transaction => {
       void transaction.table('categories').bulkAdd(defaultCategories)
@@ -113,11 +124,9 @@ async function removeUnused(candidates: string[]) {
   if (ids.size) await db.images.bulkDelete([...ids])
 }
 
-const imageStores = [db.images, db.bills, db.dailyStats, db.gear, db.subscriptions, db.undo]
+const entryStores = [db.noteStats, db.amountStats]
+const imageStores = [...entryStores, db.images, db.bills, db.dailyStats, db.gear, db.subscriptions, db.undo]
 const tables = [...ledgerTables.map(name => db[name]), db.settings]
-const changeListeners = new Set<() => void>()
-const noteSummaryCache = new Map<string, Map<string, CategoryNoteSummary>>()
-let templateUsageCache: TemplateUsage | undefined
 
 function addNote(rows: Map<string, CategoryNoteSummary>, bill: Bill) {
   const text = bill.note.trim()
@@ -134,24 +143,47 @@ function addNote(rows: Map<string, CategoryNoteSummary>, bill: Bill) {
   }
 }
 
-function invalidateCaches(options?: { categories?: Iterable<string>; templates?: boolean; allNotes?: boolean }) {
-  if (!options || options.allNotes) {
-    noteSummaryCache.clear()
-  } else if (options.categories) {
-    for (const catId of options.categories) noteSummaryCache.delete(catId)
-  }
-  if (!options || options.templates) templateUsageCache = undefined
+// 推荐汇总与流水在同一事务内更新。新增只累加，修改或撤销后按需重建受影响的分类。
+async function invalidateEntryStats(categories: Iterable<string>) {
+  const ids = [...new Set(categories)]
+  if (ids.length) await Promise.all(entryStores.map(table => table.bulkDelete(ids)))
 }
 
-function notifyMutation(cacheUpdate?: () => void) {
-  const tx = Dexie.currentTransaction
-  const fire = () => {
-    if (cacheUpdate) cacheUpdate()
-    else invalidateCaches()
-    changeListeners.forEach(listener => listener())
+async function appendEntryStats(bill: Bill) {
+  const category = bill.categoryId
+  await Promise.all([
+    bill.note.trim() && db.noteStats.get(category).then(rows => {
+      if (!rows) return
+      addNote(rows, bill)
+      return db.noteStats.put(rows, category)
+    }),
+    !bill.subscriptionId && db.amountStats.get(category).then(summary => {
+      if (!summary || bill.date < summary.start || bill.date > summary.today) return
+      addAmount(summary, bill)
+      return db.amountStats.put(summary, category)
+    }),
+  ])
+}
+
+// 恢复与导入已经拿到了流水，直接生成汇总，不再从数据库读取一遍。
+async function buildEntryStats(bills: readonly Bill[]) {
+  const today = localDate()
+  const groups = new Map<string, { notes: Map<string, CategoryNoteSummary>; amounts: AmountSummary }>()
+  for (const bill of bills) {
+    let group = groups.get(bill.categoryId)
+    if (!group) {
+      group = { notes: new Map(), amounts: emptyAmountSummary(today) }
+      groups.set(bill.categoryId, group)
+    }
+    addNote(group.notes, bill)
+    addAmount(group.amounts, bill)
   }
-  if (tx) tx.on('complete', fire)
-  else fire()
+  const ids = [...groups.keys()]
+  if (!ids.length) return
+  await Promise.all([
+    db.noteStats.bulkPut([...groups.values()].map(group => group.notes), ids),
+    db.amountStats.bulkPut([...groups.values()].map(group => group.amounts), ids),
+  ])
 }
 
 function buildDayStats(bills: readonly Bill[]): DayStat[] {
@@ -286,6 +318,20 @@ const readDayStats = (() => {
   }
 })()
 
+// 首页只需要首笔日期、上月同期、本月和未来的记录（小组件、提醒和月份上限）。
+async function readHomeStats(today: string) {
+  const start = shiftMonth(today.slice(0, 7), -1) + '-01'
+  const [first, recent, billCount] = await Promise.all([
+    db.dailyStats.where('date').below(start).first(),
+    db.dailyStats.where('date').aboveOrEqual(start).toArray(),
+    db.bills.count(),
+  ])
+  if (!first) return { dayStats: recent, billCount }
+  // 只有整段每天都有记录，连续记账才可能延伸到更早月份。
+  if (recent[daysBetween(start, today)]?.date === today) return readDayStats()
+  return { dayStats: [first, ...recent], billCount }
+}
+
 function bookSettings(row?: SettingsRow): BookSettings {
   return {
     suggestionsEnabled: row?.suggestionsEnabled ?? true,
@@ -304,19 +350,48 @@ async function ensureSettings(): Promise<SettingsRow> {
   return fresh
 }
 
-async function queryCore(): Promise<BookData> {
-  const [{ dayStats, billCount }, categories, subscriptions, renewals, settings, budgets, templates, gear] = await Promise.all([
-    readDayStats(), readCategories(), readSubscriptions(), readRenewals(), db.settings.get('app'),
-    readBudgets(), readTemplates(), readGear(),
+export type LinkedData = Pick<BookData, 'subscriptions' | 'renewals' | 'gear'>
+export type LedgerData = Omit<BookData, keyof LinkedData>
+
+async function queryLedger(homeDate?: string): Promise<LedgerData> {
+  const [stats, categories, settings, budgets, templates] = await Promise.all([
+    homeDate ? readHomeStats(homeDate) : readDayStats(), readCategories(), db.settings.get('app'), readBudgets(), readTemplates(),
   ])
-  return {
-    dayStats, billCount, categories, subscriptions, renewals, budgets, templates, gear,
-    settings: bookSettings(settings),
+  return { ...stats, categories, budgets, templates, settings: bookSettings(settings) }
+}
+
+async function linkedGear() {
+  const [bought, sold] = await Promise.all([
+    db.gear.orderBy('purchaseBillIds').primaryKeys(),
+    db.gear.orderBy('soldBillId').primaryKeys(),
+  ])
+  const items = await db.gear.bulkGet([...new Set([...bought, ...sold])])
+  return items.filter(item => item !== undefined)
+}
+
+async function homeContracts() {
+  const subscriptions = await db.subscriptions.where('status').equals('active').toArray()
+  // 普通续费只看下次扣款日。试用提醒和有限期数还需要已缴记录。
+  const ids = subscriptions.filter(item => item.trialEndDate || item.totalPeriods !== undefined).map(item => item.id)
+  const renewals = ids.length ? await db.renewals.where('subscriptionId').anyOf(ids).toArray() : []
+  return { subscriptions, renewals }
+}
+
+async function queryLinks(full: boolean): Promise<LinkedData> {
+  if (!full) {
+    const [contracts, gear] = await Promise.all([homeContracts(), linkedGear()])
+    return { ...contracts, gear }
   }
+  const [subscriptions, renewals, gear] = await Promise.all([readSubscriptions(), readRenewals(), readGear()])
+  return { subscriptions, renewals, gear }
 }
 
 async function readBillsInRange(start: string, end: string): Promise<Bill[]> {
   return db.bills.where('date').between(start, end, true, true).toArray()
+}
+
+async function readBillsByAmount(amountFen: number, start: string, end: string) {
+  return db.bills.where('[amountFen+date]').between([amountFen, start], [amountFen, end], true, true).toArray()
 }
 
 async function readBillsByCategory(categoryId: string, start = '', end = '\uffff'): Promise<Bill[]> {
@@ -337,33 +412,40 @@ async function readBillsByIds(ids: readonly string[]): Promise<Bill[]> {
   return rows.filter((row): row is Bill => !!row)
 }
 
-function addTemplateUse(usage: TemplateUsage, bill: Bill) {
-  if (!bill.templateId) return
-  const row = usage.get(bill.templateId)
-  if (!row) usage.set(bill.templateId, { count: 1, latest: bill.createdAt })
-  else {
-    row.count++
-    if (bill.createdAt > row.latest) row.latest = bill.createdAt
-  }
-}
-
 async function readTemplateUsage(): Promise<TemplateUsage> {
-  if (templateUsageCache) return templateUsageCache
   const usage: TemplateUsage = new Map()
-  const rows = await db.bills.orderBy('templateId').toArray()
-  for (const bill of rows) addTemplateUse(usage, bill)
-  templateUsageCache = usage
+  const ids = await db.templates.toCollection().primaryKeys()
+  await Promise.all(ids.map(async id => {
+    const uses = db.bills.where('[templateId+createdAt]').between([id, ''], [id, '\uffff'], true, true)
+    const [count, last] = await Promise.all([uses.clone().count(), uses.last()])
+    if (last) usage.set(id, { count, latest: last.createdAt })
+  }))
   return usage
 }
 
 async function readCategoryNoteSummary(categoryId: string): Promise<CategoryNoteSummary[]> {
-  let grouped = noteSummaryCache.get(categoryId)
-  if (!grouped) {
-    grouped = new Map()
-    for (const bill of await readBillsByCategory(categoryId)) addNote(grouped, bill)
-    noteSummaryCache.set(categoryId, grouped)
-  }
-  return [...grouped.values()]
+  const cached = await db.noteStats.get(categoryId)
+  if (cached) return [...cached.values()]
+  return db.transaction('rw', db.noteStats, db.bills, async () => {
+    let rows = await db.noteStats.get(categoryId)
+    if (!rows) {
+      rows = new Map()
+      for (const bill of await readBillsByCategory(categoryId)) addNote(rows, bill)
+      await db.noteStats.put(rows, categoryId)
+    }
+    return [...rows.values()]
+  })
+}
+
+async function readAmountSummary(categoryId: string, today: string) {
+  const cached = await db.amountStats.get(categoryId)
+  if (cached?.today === today) return cached
+  return db.transaction('rw', db.amountStats, db.bills, async () => {
+    const summary = emptyAmountSummary(today)
+    for (const bill of await readBillsByCategory(categoryId, summary.start, today)) addAmount(summary, bill)
+    await db.amountStats.put(summary, categoryId)
+    return summary
+  })
 }
 
 async function countItemBills(categoryId: string, itemId: string): Promise<number> {
@@ -474,10 +556,7 @@ async function deleteBills(ids: string[], strict = true) {
     await db.bills.bulkDelete([...removed])
     await applyDayStats(rows, [])
     const change = await rememberBillChange('delete', rows, [], items.length ? { type: 'gearSync', items } : undefined)
-    notifyMutation(() => invalidateCaches({
-      categories: rows.map(r => r.categoryId),
-      templates: rows.some(r => !!r.templateId),
-    }))
+    await invalidateEntryStats(rows.map(row => row.categoryId))
     return change
   })
 }
@@ -495,8 +574,8 @@ async function changeBillCategory(ids: string[], categoryId: string) {
     if (!rows.length) return
     const updated = rows.map(row => ({ ...row, categoryId, itemId: undefined }))
     await db.bills.bulkPut(updated)
+    await invalidateEntryStats([categoryId, ...rows.map(row => row.categoryId)])
     const change = await rememberBillChange('category', rows, updated)
-    notifyMutation()
     return change
   })
 }
@@ -511,8 +590,8 @@ async function updateBillNotes(ids: string[], note: string) {
     if (!rows.length) return
     const updated = rows.map(row => ({ ...row, note: trimmed }))
     await db.bills.bulkPut(updated)
+    await db.noteStats.bulkDelete([...new Set(rows.map(row => row.categoryId))])
     const change = await rememberBillChange('note', rows, updated)
-    notifyMutation()
     return change
   })
 }
@@ -587,10 +666,7 @@ async function undoBillChange(token: string) {
     }
     await db.undo.delete('latest')
     await removeUnused(undoImages(change))
-    notifyMutation(() => invalidateCaches({
-      categories: [...change.before, ...change.after].map(r => r.categoryId),
-      templates: [...change.before, ...change.after].some(r => !!r.templateId),
-    }))
+    await invalidateEntryStats([...change.before, ...change.after].map(row => row.categoryId))
     return change.kind
   })
 }
@@ -623,11 +699,7 @@ async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: 
       await db.bills.add(bill)
       await applyDayStats([], [bill])
       const undo = await rememberBillChange('save', [], [bill], link)
-      notifyMutation(() => {
-        const notes = noteSummaryCache.get(bill.categoryId)
-        if (notes) addNote(notes, bill)
-        if (bill.templateId && templateUsageCache) addTemplateUse(templateUsageCache, bill)
-      })
+      await appendEntryStats(bill)
       return { bill, undo }
     }
     const current = await db.bills.get(existing.id)
@@ -657,10 +729,7 @@ async function saveBillWithUndo(input: BillInput, existing?: Bill, templateId?: 
     }
     const undo = await rememberBillChange('save', [current], [updated],
       syncedGear.length ? { type: 'gearSync', items: syncedGear } : undefined)
-    notifyMutation(() => invalidateCaches({
-      categories: [current.categoryId, updated.categoryId],
-      templates: !!(current.templateId || updated.templateId),
-    }))
+    await invalidateEntryStats([current.categoryId, updated.categoryId])
     return { bill: updated, undo }
   })
 }
@@ -872,7 +941,7 @@ async function saveCategory(input: Omit<Category, 'id' | 'order'>, existingId?: 
   const items = input.items?.map(row => ({ id: checkName(row.id), name: checkName(row.name), icon: savedIcon(row).icon, disabled: row.disabled }))
   if (items?.length && (input.type !== 'expense' || new Set(items.map(row => row.id)).size !== items.length
     || new Set(items.map(row => row.name)).size !== items.length)) throw new Error('请检查项目名称是否重复')
-  return db.transaction('rw', [db.categories, db.settings, db.bills, db.templates, db.subscriptions], async () => {
+  return db.transaction('rw', [...entryStores, db.categories, db.settings, db.bills, db.templates, db.subscriptions], async () => {
     const settings = await ensureSettings()
     const siblings = await db.categories.filter(row => row.type === input.type).toArray()
     if (siblings.some(row => row.id !== existingId && row.name === name)) throw new Error('此名称已存在')
@@ -897,7 +966,7 @@ async function saveCategory(input: Omit<Category, 'id' | 'order'>, existingId?: 
           else if (await linked.first()) throw new Error('账单、契约或模板仍在使用该项目')
         }
       }
-      if (removed.length) notifyMutation(() => noteSummaryCache.delete(current.id))
+      if (removed.length) await invalidateEntryStats([current.id])
       const disabled = new Set(projects.filter(row => row.disabled).map(row => row.id))
       if ((input.disabled || disabled.size) && await db.subscriptions.where('categoryId').equals(current.id)
         .filter(row => row.status === 'active' && (!!input.disabled || disabled.has(row.itemId ?? ''))).first()) {
@@ -1116,10 +1185,14 @@ async function deleteSubscription(item: Subscription) {
   await db.transaction('rw', [...imageStores, db.renewals], async () => {
     const current = await db.subscriptions.get(item.id)
     if (!current) return
+    const affected = new Set<string>()
     for (const row of await db.renewals.where('subscriptionId').equals(item.id).toArray()) {
+      const bill = await db.bills.get(row.id)
+      if (bill) affected.add(bill.categoryId)
       await db.bills.update(row.id, { source: row.originalSource ?? 'manual', subscriptionId: undefined })
       await db.renewals.delete(row.id)
     }
+    await invalidateEntryStats(affected)
     await db.subscriptions.delete(item.id)
     if (current.imageId) await removeUnused([current.imageId])
   })
@@ -1184,6 +1257,7 @@ async function managePayments(target: Subscription, entries: {
       if (!origin || !row || row.subscriptionId !== previous.subscriptionId || row.dueDate !== previous.dueDate
         || row.paidDate !== previous.paidDate || row.amountFen !== previous.amountFen) throw new Error('缴费记录已变更')
       const oldBill = await db.bills.get(row.id)
+      if (oldBill) await invalidateEntryStats([oldBill.categoryId])
       if (oldBill && deletePaymentBill && !entries.length) {
         await db.bills.delete(row.id)
         await applyDayStats([oldBill], [])
@@ -1237,13 +1311,13 @@ async function managePayments(target: Subscription, entries: {
           categoryId: item.categoryId, itemId: item.itemId, note: item.name, createdAt: new Date().toISOString() }
         await applyDayStats([], [bill])
       }
+      await invalidateEntryStats([bill.categoryId])
       await db.bills.put({ ...bill, subscriptionId: item.id, source: 'subscription' as const })
       await db.renewals.add({ id: bill.id, subscriptionId: item.id, dueDate, paidDate: bill.date,
         amountFen: bill.amountFen, originalSource: bill.source === 'subscription' ? undefined : bill.source })
       count++
       if (current) await advanceCycle(item)
     }
-    notifyMutation()
   })
 }
 
@@ -1252,7 +1326,7 @@ async function confirmRenewal(selected: Subscription, amountFen: number, paidDat
   const today = localDate()
   if (!validDate(paidDate) || paidDate > today) throw new Error('请选择今天或之前的扣款日期')
   if (!allowEarly && selected.nextRenewalDate > today) throw new Error('该周期还未到扣款日期')
-  return db.transaction('rw', [db.subscriptions, db.bills, db.dailyStats, db.renewals, db.categories, db.images], async () => {
+  return db.transaction('rw', [...entryStores, db.subscriptions, db.bills, db.dailyStats, db.renewals, db.categories, db.images], async () => {
     await storeImage(entry?.imageId)
     const current = await db.subscriptions.get(selected.id)
     if (!current || current.status !== 'active') throw new Error('请先将契约设为使用中')
@@ -1271,8 +1345,8 @@ async function confirmRenewal(selected: Subscription, amountFen: number, paidDat
     await db.renewals.add({ id: bill.id, subscriptionId: current.id, dueDate, paidDate, amountFen })
     await db.bills.add(bill)
     await applyDayStats([], [bill])
+    await appendEntryStats(bill)
     await advanceCycle(current, following)
-    notifyMutation()
     return bill
   })
 }
@@ -1340,10 +1414,9 @@ async function deleteBudget(budgetId: string, fromMonth?: string, onlyMonth = fa
 }
 
 async function clearBookData() {
-  const clearTables = [db.bills, db.gear, db.budgets, db.subscriptions, db.renewals, db.templates]
+  const clearTables = [...entryStores, db.bills, db.gear, db.budgets, db.subscriptions, db.renewals, db.templates]
   await db.transaction('rw', [...clearTables, db.dailyStats, db.undo, db.images], async () => {
     await Promise.all([...clearTables, db.dailyStats, db.undo, db.images].map(table => table.clear()))
-    notifyMutation()
   })
 }
 
@@ -1406,7 +1479,7 @@ async function moveTemplate(templateId: string, step: number) {
 
 async function importBills(rows: BillImport[]) {
   if (!rows.length) throw new Error('请选择要导入的账单')
-  return db.transaction('rw', db.bills, db.dailyStats, db.categories, async () => {
+  return db.transaction('rw', [...entryStores, db.bills, db.dailyStats, db.categories], async () => {
     const [existing, categories] = await Promise.all([db.bills.toArray(), db.categories.toArray()])
     const byId = new Map(categories.map(row => [row.id, row]))
     const byName = new Set(categories.map(row => csvCategoryKey(row.type, row.name)))
@@ -1446,7 +1519,8 @@ async function importBills(rows: BillImport[]) {
     await db.categories.bulkAdd([...additions.values()])
     await db.bills.bulkAdd(bills)
     await applyDayStats([], bills)
-    notifyMutation()
+    const affected = new Set(bills.map(row => row.categoryId))
+    await buildEntryStats([...existing.filter(row => affected.has(row.categoryId)), ...bills])
     return bills.length
   })
 }
@@ -1467,8 +1541,8 @@ async function backupFiles() {
 }
 
 async function restoreBackup(data: Snapshot, images = new Map<string, Blob>()) {
-  await db.transaction('rw', [...tables, db.dailyStats, db.undo, db.images], async () => {
-    await Promise.all([...tables, db.dailyStats, db.undo, db.images].map(table => table.clear()))
+  await db.transaction('rw', [...tables, ...entryStores, db.dailyStats, db.undo, db.images], async () => {
+    await Promise.all([...tables, ...entryStores, db.dailyStats, db.undo, db.images].map(table => table.clear()))
     for (const imageId of referencedImages(data)) {
       const blob = images.get(imageId)
       if (!blob) throw new Error('备份缺少图片')
@@ -1477,10 +1551,10 @@ async function restoreBackup(data: Snapshot, images = new Map<string, Blob>()) {
     for (const key of ledgerTables) {
       await db.table(key).bulkAdd(data[key])
     }
+    await buildEntryStats(data.bills)
     const stats = buildDayStats(data.bills)
     if (stats.length) await db.dailyStats.bulkAdd(stats)
     await db.settings.add({ id: 'app', ...data.settings })
-    notifyMutation()
   })
 }
 
@@ -1495,24 +1569,39 @@ async function rememberSearch(value: string) {
 }
 
 function subscribeChanges(listener: () => void) {
-  changeListeners.add(listener)
-  return () => { changeListeners.delete(listener) }
+  // 仅监听账单事务，覆盖其他标签页写入，不因推荐汇总本身的读写触发搜索。
+  const prefix = 'idb://' + db.name + '/bills/'
+  const onChange = (parts: ObservabilitySet) => {
+    if (Object.keys(parts).some(key => key.startsWith(prefix))) listener()
+  }
+  Dexie.on.storagemutated.subscribe(onChange)
+  return () => Dexie.on.storagemutated.unsubscribe(onChange)
 }
 
 export const repository = {
   observe: (next: (data: Snapshot) => void, error: (cause: unknown) => void) =>
     liveQuery(querySnapshot).subscribe({ next, error }),
-  observeCore: (next: (data: BookData) => void, error: (cause: unknown) => void) =>
-    liveQuery(queryCore).subscribe({ next, error }),
+  prepare: () => db.open(),
+  observeLedger: (next: (data: LedgerData) => void, error: (cause: unknown) => void, homeDate?: string) =>
+    liveQuery(() => queryLedger(homeDate)).subscribe({ next, error }),
+  observeLinks: (next: (data: LinkedData) => void, error: (cause: unknown) => void, full = true) =>
+    liveQuery(() => queryLinks(full)).subscribe({ next, error }),
   observeBillsInRange: (start: string, end: string, next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
     liveQuery(() => readBillsInRange(start, end)).subscribe({ next, error }),
   observeBillsByCategory: (categoryId: string, start: string, end: string, next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
     liveQuery(() => readBillsByCategory(categoryId, start, end)).subscribe({ next, error }),
   observeBillsByIds: (ids: readonly string[], next: (bills: Bill[]) => void, error: (cause: unknown) => void) =>
     liveQuery(() => readBillsByIds(ids)).subscribe({ next, error }),
+  observeLatestCategoryDate: (categoryId: string, today: string, next: (date?: string) => void) =>
+    liveQuery(async () => {
+      const last = await db.bills.where('[categoryId+date]').between([categoryId, ''], [categoryId, today], true, true).last()
+      return last?.date
+    }).subscribe({ next, error: () => next() }),
+  observeTemplateUsage: (next: (usage: TemplateUsage) => void, error: (cause: unknown) => void) =>
+    liveQuery(readTemplateUsage).subscribe({ next, error }),
   observeUndo: (next: (change: BillUndoInfo | undefined) => void, error: (cause: unknown) => void) =>
     liveQuery(readBillUndo).subscribe({ next, error }),
-  readBillsInRange, readBillsByCategory, readBillsByCategories, readBillsByIds, readTemplateUsage, readCategoryNoteSummary, countItemBills, scanBillsReverse,
+  readBillsInRange, readBillsByAmount, readBillsByCategory, readBillsByCategories, readBillsByIds, readTemplateUsage, readCategoryNoteSummary, readAmountSummary, countItemBills, scanBillsReverse,
   subscribeChanges,
   readSnapshot, backupFiles, restoreBackup, rememberSearch, clearBookData,
   importBills, saveSuggestionsEnabled, saveReminder, dismissReminder, setQuickAmount,

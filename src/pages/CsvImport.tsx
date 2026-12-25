@@ -5,7 +5,8 @@ import type { CsvCategory, CsvCategoryChoice, CsvMapping, CsvSource } from '../d
 import { compactMoney } from '../data/format'
 import { billTypeLabels } from '../data/model'
 import type { Bill, BookData } from '../data/model'
-import { Select, SubHeader, useAction } from '../ui/controls'
+import { SubHeader, useAction } from '../ui/controls'
+import { Select } from '../ui/OptionPicker'
 import { Icon } from '../ui/icons'
 import { useRepository } from '../ui/RepositoryProvider'
 

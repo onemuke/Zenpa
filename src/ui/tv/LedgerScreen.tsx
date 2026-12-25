@@ -1,5 +1,5 @@
 import { m, type MotionValue } from 'motion/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { monthLabel } from '../../data/format'
 import type { LedgerHeadline } from '../../data/ledger-news'
 import type { Bill } from '../../data/model'
@@ -19,7 +19,8 @@ function savedChannelId() {
   return defaultTvChannelId
 }
 
-type Tuning = { step: 1 | -1; phase: 'enter' | 'leave' | 'resume' | 'tune' }
+type Tuning = { step: 1 | -1; phase: 'enter' | 'leave' | 'tune' }
+const ReceiptView = findTvChannel(4).View
 
 export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, totals, chart, highlight, privacy = false, scan, demo,
   headlines = [], reminderCount = 0, children }: {
@@ -41,17 +42,20 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
   const [channelId, setChannelId] = useState(() => demo ? defaultTvChannelId : savedChannelId())
   const [tuning, setTuning] = useState<Tuning>()
   const change = reduced ? undefined : tuning
-  // 先记住目标频道，再收纸。连续滑动从目标继续，不等上一次动画播完。
-  const channel = findTvChannel(change?.phase === 'leave' ? 4 : channelId)
+  const channel = findTvChannel(channelId)
   const ChannelView = channel.View
   const current = month === currentMonth
   const receipt = channel.id === 4
+  const leaving = change?.phase === 'leave'
+  useEffect(() => {
+    if (reduced) setTuning(undefined)
+  }, [reduced])
   const fullMonth = monthLabel(month)
   const showYear = month.slice(0, 4) !== currentMonth.slice(0, 4)
-  const monthControl = <button type="button" className={receipt ? 'ledger-month zenpa-caption' : 'ledger-month'}
-    data-year={receipt && showYear || undefined} aria-label={demo ? '切换示例月份' : '选择月份，当前 ' + fullMonth}
+  const monthControl = (caption: boolean) => <button type="button" className={caption ? 'ledger-month zenpa-caption' : 'ledger-month'}
+    data-year={caption && showYear || undefined} aria-label={demo ? '切换示例月份' : '选择月份，当前 ' + fullMonth}
     aria-haspopup={demo ? undefined : 'dialog'} onClick={openMonth}>
-    {receipt ? <>{showYear ? fullMonth : Number(month.slice(5)) + '月'}支出<Icon name="caret-down" size={13} /></> :
+    {caption ? <>{showYear ? fullMonth : Number(month.slice(5)) + '月'}支出<Icon name="caret-down" size={13} /></> :
       <span className="ledger-month-pill"><span>{fullMonth}</span><Icon name="caret-down" size={11} /></span>}
   </button>
   const currentControl = !current && returnToCurrent &&
@@ -81,6 +85,10 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
     if (swiped.current) screen.parentElement?.style.removeProperty('--zenpa-look')
   }
 
+  const viewProps = {
+    month, current, totals, chart, currentControl, switchChannel: () => stepChannel(),
+    headlines, reminderCount, highlight, privacy, reduced,
+  }
   return <div className="ledger-screen" data-channel={channel.id} data-switch={change?.phase} data-step={change?.step}
     onPointerDown={event => {
       if (!event.isPrimary) return
@@ -122,31 +130,33 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
       stepChannel(dx < 0 ? 1 : -1)
     }}
     onClickCapture={event => { if (event.detail && swiped.current) event.stopPropagation() }}>
-    {!receipt && <div className="ledger-screen-head">
-      <div className="ledger-deck-channel">
-        {monthControl}
-        {currentControl}
+    {!receipt && <>
+      <div className="ledger-screen-head">
+        <div className="ledger-deck-channel">
+          {monthControl(false)}
+          {currentControl}
+        </div>
+        <span className="ledger-tuner" aria-hidden="true" />
+        <button type="button" className="ledger-osd-meta" onClick={() => stepChannel(1)}
+          aria-label={`切换频道，当前 ${channel.code}`}>
+          <span className="ledger-osd-ch">{channel.code}</span>
+          <span className="ledger-osd-bars" />
+        </button>
       </div>
-      <span className="ledger-tuner" aria-hidden="true" />
-      <button type="button" className="ledger-osd-meta" onClick={() => stepChannel(1)}
-        aria-label={`切换频道，当前 ${channel.code}`}>
-        <span className="ledger-osd-ch">{channel.code}</span>
-        <span className="ledger-osd-bars" />
-      </button>
+      <ChannelView {...viewProps} monthControl={null}>
+        {children || (headlines.length > 0 && <NewsStrip key={month} headlines={headlines.map(item => item.text)} />)}
+      </ChannelView>
+    </>}
+    {/* 收纸期间在下层挂载目标频道，雪花淡出无需等待 React 再提交一帧。 */}
+    {(receipt || leaving) && <div className="zenpa-unit">
+      <ReceiptView {...viewProps} monthControl={monthControl(true)}>{children}</ReceiptView>
     </div>}
-    <ChannelView month={month} current={current} totals={totals} chart={chart}
-      monthControl={monthControl} currentControl={currentControl} switchChannel={() => stepChannel()}
-      headlines={headlines} reminderCount={reminderCount}
-      highlight={highlight} privacy={privacy} reduced={reduced}>
-      {children || (!receipt && headlines.length > 0 && <NewsStrip key={month} headlines={headlines.map(item => item.text)} />)}
-    </ChannelView>
     {change && <span key={channelId + change.phase} className="ledger-channel-static" aria-hidden="true"
       onAnimationEnd={event => {
-        if (event.animationName !== 'ledger-switch') return
-        setTuning(change.phase === 'leave' ? { ...change, phase: 'resume' } : undefined)
-      }} />}
+        if (event.animationName === 'ledger-switch' || event.animationName === 'ledger-switch-out') setTuning(undefined)
+      }}><i /></span>}
     <span className="ledger-screen-glare" aria-hidden="true" />
     <span className="ledger-screen-scanlines" aria-hidden="true" />
-    <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month} aria-hidden="true" />
+    <m.span style={{ opacity: scan }} className="ledger-screen-static" key={month + channel.id} aria-hidden="true" />
   </div>
 }
