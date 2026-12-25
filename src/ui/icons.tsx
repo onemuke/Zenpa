@@ -134,20 +134,14 @@ export function FeatureIcon({ name, size = 20, glyph = false }: { name: keyof ty
   return <Icon name={features[name]} size={size} />
 }
 
-export function preloadCategoryIcons(categories: readonly Category[]) {
-  if (!window.requestIdleCallback) return
-  const pending = [...new Set(categories.filter(row => !row.disabled)
-    .map(row => customIcon(resolveIcon(row, categoryIconFallback(row.type)).id)))]
-  let idle = window.requestIdleCallback(next)
-  function next() {
-    for (const url of pending.splice(0, 3)) {
-      const image = new Image()
-      image.src = url
-      void image.decode().catch(() => {})
-    }
-    if (pending.length) idle = window.requestIdleCallback(next)
-  }
-  return () => window.cancelIdleCallback(idle)
+export function categoryIconPreloads(categories: readonly Category[]) {
+  const urls = categories.filter(row => !row.disabled)
+    .map(row => customIcon(resolveIcon(row, categoryIconFallback(row.type)).id))
+  return [...new Set(urls)].filter(Boolean).map(url => () => {
+    const image = new Image()
+    image.src = url
+    return image.decode()
+  })
 }
 
 export function RecordIcon({ name, size = 20 }: { name?: string; size?: number; active?: boolean }) {

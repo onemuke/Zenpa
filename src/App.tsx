@@ -1,7 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { FeatureIcon, Icon, preloadCategoryIcons } from './ui/icons'
+import { categoryIconPreloads, FeatureIcon, Icon } from './ui/icons'
 import { Activity, type CSSProperties, lazy, memo, type ReactNode, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
@@ -20,6 +20,7 @@ import type { Bill, BookData, Template } from './data/model'
 import { repository, type LedgerData, type LinkedData } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
+import { scheduleInitialSync, schedulePreloads } from './native/startup-work'
 import { preloadFeedback, triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
@@ -187,28 +188,13 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   useEffect(() => {
     if (ready && !startupActive && Capacitor.getPlatform() === 'android') return preloadFeedback()
   }, [ready, startupActive])
-  // 开屏只等明细。退场后每次空闲加载一个分页模块，首次进入时才挂载。
-  useEffect(() => {
-    if (!ready || startupActive || !window.requestIdleCallback) return
-    const queue = Capacitor.getPlatform() === 'android'
-      ? [loadEditor, loadSubscriptions, loadGear, loadProfile] : [loadEditor]
-    let cancelled = false
-    let idle = window.requestIdleCallback(next)
-    async function next() {
-      const load = queue.shift()
-      if (!load || cancelled) return
-      try { await load() } catch { /* 用户打开页面时仍由 lazy 发起加载 */ }
-      if (!cancelled && queue.length) idle = window.requestIdleCallback(next)
-    }
-    return () => {
-      cancelled = true
-      window.cancelIdleCallback(idle)
-    }
-  }, [ready, startupActive])
   const categories = data?.categories
   useEffect(() => {
-    if (!categories || !ready || startupActive || Capacitor.getPlatform() !== 'android') return
-    return preloadCategoryIcons(categories)
+    if (!categories || !ready || startupActive) return
+    const background = Capacitor.getPlatform() === 'android'
+      ? [loadSubscriptions, loadGear, loadProfile, ...categoryIconPreloads(categories)]
+      : []
+    return schedulePreloads(loadEditor, background)
   }, [categories, ready, startupActive])
 
   const activeMonth = monthBillsState?.month ?? month
@@ -308,8 +294,16 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
 
   const privacy = usePrivacyMode()
   const dayStats = data?.dayStats
+  const widgetStarted = useRef(false)
   useEffect(() => {
-    if (dayStats && !startupActive) syncMonthWidget(dayStats, privacy)
+    if (!dayStats || startupActive || Capacitor.getPlatform() !== 'android') return
+    const sync = () => {
+      widgetStarted.current = true
+      syncMonthWidget(dayStats, privacy)
+    }
+    // 开启隐私模式时立即遮住桌面金额。
+    if (widgetStarted.current || privacy) sync()
+    else return scheduleInitialSync(200, sync)
   }, [dayStats, today, startupActive, privacy])
 
   useEffect(() => {
@@ -331,21 +325,27 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
 
   const subscriptions = links?.subscriptions
   const settings = data?.settings
-  const plan = useMemo(() => Capacitor.isNativePlatform() && settings && subscriptions && dayStats ? notificationPlan({ settings, subscriptions, dayStats }, today) : undefined,
-    [settings, subscriptions, dayStats, today])
+  const notificationsStarted = useRef(false)
   useEffect(() => {
-    if (!plan || startupActive || !Capacitor.isNativePlatform()) return
-    const sync = () => {
-      if (!document.hidden) syncZenpaNotifications(plan, true)
+    if (startupActive || !Capacitor.isNativePlatform() || !settings || !subscriptions || !dayStats) return
+    const sync = (force = false) => {
+      notificationsStarted.current = true
+      syncZenpaNotifications(notificationPlan({ settings, subscriptions, dayStats }, today), force)
     }
-    syncZenpaNotifications(plan)
-    document.addEventListener('visibilitychange', sync)
-    window.addEventListener(notificationPermissionEvent, sync)
+    const cancel = notificationsStarted.current ? sync() : scheduleInitialSync(350, sync)
+    const refresh = () => {
+      if (document.hidden) return
+      cancel?.()
+      sync(true)
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener(notificationPermissionEvent, refresh)
     return () => {
-      document.removeEventListener('visibilitychange', sync)
-      window.removeEventListener(notificationPermissionEvent, sync)
+      cancel?.()
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener(notificationPermissionEvent, refresh)
     }
-  }, [plan, startupActive])
+  }, [settings, subscriptions, dayStats, today, startupActive])
 
   const reminder = useMemo(() => reminderSettings && dayStats && dailyReminder(reminderSettings, dayStats, now), [reminderSettings, dayStats, now])
   const monthlyReminders = useMemo(() => reminderSettings ? dueMonthlyReminders(reminderSettings, now) : [], [reminderSettings, now])
