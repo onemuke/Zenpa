@@ -132,8 +132,10 @@ export const LedgerDays = memo(function LedgerDays({ skipEntrance, emptyDate, re
     }
   }, [shouldWindow])
 
-  const minY = viewport.top - viewport.containerTop - overscanPx
-  const maxY = viewport.top - viewport.containerTop + viewport.height + overscanPx
+  // 开屏覆盖期间不能滚动，先准备首屏，揭幕后再恢复完整的滚动缓冲区。
+  const overscan = skipEntrance ? 2 * rowHeight : overscanPx
+  const minY = viewport.top - viewport.containerTop - overscan
+  const maxY = viewport.top - viewport.containerTop + viewport.height + overscan
   let offset = 0
   return <div ref={containerRef} className="ledger-days" aria-label="流水明细">
     {days.map(({ date, records, heights }) => {

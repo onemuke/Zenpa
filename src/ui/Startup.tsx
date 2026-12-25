@@ -9,7 +9,9 @@ const letters = 'M0 0H103V22L52 75H103V100H0V78L52 25H0Z ' +
   'M332 0H420L436 15V52L419 68H366V100H332Z M366 22V46H402V22Z ' +
   'M422 100L460 0H509L550 100H512L506 82H464L458 100Z M473 60H497L485 24Z'
 
-export function Startup({ ready, completeIntro, finish }: { ready: boolean; completeIntro: () => void; finish: () => void }) {
+export function Startup({ ready, prepareSummary, completeIntro, finish }: {
+  ready: boolean; prepareSummary: () => void; completeIntro: () => void; finish: () => void
+}) {
   const [canExit, setCanExit] = useState(false)
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -26,6 +28,7 @@ export function Startup({ ready, completeIntro, finish }: { ready: boolean; comp
   }, [ready, canExit, finish])
   return <div className="startup startup-playing" data-exiting={ready && canExit || undefined} aria-hidden="true">
     <div className="startup-curtain" onAnimationEnd={event => {
+      if (event.animationName === 'startup-feed') prepareSummary()
       if (event.animationName === 'startup-exit') finish()
     }}>
       <div className="startup-mask">

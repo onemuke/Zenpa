@@ -176,6 +176,19 @@ function prepareAudio() {
   return synth
 }
 
+// Android 首次创建音频上下文可能阻塞点击。在首页空闲时静默准备，解锁仍交给用户手势。
+export function preloadFeedback() {
+  if (!window.requestIdleCallback || !window.AudioContext || !soundEnabled()) return
+  const idle = window.requestIdleCallback(() => {
+    if (document.hidden || !soundEnabled() || synth) return
+    try {
+      const { context } = prepareAudio()
+      if (context.state === 'running') void context.suspend().catch(() => {})
+    } catch { /* WebView 要求手势时，由首次交互重新初始化。 */ }
+  })
+  return () => window.cancelIdleCallback(idle)
+}
+
 export async function warmFeedback() {
   if (!soundEnabled() || !window.AudioContext || navigator.userActivation?.isActive === false) return
   try {

@@ -63,8 +63,9 @@ export function NewsStrip({ headlines }: { headlines: string[] }) {
     const element = track.current
     if (!element || !rolling) return
     let lastWidth = 0
-    const measure = () => {
-      const width = element.offsetWidth / 2
+    // 首次尺寸也由浏览器布局后回报，避免首页挂载期间同步测量整页。
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.borderBoxSize[0].inlineSize) / 2
       if (width <= 0) {
         lastWidth = 0
         delete element.dataset.ready
@@ -76,9 +77,7 @@ export function NewsStrip({ headlines }: { headlines: string[] }) {
       // 按实际宽度配速，长短快讯都以每秒 22 像素匀速滚动。
       element.style.setProperty('--news-duration', width / 22 + 's')
       element.dataset.ready = ''
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [signature, rolling])

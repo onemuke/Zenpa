@@ -50,14 +50,14 @@ function DeckAntennas() {
   </span>
 }
 
-export function Ledger({ coldStart, data, bills: monthBills, month, today, onMonth, newBill, editBill, openTips, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
+export function Ledger({ coldStart, deferBills, data, bills: monthBills, month, today, onMonth, newBill, editBill, openTips, shortcut, search, reminders, recordReminder, skipReminder, dailyPrompt, showReminders, actions, chart, highlight }: {
   data: BookData; bills: Bill[]; month: string; today: string; onMonth: (value: string) => void; newBill: (date?: string) => void
   editBill: (bill: Bill) => void; openTips: () => void; shortcut: (value: typeof shortcuts[number]['id'], label: string, button: HTMLButtonElement) => void
   actions: LedgerActions; chart: (type: Bill['type']) => void
   highlight?: { id: string; sequence: number; totals: Bill['type'][] }
   search: () => void; reminders: DueReminder[]; skipReminder: (row: DueReminder) => void; recordReminder: (row: DueReminder) => void
   dailyPrompt: ReturnType<typeof dailyReminder>
-  coldStart: boolean
+  coldStart: boolean; deferBills: boolean
   showReminders?: boolean
 }) {
   const page = useRef<HTMLDivElement>(null)
@@ -148,7 +148,7 @@ export function Ledger({ coldStart, data, bills: monthBills, month, today, onMon
         </div>
       </section>
     </header>
-    {monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
+    {deferBills ? null : monthBills.length ? <LedgerDays skipEntrance={coldStart} key={month} bills={monthBills} data={data} today={today} editBill={editBill} actions={actions} highlightId={highlight?.id} />
     : <div className="ledger-empty-wrap">
       <section className="ledger-empty-card">
         <Empty art="ledger" size={108} action={{ label: '点小电视记一笔', run: newBill }} title="本月还没有账单">

@@ -20,7 +20,7 @@ import type { Bill, BookData, Template } from './data/model'
 import { repository, type LedgerData, type LinkedData } from './data/repository'
 import { attentionNeeded } from './data/subscriptions'
 import { handleBack } from './native/back-stack'
-import { triggerFeedback } from './native/feedback'
+import { preloadFeedback, triggerFeedback } from './native/feedback'
 import { monthWidget, syncMonthWidget, type LaunchMode, type WidgetAction } from './native/month-widget'
 import { notificationPermissionEvent, notificationPlan, syncZenpaNotifications } from './native/notifications'
 import { skipStartupEnabled, usePrivacyMode } from './native/preferences'
@@ -61,10 +61,15 @@ type Shortcut = 'budgets' | 'calendar' | 'statements' | 'statistics'
 type MainTab = typeof destinations[number]['id']
 type Page = MainTab | Shortcut | 'allContracts' | 'tips'
 type Launch = { icon: Shortcut; label: string; color: string; x: number; y: number }
+type Navigation = { target: Page; section?: ProfileSection; reminders: boolean; launch?: Launch }
 type EditorSelection = { bill?: Bill; date?: string; preset?: BillEditorPreset }
 const exitBackWindow = 2000
 const mainTabIds = new Set<string>(destinations.map(tab => tab.id))
 const isMainTab = (page: Page): page is MainTab => mainTabIds.has(page)
+const needsHistory = (page: Page) => page === 'subscriptions' || page === 'allContracts'
+  || page === 'statements' || page === 'statistics' || page === 'profile'
+const needsLinks = (page: Page, section?: ProfileSection) => page === 'subscriptions' || page === 'allContracts'
+  || page === 'gear' || !!section
 
 // 休眠期间解除事件、计时器和数据库订阅，保留各页筛选、滚动与选择状态。
 const TabSlot = memo(function TabSlot({ active, children }: { active: boolean; children: ReactNode }) {
@@ -108,8 +113,11 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', finish)
   }, [mode, finished, reduced, finish])
   const startupPlaying = mode === 'cold' && !finished && !reduced
+  // 利用开屏的两个自然节点分批挂载首页，慢设备仍等流水绘制后才揭幕。
+  const [summaryReady, setSummaryReady] = useState(false)
   const [introDone, setIntroDone] = useState(false)
-  const completeIntro = useCallback(() => setIntroDone(true), [])
+  const prepareSummary = useCallback(() => startTransition(() => setSummaryReady(true)), [])
+  const completeIntro = useCallback(() => startTransition(() => setIntroDone(true)), [])
   const [ledgerPainted, setLedgerPainted] = useState(false)
   const onLedgerMount = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
@@ -120,13 +128,17 @@ export default function App() {
     return () => cancelAnimationFrame(frame)
   }, [])
   return <>
-    {mode && <BookApp deferHome={startupPlaying && !introDone} mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying && !ledgerPainted ? onLedgerMount : undefined} finish={finish} />}
+    {mode && <BookApp deferHome={startupPlaying && !summaryReady && !introDone} deferBills={startupPlaying && !introDone}
+      mode={mode} startupActive={startupPlaying} ledgerRef={startupPlaying && introDone && !ledgerPainted ? onLedgerMount : undefined} finish={finish} />}
     {!mode && <div className="startup" aria-hidden="true" />}
-    {startupPlaying && <Startup completeIntro={completeIntro} ready={ledgerPainted} finish={finish} />}
+    {startupPlaying && <Startup prepareSummary={prepareSummary} completeIntro={completeIntro} ready={ledgerPainted} finish={finish} />}
   </>
 }
 
-function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferHome: boolean; mode?: LaunchMode; startupActive: boolean; ledgerRef?: React.Ref<HTMLDivElement>; finish: () => void }) {
+function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish }: {
+  deferHome: boolean; deferBills: boolean; mode: LaunchMode; startupActive: boolean
+  ledgerRef?: React.Ref<HTMLDivElement>; finish: () => void
+}) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [clock, setClock] = useState(() => Math.floor(Date.now() / 60_000))
   const now = useMemo(() => new Date(clock * 60_000), [clock])
@@ -136,6 +148,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   const data = useMemo<BookData | undefined>(() => base && { ...base, ...(links ?? pendingLinks) }, [base, links])
   const [readError, setReadError] = useState('')
   const [page, setPage] = useState<Page>('ledger')
+  const [pendingPage, setPendingPage] = useState<Navigation>()
   const [mountedTabs, setMountedTabs] = useState<ReadonlySet<MainTab>>(() => new Set<MainTab>(['ledger']))
   const [tabAnimated, setTabAnimated] = useState(false)
   const [profile, setProfile] = useState<ProfileSection>()
@@ -171,6 +184,9 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
   const autoCheckedUpdate = useRef(false)
   const ready = !deferHome && !!data && monthBillsState !== undefined
+  useEffect(() => {
+    if (ready && !startupActive && Capacitor.getPlatform() === 'android') return preloadFeedback()
+  }, [ready, startupActive])
   // 开屏只等明细。退场后每次空闲加载一个分页模块，首次进入时才挂载。
   useEffect(() => {
     if (!ready || startupActive || !window.requestIdleCallback) return
@@ -208,21 +224,20 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
 
   // 首次用到历史或关联详情才扩大查询范围。保留已加载的范围，避免来回切页时重复读取。
   const otherMonth = month !== today.slice(0, 7)
-  const contractsPage = page === 'subscriptions' || page === 'allContracts'
-  const fullHistory = !!base?.fullHistory || otherMonth || searchOpen || contractsPage
-    || page === 'statements' || page === 'statistics' || page === 'profile'
+  const fullHistory = !!base?.fullHistory || otherMonth || searchOpen || (!!pendingPage && needsHistory(pendingPage.target))
   const homeDate = fullHistory ? undefined : today
   useEffect(() => {
-    const live = repository.observeLedger(rows => setBase({ ...rows, fullHistory: !homeDate }),
+    // 扩大查询范围后可能首次挂载懒加载页面，让数据与页面在同一过渡中提交。
+    const live = repository.observeLedger(rows => startTransition(() => setBase({ ...rows, fullHistory: !homeDate })),
       cause => setReadError(errorText(cause)), homeDate)
     return () => live.unsubscribe()
   }, [homeDate])
   // 首页先提交收支与流水。正常开屏期间提前补齐关联数据，其他入口不等待开屏。
-  const loadLinks = !!base && (startupActive || !!monthBillsState || !!editor || page !== 'ledger')
-  const fullLinks = !!links?.fullLinks || contractsPage || page === 'gear' || !!profile || !!editor
+  const loadLinks = !!base && (startupActive || !!monthBillsState || !!editor || !!pendingPage || page !== 'ledger')
+  const fullLinks = !!links?.fullLinks || !!editor || (!!pendingPage && needsLinks(pendingPage.target, pendingPage.section))
   useEffect(() => {
     if (!loadLinks) return
-    const live = repository.observeLinks(rows => setLinks({ ...rows, fullLinks }),
+    const live = repository.observeLinks(rows => startTransition(() => setLinks({ ...rows, fullLinks })),
       cause => setReadError(errorText(cause)), fullLinks)
     return () => live.unsubscribe()
   }, [loadLinks, fullLinks])
@@ -358,8 +373,17 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
     [subscriptions, renewals, today])
   const templates = useMemo(() => templateOpen && data ? entryTemplates(data, usage) : [], [templateOpen, data, usage])
 
-  const navigate = useEventCallback((target: Page, section?: ProfileSection, reminders = false, launch?: Launch) => {
+  const pageReady = useCallback((target: Page, section?: ProfileSection) =>
+    (!needsHistory(target) || base?.fullHistory) && (!needsLinks(target, section) || links?.fullLinks),
+  [base?.fullHistory, links?.fullLinks])
+  const navigate = useEventCallback((target: Page, section?: ProfileSection, reminders: boolean = false, launch?: Launch) => {
     clearExitHint()
+    // 首次切页时保留原画面，数据就绪后再同时切换内容、导航和扫屏动画。
+    if (!pageReady(target, section)) {
+      setPendingPage({ target, section, reminders, launch })
+      return
+    }
+    setPendingPage(undefined)
     if (page === 'ledger' && target !== 'ledger') ledgerScroll.current = window.scrollY
     if (target === 'ledger' && (page === 'calendar' || page === 'budgets') && month > today.slice(0, 7)) {
       selectMonth(today.slice(0, 7))
@@ -390,6 +414,12 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
     })
   })
 
+  useEffect(() => {
+    if (!pendingPage) return
+    const { target, section, reminders, launch } = pendingPage
+    if (pageReady(target, section)) navigate(target, section, reminders, launch)
+  }, [pendingPage, pageReady, navigate])
+
   function clearExitHint() {
     if (!exitBackUntil.current) return
     exitBackUntil.current = 0
@@ -399,6 +429,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   const returnFromBudget = () => navigate(profileBudgetMonth ? 'profile' : 'ledger')
 
   const onNativeBack = useEffectEvent(() => {
+    if (pendingPage) { setPendingPage(undefined); return }
     if (handleBack()) { clearExitHint(); return }
     if (page === 'profile' && profile) { navigate('profile', profile === 'import' ? 'backup' : undefined); return }
     if (page === 'budgets') { returnFromBudget(); return }
@@ -437,6 +468,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
 
   const openEditor = useEventCallback((selection: EditorSelection = {}) => {
     clearExitHint()
+    setPendingPage(undefined)
     setEditor({ ...selection, session: ++editorSequence.current })
   })
 
@@ -551,6 +583,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
     return <button type="button" key={id} data-tab={id} aria-current={active ? 'page' : undefined}
       aria-label={hasNotices ? `${label}，${notices} 项提醒` : undefined}
       onClick={() => {
+        if (active && pendingPage) { setPendingPage(undefined); return }
         if (active && id === 'ledger') {
           if (window.scrollY > 1) {
             ledgerScroll.current = 0
@@ -615,7 +648,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
   const showReminders = page === 'ledger'
   const ledgerActive = isMainView && page === 'ledger'
   const ledger = useMemo(() => data && monthBillsState && (
-    <Ledger coldStart={startupActive} key={ledgerSession} data={data} bills={monthBills} month={activeMonth} today={today} onMonth={browseMonth}
+    <Ledger coldStart={startupActive} deferBills={deferBills} key={ledgerSession} data={data} bills={monthBills} month={activeMonth} today={today} onMonth={browseMonth}
       search={() => { clearExitHint(); setSearchOpen(true) }} newBill={date => openEditor({ date })} editBill={editBill}
       openTips={openTips}
       chart={type => { setChart({ type, month: activeMonth }); navigate('statistics') }} highlight={highlight}
@@ -627,7 +660,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
         const color = getComputedStyle(button).getPropertyValue('--key-light')
         navigate(target, undefined, false, { icon: target, label, color, x: left + width / 2, y: top + height / 2 })
       }} />
-  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, openTips, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, startupActive])
+  ), [data, monthBillsState, ledgerSession, monthBills, activeMonth, today, browseMonth, openEditor, editBill, openTips, navigate, highlight, ledgerActions, monthlyReminders, recordReminder, reminder, showReminders, startupActive, deferBills])
   const currentMonthBills = activeMonth === today.slice(0, 7) ? monthBills : undefined
 
   return (
@@ -645,7 +678,7 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={ledgerActive}>{ledger}</TabSlot>
               </div>}
-              {links?.fullLinks && base?.fullHistory && (mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
+              {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'subscriptions')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'subscriptions'}>
@@ -653,14 +686,14 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
                     recorded={recorded} editBill={editBill} />
                 </TabSlot>
               </div>}
-              {links?.fullLinks && (mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
+              {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'gear'}>
                   <Gear visible={isMainView && page === 'gear'} data={data} today={today} notify={notify} editBill={editBill} />
                 </TabSlot>
               </div>}
-              {base?.fullHistory && (mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
+              {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'profile'}>
@@ -671,18 +704,18 @@ function BookApp({ mode, deferHome, startupActive, ledgerRef, finish }: { deferH
               {!isMainView && <m.div className="page-content" key={subpageKey}
                 custom={pageDirection} variants={reduced ? undefined : pageMotion}
                 initial="enter" animate="open">
-                {links?.fullLinks && base?.fullHistory && page === 'allContracts' && <Subscriptions all data={data} today={today} navigate={navigate}
+                {page === 'allContracts' && <Subscriptions all data={data} today={today} navigate={navigate}
                   notify={notify} recorded={recorded} editBill={editBill} />}
-                {base?.fullHistory && page === 'statements' && <Statements dayStats={data.dayStats} today={today} month={activeMonth} back={openLedger}
+                {page === 'statements' && <Statements dayStats={data.dayStats} today={today} month={activeMonth} back={openLedger}
                   openMonth={value => { browseMonth(value); navigate('ledger') }} />}
                 {page === 'calendar' && <Calendar due={monthlyReminders} notify={notify} data={data} bills={monthBills} month={activeMonth} today={today} selected={calendarDate} onSelect={setCalendarDate} recordReminder={recordReminder} skipReminder={setSkipping}
                   onMonth={browseMonth} back={openLedger} actions={ledgerActions} highlightId={highlight?.id} editBill={editBill} />}
                 {page === 'budgets' && <Budgets data={data} bills={profileBudgetMonth ? undefined : monthBills} today={today} month={profileBudgetMonth ?? activeMonth}
                   onMonth={browseMonth} back={returnFromBudget} notify={notify} editBill={editBill} />}
-                {base?.fullHistory && page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month: activeMonth, type: 'expense' }}
+                {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month: activeMonth, type: 'expense' }}
                   back={openLedger} editBill={editBill} />}
                 {page === 'tips' && <Tips back={openLedger} backLabel="明细" onRecord={() => { openLedger(); openEditor({ date: today }) }} />}
-                {links?.fullLinks && base?.fullHistory && page === 'profile' && profile && <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                {page === 'profile' && profile && <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger}
                   onRecord={() => { openLedger(); openEditor({ date: today }) }}
                   availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />}
               </m.div>}
