@@ -49,15 +49,15 @@ const sectionGroups = [
 ] as const
 const profileCount = new Intl.NumberFormat('zh-CN')
 
-export function Profile({ data, currentMonthBills, today, section, navigate, notify, openLedger, onRecord, availableUpdate, onOpenUpdate }: {
+export function Profile({ data, currentMonthBills, today, section, navigate, notify, openMonth, onRecord, availableUpdate, onOpenUpdate }: {
   data: BookData; currentMonthBills?: Bill[]; today: string; section?: ProfileSection; navigate: (value?: ProfileSection | 'budgets') => void
-  notify: (value: string, undoId?: string, failed?: boolean) => void; openLedger?: () => void; onRecord?: () => void
+  notify: (value: string, undoId?: string, failed?: boolean) => void; openMonth: (month: string) => void; onRecord?: () => void
   availableUpdate?: ReleaseUpdate; onOpenUpdate?: (update: ReleaseUpdate) => void
 }) {
   if (section === 'categories') return <Categories data={data} back={() => navigate()} notify={notify} />
   if (section === 'templates') return <Templates data={data} back={() => navigate()} notify={notify} />
   if (section === 'backup') return <Backup data={data} back={() => navigate()} notify={notify} importCsv={() => navigate('import')} />
-  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} openLedger={openLedger} />
+  if (section === 'import') return <CsvImport data={data} back={() => navigate('backup')} openMonth={openMonth} notify={notify} />
   if (section === 'tips') return <Tips back={() => navigate()} backLabel="我的" onRecord={onRecord} />
   if (section === 'about') return <About back={() => navigate()} notify={notify} availableUpdate={availableUpdate} onOpenUpdate={onOpenUpdate} />
   if (section === 'reminders') return <Reminders data={data} today={today} back={() => navigate()} notify={notify} />
@@ -199,7 +199,7 @@ function Backup({ data, back, notify, importCsv }: { data: BookData; back: () =>
         </button>
         <button type="button" className="record-row" disabled={task.busy} onClick={importCsv}>
           <span className="record-icon"><Icon name="upload" size={20} /></span>
-          <span className="row-copy"><strong>导入账单</strong><small>从鲨鱼记账等表格导入</small></span>
+          <span className="row-copy"><strong>导入账单</strong><small>从 CSV、TSV 表格批量导入</small></span>
           <Icon name="caret-right" size={16} className="row-chevron" />
         </button>
       </section>

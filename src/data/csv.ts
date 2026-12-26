@@ -22,8 +22,12 @@ export interface CsvCategory {
   choice: CsvCategoryChoice; error?: string
 }
 export interface BillImport { bill: BillInput; newCategory?: string; existingCount: number }
-interface CsvEntry extends BillImport { filename: string; line: number; categoryName: string; duplicate: boolean }
+export interface CsvPreview extends BillImport { filename: string; line: number; categoryName: string }
+interface CsvEntry extends CsvPreview { duplicate: boolean }
 interface CsvError { filename: string; line: number; error: string }
+
+// 只提供表头，避免用户把示例账单一起记入账本。
+export const csvTemplate = '\uFEFF日期,收支类型,类别,账户,金额,备注\r\n'
 
 const delimiters = [',', '\t', ';']
 const normalize = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase()
@@ -102,7 +106,8 @@ export function parseCsv(content: string): CsvDocument {
   if (quoted) throw new Error('第 ' + rowLine + ' 行的引号没有闭合')
   if (cells.length || cell || closed) pushRow()
   const headings = rows.shift()
-  if (!headings || headings.cells.length < 2 || !rows.length) throw new Error('请选择包含表头和账单行的 CSV 文件')
+  if (!headings || headings.cells.length < 2) throw new Error('请选择带表头的 CSV 或 TSV 文件')
+  if (!rows.length) throw new Error('表格中没有账单，请在表头下方填写账单后重试')
   return { headers: headings.cells.map((value, index) => value.trim() || '第 ' + (index + 1) + ' 列'), rows }
 }
 
@@ -118,7 +123,7 @@ export function initialMapping(document: CsvDocument, data: Pick<Snapshot, 'cate
     category: field('category'), note: field('note'),
   }
   return {
-    columns, dateOrder: 'ymd', typeMode: columns.type === null ? 'signed' : 'column', expenseValue: '', incomeValue: '',
+    columns, dateOrder: 'ymd', typeMode: 'column', expenseValue: '', incomeValue: '',
     expenseCategory: category('expense', '其他'), incomeCategory: category('income', '其他'),
   }
 }
@@ -163,8 +168,17 @@ export function duplicateBillKey(bill: Pick<BillInput, 'date' | 'type' | 'amount
   return JSON.stringify([bill.date, bill.type, normalize(categoryName), bill.amountFen, normalize(bill.note).replace(/\s+/g, ' ')])
 }
 
-export function csvMissingFields(mapping: CsvMapping) {
-  return mapping.columns.date === null || mapping.columns.amount === null || (mapping.typeMode === 'column' && mapping.columns.type === null)
+export function csvMappingIssue({ columns, typeMode, expenseValue, incomeValue }: CsvMapping) {
+  if (columns.date === null || columns.amount === null) return '请选择日期和金额对应的列'
+  if (typeMode === 'column') {
+    if (columns.type === null) return '请选择收支类型列，或更改收支识别方式'
+    const expense = normalize(expenseValue)
+    const income = normalize(incomeValue)
+    const expenses = expense ? [expense] : expenseValues
+    const incomes = income ? [income] : incomeValues
+    if (expenses.some(value => incomes.includes(value))) return '支出和收入的识别值不能相同'
+  }
+  return ''
 }
 
 const categoryAliases: Partial<Record<string, string>> = { 居家: '居住' }
@@ -173,12 +187,12 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
   const mapped = new Map<string, CsvCategory>()
   const errors: CsvError[] = []
   const entries: CsvEntry[] = []
-  const missing = sources.some(({ mapping }) => csvMissingFields(mapping))
+  const missing = sources.some(({ mapping }) => csvMappingIssue(mapping))
   const byId = new Map(data.categories.map(row => [row.id, row]))
   const byName = new Map(data.categories.map(row => [csvCategoryKey(row.type, row.name), row]))
   const localCounts = new Map<string, number>()
   const mergedCounts = new Map<string, number>()
-  let crossFileDuplicates = 0
+  const crossFileRows: CsvPreview[] = []
   let sameFileRepeats = 0
   let validCount = 0
 
@@ -205,7 +219,7 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
   }
 
   for (const { filename, document, mapping } of sources) {
-    if (csvMissingFields(mapping)) continue
+    if (csvMappingIssue(mapping)) continue
     const fileCounts = new Map<string, number>()
     const { columns, typeMode } = mapping
     const recognizedIncome = normalize(mapping.incomeValue)
@@ -244,17 +258,42 @@ export function reviewCsvBatch(sources: CsvSource[], data: Snapshot, choices: Re
       const occurrence = (fileCounts.get(key) ?? 0) + 1
       fileCounts.set(key, occurrence)
       if (occurrence > 1) sameFileRepeats++
+      const existingCount = localCounts.get(key) ?? 0
+      const entry = { filename, line: row.line, bill, newCategory, categoryName, existingCount }
       if (occurrence <= (mergedCounts.get(key) ?? 0)) {
-        crossFileDuplicates++
+        crossFileRows.push(entry)
         continue
       }
-      const existingCount = localCounts.get(key) ?? 0
-      entries.push({ filename, line: row.line, bill, newCategory, categoryName, existingCount, duplicate: occurrence <= existingCount })
+      entries.push({ ...entry, duplicate: occurrence <= existingCount })
     }
 
     for (const [key, count] of fileCounts) {
       if (count > (mergedCounts.get(key) ?? 0)) mergedCounts.set(key, count)
     }
   }
-  return { entries, errors, missing, categories: [...mapped.values()], crossFileDuplicates, sameFileRepeats, validCount }
+  return { entries, errors, missing, categories: [...mapped.values()], crossFileRows, crossFileDuplicates: crossFileRows.length, sameFileRepeats, validCount }
+}
+
+// 预览和导入回执都只统计本次实际选中的行。
+export function summarizeCsv(rows: CsvPreview[]) {
+  const months = new Map<string, { month: string; count: number; expense: bigint; income: bigint }>()
+  const additions = new Set<string>()
+  let first = ''
+  let last = ''
+  const total = { expense: 0n, income: 0n }
+  for (const { bill: { date, type, amountFen }, newCategory } of rows) {
+    if (!first || date < first) first = date
+    if (date > last) last = date
+    if (newCategory) additions.add(csvCategoryKey(type, newCategory))
+    const month = date.slice(0, 7)
+    const group = months.get(month) ?? { month, count: 0, expense: 0n, income: 0n }
+    group.count++
+    group[type] += BigInt(amountFen)
+    total[type] += BigInt(amountFen)
+    months.set(month, group)
+  }
+  return {
+    ...total, count: rows.length, first, last, added: additions.size,
+    months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)),
+  }
 }

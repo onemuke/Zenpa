@@ -1,16 +1,3 @@
-.import-file[data-dragging] { background: var(--yellow-soft); box-shadow: 4px 4px var(--ink); }
-.import-categories { display: grid; gap: 5px; min-width: 0; }
-.import-mapping > summary { cursor: pointer; width: fit-content; min-height: 44px; align-content: center; font-size: .875rem; font-weight: 750; }
-.import-column-grid { padding-block: 8px 4px; }
-.import-category {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 47%);
-  gap: 5px 9px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border);
-}
-.import-category input {
-  grid-column: 2; width: 100%; min-height: 44px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius);
-}
-.import-category .form-error { grid-column: 1 / -1; }
-
 .backup-danger { border-top: 2px dashed #a12424; padding-top: 14px; margin-top: 8px; }
 .backup-danger .backup-clear-button { background: #fff3ee; color: #a12424; }
 .restore-compare { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }

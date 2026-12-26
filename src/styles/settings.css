@@ -1,18 +1,6 @@
-.asset-row { display: flex; align-items: center; gap: 9px; padding: 8px 0; }
-.asset-row + .asset-row { border-top: 1px solid var(--border); }
-
-.import-file, .import-success { display: flex; align-items: center; gap: 10px; }
-.import-success { color: var(--green); }
 .upload-field { position: relative; flex: none; }
 .upload-field input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .upload-field:focus-within { outline: 2px solid #997300; outline-offset: 2px; }
-.import-duplicates { margin: 5px 0; }
-.import-errors { margin: 8px 0; padding: 8px; background: #fff0ed; color: var(--red); border-radius: 9px; font-size: .875rem; }
-.import-errors summary { cursor: pointer; }
-.import-errors p { padding-top: 5px; }
-.import-preview { padding-top: 5px; }
-.import-submit { width: 100%; margin-top: 12px; }
-
 
 .settings-group > h2 + .setting-toggle { border: 0; }
 button.setting-toggle { background: transparent; border: 0; border-top: 1px solid var(--border); font-weight: 850; }

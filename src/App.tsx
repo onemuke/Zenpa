@@ -649,6 +649,11 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
     setUpdateDialogOpen(true)
   }, [])
   const openLedger = useCallback(() => navigate('ledger'), [navigate])
+  const openLedgerMonth = useCallback((value: string) => {
+    ledgerScroll.current = 0
+    selectMonth(value)
+    navigate('ledger')
+  }, [navigate, selectMonth])
   const openTips = useCallback(() => navigate('tips'), [navigate])
   const recordReminder = useCallback(({ id, dueDate, type, categoryId, amountFen, note, title }: DueReminder) => openEditor({
     preset: { scheduleId: id, date: dueDate, type, categoryId, amountFen, note: note || title },
@@ -705,7 +710,7 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
                 hidden={!(isMainView && page === 'profile')}
                 data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
                 <TabSlot active={isMainView && page === 'profile'}>
-                  <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={undefined} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                  <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={undefined} notify={notify} navigate={navigateProfile} openMonth={openLedgerMonth}
                     availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />
                 </TabSlot>
               </div>}
@@ -723,7 +728,7 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
                 {page === 'statistics' && <Statistics data={data} today={today} initial={chart ?? { month: activeMonth, type: 'expense' }}
                   back={openLedger} editBill={editBill} />}
                 {page === 'tips' && <Tips back={openLedger} backLabel="明细" onRecord={() => { openLedger(); openEditor({ date: today }) }} />}
-                {page === 'profile' && profile && <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={profile} notify={notify} navigate={navigateProfile} openLedger={openLedger}
+                {page === 'profile' && profile && <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={profile} notify={notify} navigate={navigateProfile} openMonth={openLedgerMonth}
                   onRecord={() => { openLedger(); openEditor({ date: today }) }}
                   availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />}
               </m.div>}
