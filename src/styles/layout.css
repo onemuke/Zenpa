@@ -10,6 +10,9 @@
 .page-content { display: grid; gap: inherit; min-width: 0; }
 .app-shell[data-booting] *, .app-shell[data-booting] *::before, .app-shell[data-booting] *::after { animation: none !important; }
 .page-tab[hidden] { display: none; }
+/* 彩条已揭开首屏，直到实际切页前都跳过标题和空账本插画的入场。 */
+.page-tab[data-tab-enter="startup"] .p4-hero-title > * { animation: none; }
+.page-tab[data-tab-enter="startup"] .peek-tv { --arrival: none; }
 .page-tab[data-tab-enter="forward"] { animation: page-tab-in-forward 180ms var(--motion-ease) both; }
 .page-tab[data-tab-enter="back"] { animation: page-tab-in-back 180ms var(--motion-ease) both; }
 @keyframes page-tab-in-forward {

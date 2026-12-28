@@ -153,9 +153,9 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
   const [page, setPage] = useState<Page>('ledger')
   const [pendingPage, setPendingPage] = useState<Navigation>()
   const [mountedTabs, setMountedTabs] = useState<ReadonlySet<MainTab>>(() => new Set<MainTab>(['ledger']))
-  const [tabAnimated, setTabAnimated] = useState(false)
+  const [pageEntry, setPageEntry] = useState<'startup' | 'forward' | 'back' | undefined>(startupActive ? 'startup' : undefined)
+  const pageDirection = pageEntry === 'back' ? -1 : 1
   const [profile, setProfile] = useState<ProfileSection>()
-  const [pageDirection, setPageDirection] = useState<1 | -1>(1)
   const [sweep, setSweep] = useState<{ id: number; tabs: boolean; launch?: Launch }>()
   const [month, setMonth] = useState(() => localDate().slice(0, 7))
   const [monthBillsState, setMonthBillsState] = useState<{ month: string; bills: Bill[] }>()
@@ -399,10 +399,9 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
         const toMain = toTab !== -1 && !section
         const betweenTabs = toMain && fromTab !== toTab
         const goingBack = toMain || (profile === 'import' && section === 'backup')
-        const direction = betweenTabs ? (toTab > fromTab ? 1 : -1) : (goingBack ? -1 : 1)
+        const forward = betweenTabs ? toTab > fromTab : !goingBack
         setHighlight(undefined)
-        setPageDirection(direction)
-        setTabAnimated(true)
+        setPageEntry(forward ? 'forward' : 'back')
         setSweep(current => reduced ? undefined : { id: (current?.id ?? 0) + 1, tabs: betweenTabs, launch })
       }
       if (isMainTab(target) && !section) {
@@ -688,12 +687,12 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
             <Suspense fallback={null}>
               {(mountedTabs.has('ledger') || page === 'ledger') && <div ref={ledgerRef} className="page-content page-tab"
                 hidden={!ledgerActive}
-                data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
+                data-tab-enter={reduced ? undefined : pageEntry}>
                 <TabSlot active={ledgerActive}>{ledger}</TabSlot>
               </div>}
               {(mountedTabs.has('subscriptions') || page === 'subscriptions') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'subscriptions')}
-                data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
+                data-tab-enter={reduced ? undefined : pageEntry}>
                 <TabSlot active={isMainView && page === 'subscriptions'}>
                   <Subscriptions data={data} today={today} navigate={navigate} jump={reminderJump} notificationId={notificationContract} notify={notify}
                     recorded={recorded} editBill={editBill} />
@@ -701,14 +700,14 @@ function BookApp({ mode, deferHome, deferBills, startupActive, ledgerRef, finish
               </div>}
               {(mountedTabs.has('gear') || page === 'gear') && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'gear')}
-                data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
+                data-tab-enter={reduced ? undefined : pageEntry}>
                 <TabSlot active={isMainView && page === 'gear'}>
                   <Gear visible={isMainView && page === 'gear'} data={data} today={today} notify={notify} editBill={editBill} />
                 </TabSlot>
               </div>}
               {(mountedTabs.has('profile') || (page === 'profile' && !profile)) && <div className="page-content page-tab"
                 hidden={!(isMainView && page === 'profile')}
-                data-tab-enter={tabAnimated && !reduced ? (pageDirection > 0 ? 'forward' : 'back') : undefined}>
+                data-tab-enter={reduced ? undefined : pageEntry}>
                 <TabSlot active={isMainView && page === 'profile'}>
                   <Profile data={data} currentMonthBills={currentMonthBills} today={today} section={undefined} notify={notify} navigate={navigateProfile} openMonth={openLedgerMonth}
                     availableUpdate={availableUpdate} onOpenUpdate={openUpdate} />

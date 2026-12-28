@@ -36,7 +36,8 @@
 }
 .bill-day[data-today] .bill-day-add::before { background: var(--yellow); }
 .bill-day-add:is(:active, [data-pressing])::before { translate: 1px 1px; box-shadow: none; }
-.ledger-swipe { --swipe-duration: 130ms; position: relative; }
+.ledger-swipe { --swipe-duration: 130ms; --swipe-progress: 0; position: relative; }
+.ledger-swipe[data-swipe-open] { --swipe-progress: 1; }
 .ledger-swipe + .ledger-swipe::before {
   content: ""; display: block; margin-inline: 10px; border-top: 1px dashed #1114;
 }
@@ -46,7 +47,7 @@
   transition: translate var(--swipe-duration) var(--motion-ease);
 }
 .ledger-swipe-face[data-type="income"] { --bill-color: #32df85; }
-.ledger-swipe-face[data-dragging] { transition: none; user-select: none; }
+.ledger-swipe[data-dragging] .ledger-swipe-face { transition: none; user-select: none; }
 .ledger-days .ledger-swipe-face:is(:active, [data-pressing]) { background: transparent; }
 .ledger-swipe-face > button {
   display: flex; align-items: center; justify-content: center; min-height: 44px;
@@ -63,7 +64,6 @@
 .ledger-swipe-face > .ledger-row-main { flex: 1; min-width: 0; gap: 3px; justify-content: flex-start; text-align: left; }
 .ledger-swipe-face > .row-money { min-width: 44px; justify-content: flex-end; white-space: nowrap; }
 .ledger-swipe-actions {
-  --swipe-progress: 0;
   position: absolute; inset: 0 7px 0 auto; display: grid; align-items: center; grid-template-columns: repeat(2, 44px); gap: 8px;
   transform-origin: right center;
   opacity: clamp(0, calc(var(--swipe-progress) * 8), 1);
@@ -86,7 +86,9 @@
   font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.06em; line-height: 1;
 }
 .swipe-repeat-mark > span { font-size: .8em; }
-.ledger-swipe-actions button:active { translate: 2px 2px; box-shadow: none; }
+.ledger-swipe-actions button:is(:active, [data-pressing]):not(:disabled) {
+  translate: 2px 2px; box-shadow: none; transition: none;
+}
 .toast-anchor[data-posted]:not([data-secondary]) { bottom: calc(var(--bottom-nav-clearance) - 14px); }
 .toast-anchor[data-posted] .toast {
   padding-block: 3px;

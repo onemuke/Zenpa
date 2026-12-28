@@ -206,7 +206,7 @@ function prepareAudio() {
 
 // 仅在空闲帧中准备，音频解锁仍交给用户手势。
 export function feedbackPreload() {
-  if (synth || Capacitor.getPlatform() !== 'android' || !window.AudioContext || !soundEnabled()) return
+  if (synth || !window.AudioContext || !soundEnabled()) return
   return () => {
     if (synth || document.hidden || !soundEnabled()) return
     try {

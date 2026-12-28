@@ -2,7 +2,7 @@ import { BillImagePreview } from './BillImagePreview'
 import { StoredImage } from './StoredImage'
 import { m } from 'motion/react'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 import { compactMoney, dayLabel, shortDate, summarize } from '../data/format'
 import { billTypeLabels, itemOf } from '../data/model'
 import type { Bill, BookData } from '../data/model'
@@ -267,13 +267,8 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
 }) {
   const prefix = privacy ? '' : bill.type === 'income' ? '+¥' : '−¥'
   const amount = privacy ? '••••' : compactMoney(bill.amountFen).slice(1)
-  const [dragging, setDragging] = useState(false)
   const pointer = useRef<{ id: number; x: number; y: number; offset: number; shift: number; locked: boolean }>(undefined)
   const suppress = useRef(false)
-  const actionsRef = useRef<HTMLDivElement>(null)
-  const dragShift = useRef(0)
-  const shift = dragging ? dragShift.current : open ? -actionWidth : 0
-  const progress = Math.min(1, Math.max(0, -shift / actionWidth))
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const start = pointer.current
@@ -286,20 +281,21 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
       start.locked = true
       suppress.current = true
       event.currentTarget.setPointerCapture(event.pointerId)
-      dragShift.current = start.shift
-      setDragging(true)
+      // 在第一帧位移前关闭过渡，行和按钮共用同一份拖动进度。
+      event.currentTarget.parentElement!.dataset.dragging = ''
       if (!open) triggerFeedback('select')
     }
     start.shift = Math.min(0, Math.max(-actionWidth, start.offset + dx))
-    dragShift.current = start.shift
-    event.currentTarget.style.translate = `${start.shift}px 0`
-    actionsRef.current?.style.setProperty('--swipe-progress', String(-start.shift / actionWidth))
+    event.currentTarget.parentElement!.style.setProperty('--swipe-progress', String(-start.shift / actionWidth))
   }
   function finish(event: PointerEvent<HTMLDivElement>) {
     const start = pointer.current
+    if (!start || start.id !== event.pointerId) return
     pointer.current = undefined
-    if (!start?.locked) return
-    setDragging(false)
+    if (!start.locked) return
+    const row = event.currentTarget.parentElement!
+    delete row.dataset.dragging
+    row.style.removeProperty('--swipe-progress')
     actions.setOpen(event.type === 'pointerup' && start.shift <= -actionWidth / 3 ? bill.id : undefined)
   }
   const imageId = bill.imageId
@@ -309,8 +305,7 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
   }
 
   const content = <>
-    <div ref={actionsRef} className="ledger-swipe-actions" inert={!open}
-      style={{ '--swipe-progress': progress } as CSSProperties}>
+    <div className="ledger-swipe-actions" inert={!open}>
       <button type="button" disabled={actions.busy} aria-label={'再记一笔 ' + title}
         onClick={() => { actions.setOpen(undefined); actions.repeat(bill) }}>
         <span className="swipe-repeat-mark" aria-hidden="true"><span>+</span>1</span>
@@ -318,15 +313,15 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
       <button type="button" disabled={actions.busy} aria-label={'删除账单 ' + title}
         onClick={() => { actions.setOpen(undefined); actions.remove(bill) }}><Icon name="delete" size={21} /></button>
     </div>
-    <div className="record-row ledger-swipe-face" data-type={bill.type} data-dragging={dragging ? '' : undefined}
-      style={{ translate: `${shift}px 0` }}
+    <div className="record-row ledger-swipe-face" data-type={bill.type}
+      style={{ translate: `calc(var(--swipe-progress) * ${-actionWidth}px) 0` }}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return
         suppress.current = false
         const current = open ? -actionWidth : 0
-        dragShift.current = current
         pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: current, shift: current, locked: false }
       }} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
+      onLostPointerCapture={event => { if (event.target === event.currentTarget) finish(event) }}
       onClickCapture={event => { if (suppress.current) { event.stopPropagation(); suppress.current = false } }}>
       <button className="ledger-row-main" type="button" aria-label={'编辑 ' + title + (mark ? '，' + billMarks[mark].label : '')}
         onClick={() => activate(() => editBill(bill))}>
@@ -354,14 +349,13 @@ const LedgerBillRow = memo(function LedgerBillRow({ bill, open, highlighted, act
 
   if (index === undefined) {
     return <div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
-      data-dragging={dragging ? '' : undefined}
       data-bill-highlight={highlighted ? '' : undefined}>
       {content}
     </div>
   }
 
   return <m.div className="ledger-swipe" data-bill-id={bill.id} data-swipe-open={open ? '' : undefined}
-    data-dragging={dragging ? '' : undefined} data-bill-highlight={highlighted ? '' : undefined}
+    data-bill-highlight={highlighted ? '' : undefined}
     initial={highlighted ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }}
     transition={{ duration: motionTime.row, delay: index * .017 }}>
     {content}
