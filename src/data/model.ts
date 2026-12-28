@@ -260,6 +260,6 @@ export const defaultCategories: Category[] = [
 ].map((row, order): Category => ({ ...row, iconLibrary: ICON_LIBRARY, order, type: 'expense' }))
 
 defaultCategories.push(...[
-  ['salary', '工资', 'briefcase'], ['bonus', '奖金', 'cash'], ['side-job', '副业', 'rocket'], ['investment', '理财', 'piggy'],
-  ['red-packet', '礼金', 'envelope'], ['reimbursement', '报销', 'receipt'], ['resale', '二手出售', 'resale'], ['income-other', '其他', 'more'],
+  ['salary', '工资', 'salary'], ['bonus', '奖金', 'bonus'], ['side-job', '副业', 'freelance'], ['investment', '理财', 'investment'],
+  ['red-packet', '礼金', 'envelope'], ['reimbursement', '报销', 'reimbursement'], ['resale', '二手出售', 'resale'], ['income-other', '其他', 'more'],
 ].map(([id, name, icon], order): Category => ({ id, name, icon, iconLibrary: ICON_LIBRARY, order, type: 'income' })))
