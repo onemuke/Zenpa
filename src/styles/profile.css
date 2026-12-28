@@ -17,7 +17,7 @@
 .reminder-count { color: var(--muted); font-size: .8rem; }
 .about-zenpa { display: grid; justify-items: center; align-content: center; min-height: 70dvh; gap: 12px; }
 .about-zenpa .startup-mark { width: min(60vw, 34vh, 265px); margin-bottom: 16px; }
-.about-zenpa img { width: 100%; }
+.about-zenpa .startup-mark img { width: 100%; }
 .about-zenpa :is(.startup-title, .startup-testcard) { animation: none; }
 .about-zenpa h2 { font-size: 1.75rem; font-weight: 950; transform: skewX(-8deg); }
 .about-zenpa p { font-weight: 800; letter-spacing: .14em; }
@@ -33,6 +33,13 @@
   min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--ink);
   font-size: .875rem; font-weight: 800; text-decoration: underline; text-underline-offset: 4px;
 }
+.about-author {
+  display: grid; justify-items: center; gap: 6px; margin-top: 12px; padding-top: 16px;
+  border-top: 2px dashed var(--ink); font-size: .875rem; font-style: italic;
+}
+.about-author nav { display: flex; gap: 14px; }
+.about-author a { display: grid; place-items: center; width: 48px; height: 48px; }
+.about-author a:active { transform: scale(.92); }
 .license-list { overflow-wrap: anywhere; font-size: .875rem; line-height: 1.55; }
 .license-list details + details { border-top: 1px solid var(--border); }
 .license-list summary { min-height: 44px; padding: 12px 0; font-weight: 800; cursor: pointer; }

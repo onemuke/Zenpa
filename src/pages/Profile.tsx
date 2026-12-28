@@ -22,7 +22,7 @@ import { checkForUpdate, type ReleaseUpdate } from '../native/update'
 import { DialogPresence, useAnimationPreference } from '../ui/animation'
 import { useRepository } from '../ui/RepositoryProvider'
 import { Confirm, Sheet, SubHeader, useAction } from '../ui/controls'
-import { CategoryBadge, Icon } from '../ui/icons'
+import { CategoryBadge, Icon, RecordIcon } from '../ui/icons'
 import { P4HeroTitle } from '../ui/p4'
 import { BudgetUsage } from '../ui/BudgetUsage'
 import { useBillsInRange } from '../ui/use-bills'
@@ -234,6 +234,12 @@ function Backup({ data, back, notify, importCsv }: { data: BookData; back: () =>
   )
 }
 
+const authorLinks = [
+  { name: 'B 站', icon: 'brand-bilibili', url: 'https://space.bilibili.com/34633617' },
+  { name: 'GitHub', icon: 'brand-github', url: 'https://github.com/onemuke' },
+  { name: 'X', icon: 'brand-x', url: 'https://x.com/OneMuke923' },
+]
+
 function About({ back, notify, availableUpdate, onOpenUpdate }: {
   back: () => void
   notify: (value: string, undoId?: string, failed?: boolean) => void
@@ -291,6 +297,16 @@ function About({ back, notify, availableUpdate, onOpenUpdate }: {
         {checking ? '检查中…' : availableUpdate ? `发现新版本 v${availableUpdate.version}` : '检查更新'}
       </button>
       <button className="about-notices" type="button" onClick={() => void openNotices()}>开源许可</button>
+      <footer className="about-author">
+        <span>Made by <strong>ONEMuke</strong></span>
+        <nav aria-label="作者主页">
+          {authorLinks.map(({ name, icon, url }) => (
+            <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`ONEMuke 的 ${name} 主页`}>
+              <RecordIcon name={icon} size={40} />
+            </a>
+          ))}
+        </nav>
+      </footer>
     </section>
     <DialogPresence>{notices && <Sheet title="开源许可" close={() => setNotices('')}>
       <div className="sheet-scroll license-list">
