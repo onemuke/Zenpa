@@ -9,7 +9,6 @@ import { triggerFeedback } from '../native/feedback'
 import { setPrivacyMode, usePrivacyMode } from '../native/preferences'
 import { Sunshine } from './Sunshine'
 import { motionEase, useAnimationPreference } from '../ui/animation'
-import { ReminderStrip } from '../ui/ReminderStrip'
 import { LedgerDays, type LedgerActions } from '../ui/BillDay'
 import { LedgerScreen } from '../ui/tv/LedgerScreen'
 import { MonthControl } from '../ui/DatePicker'
@@ -105,8 +104,6 @@ export function Ledger({ coldStart, deferBills, data, bills: monthBills, month, 
       remaining: total && budgetUsage(total, spending).remaining,
     }
   }, [monthBills, month, data.budgets])
-  const reminderCount = showReminders && month === current
-    ? reminders.length + Number(!!dailyPrompt?.dueToday) + Number(!!dailyPrompt?.missedDate) : 0
   const headlines = useMemo(() => ledgerNews(data, monthBills, month, today, privacy, remaining),
     [data, monthBills, month, today, privacy, remaining])
 
@@ -129,10 +126,10 @@ export function Ledger({ coldStart, deferBills, data, bills: monthBills, month, 
           <MonthControl month={month} max={latest + '-01'} onChange={tuneMonth} trigger={open =>
             <LedgerScreen month={month} currentMonth={current} openMonth={open} returnToCurrent={() => tuneMonth(current)}
               totals={totals} chart={chart} headlines={showReminders ? headlines : undefined}
-              reminderCount={reminderCount} highlight={highlight} privacy={privacy} scan={scan}>
-              {reminderCount > 0 && <ReminderStrip key={today} today={today} rows={reminders} daily={dailyPrompt}
-                record={recordReminder} skip={skipReminder} newBill={newBill} />}
-            </LedgerScreen>} />
+              reminders={showReminders && month === current ? {
+                today, rows: reminders, daily: dailyPrompt, record: recordReminder, skip: skipReminder, newBill,
+              } : undefined}
+              highlight={highlight} privacy={privacy} scan={scan} />} />
 
           <nav className="ledger-shortcuts" aria-label="快捷入口">
             {shortcuts.map(({ id, label }) =>

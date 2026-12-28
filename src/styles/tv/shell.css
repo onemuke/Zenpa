@@ -237,7 +237,7 @@
 .broadcast-copy { min-width: 0; display: grid; gap: 1px; padding-block: 9px; }
 .broadcast-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .broadcast-copy strong { font-size: .9rem; font-weight: 900; line-height: 1.2; }
-.broadcast-copy small { font-size: .72rem; font-weight: 750; line-height: 1.2; }
+.broadcast-copy time { font-size: .72rem; font-weight: 750; line-height: 1.2; }
 .ledger-broadcast .broadcast-skip { font-weight: 750; }
 .broadcast-next::before {
   content: ""; height: 14px; width: 1.5px; margin-right: 4px;

@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { ReminderStripProps } from '../ReminderStrip'
 import type { Bill } from '../../data/model'
 import type { LedgerHeadline } from '../../data/ledger-news'
 
@@ -14,7 +15,7 @@ export type TvChannelProps = {
   currentControl: ReactNode
   switchChannel: () => void
   headlines: LedgerHeadline[]
-  reminderCount: number
+  reminders?: ReminderStripProps
   children?: ReactNode
 }
 

@@ -188,7 +188,7 @@
   position: relative; display: flex; justify-content: space-evenly; align-items: center; flex: none;
   container-type: inline-size; font-weight: 900;
 }
-.zenpa-totals::before, .zenpa-headline::before {
+.zenpa-totals::before, .zenpa-headline::before, .zenpa-paper .ledger-broadcast::before {
   position: absolute; content: ""; inset: 0 0 auto; height: 1px;
   background: repeating-linear-gradient(90deg, #363132 0 5px, transparent 5px 7px);
 }
@@ -245,15 +245,17 @@
   font-weight: 800; font-size: .8rem; scrollbar-width: thin; padding-inline: 2px;
 }
 .zenpa-list .zenpa-line { padding: 5px 0; }
-.zenpa-paper .ledger-broadcast { flex: none; margin: 0 -5% 5px; height: 44px; }
-.zenpa-paper .ledger-broadcast::before { inset: 2px 0 3px; transform: skewX(-5deg); }
+
+/* 收起后由面板指示灯承接提醒，末行留给快讯。 */
+.zenpa-paper .ledger-broadcast { flex: none; margin: 0 -12px 5px 0; height: 44px; color: inherit; }
+.zenpa-paper .ledger-broadcast::before { right: 12px; transform: none; box-shadow: none; }
 .zenpa-paper .broadcast-tag { display: none; }
 .zenpa-paper .ledger-broadcast button { font-size: 12px; }
-.zenpa-paper .ledger-broadcast :is(.broadcast-record, .broadcast-toggle:only-child) { padding-left: 6px; }
 .zenpa-paper .broadcast-copy { padding: 0; grid-template-columns: minmax(0,1fr); }
-.zenpa-paper .broadcast-copy strong { font-size: 13px; }
-.zenpa-paper .broadcast-copy small { font-size: 11px; }
-.zenpa-paper .broadcast-next::before { margin: 0; }
+.zenpa-paper .broadcast-copy strong { font-size: 13px; transform: skewX(-7deg); }
+.zenpa-paper .broadcast-copy time { color: #565052; }
+.zenpa-paper .broadcast-next { font: italic 900 13px/1 var(--font-display); color: #d0005d; }
+.zenpa-paper .broadcast-next::before { display: none; }
 
 /* 同一块实体控制面板容纳调台旋钮、指示灯和喇叭。 */
 .zenpa-panel {
@@ -283,6 +285,9 @@
   content: ""; position: absolute; width: 70%; height: 12%; border-radius: 4px;
   background: #0a0a0b; transform: rotate(-45deg); box-shadow: 0 1px 1px #fff;
 }
+.zenpa-panel:has(.zenpa-reminders) { grid-template-rows: 1fr 44px 1fr; }
+.zenpa-panel .zenpa-reminders { padding: 0; }
+.zenpa-reminders:is(:active,[data-pressing]) .zenpa-light { scale: .9; }
 .zenpa-light {
   width: 19px; height: 19px; border-radius: 50%; border: 3px solid #09080a;
   background: radial-gradient(ellipse 29% 21% at 36% 29%,white 65%,transparent), linear-gradient(155deg,#ff00b8 46%,#cc005a 75%,#ff98be);
@@ -317,7 +322,6 @@
   .zenpa-head:has(.ledger-current-month) .zenpa-eyes { margin-right: 6px; --cheek-offset: 96%; }
   .zenpa-head:has(.ledger-current-month) .zenpa-cheek { width: 11px; }
   .zenpa-paper .zenpa-caption { margin-inline: 3%; }
-  .zenpa-paper .ledger-broadcast { margin-inline: -7%; }
   .zenpa-totals i { display: none; }
 }
 

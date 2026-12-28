@@ -1,17 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { compactMoney, shortDate } from '../data/format'
+import { shortDate } from '../data/format'
 import { type DueReminder, type dailyReminder } from '../data/reminders'
-import { usePrivacyMode } from '../native/preferences'
 import { useAnimationPreference } from './animation'
 import { useMotionVisibility } from './use-motion-visibility'
 import { Icon } from './icons'
 
 type Message = { id: string; title: string; date: string; action: string; open: () => void; schedule?: DueReminder }
 
-function readDisplay(key: string, today: string) {
+function readDisplay(key: string, today?: string) {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (saved?.today === today && Array.isArray(saved.seen)) return saved as { seen: string[]; collapsed: boolean }
+    if (saved && saved.today === today && Array.isArray(saved.seen)) return saved as { seen: string[]; collapsed: boolean }
   } catch { /* Display preferences are optional. */ }
   return { seen: [] as string[], collapsed: false }
 }
@@ -99,22 +98,38 @@ export function NewsStrip({ headlines }: { headlines: string[] }) {
   </section>
 }
 
-export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
+export type ReminderStripProps = {
   today: string; rows: DueReminder[]; daily: ReturnType<typeof dailyReminder>
   skip: (row: DueReminder) => void; record: (row: DueReminder) => void; newBill: (date: string) => void
-}) {
-  const privacy = usePrivacyMode()
-  const key = 'zenpa-reminder-display'
-  const [display, setDisplay] = useState(() => readDisplay(key, today))
-  const [selected, select] = useState('')
+}
+
+function reminderMessages({ today, rows, daily, record, newBill }: ReminderStripProps, receipt: boolean) {
   const messages: Message[] = rows.map(row => ({
     id: row.id + row.dueDate, title: row.title, date: row.dueDate,
     action: row.dueDate < today ? '补记' : '记一笔', open: () => record(row), schedule: row,
   }))
-  if (daily?.dueToday) messages.push({ id: 'daily', title: '今天还没有记账', date: today, action: '记今天', open: () => newBill(today) })
+  if (daily?.dueToday) messages.push({
+    id: receipt ? 'daily' + today : 'daily', title: '今天还没有记账', date: today, action: '记今天', open: () => newBill(today),
+  })
   const missed = daily?.missedDate
-  if (missed) messages.push({ id: 'missed', title: '昨天还没有记账', date: missed, action: '补记昨天', open: () => newBill(missed) })
+  if (missed) messages.push({
+    id: receipt ? 'missed' + missed : 'missed', title: '昨天还没有记账', date: missed, action: '补记昨天', open: () => newBill(missed),
+  })
+  return messages
+}
 
+export function ReminderStrip(props: ReminderStripProps) {
+  return useReminderStrip(props, 'strip')?.strip
+}
+
+export function useReminderStrip(props: ReminderStripProps | undefined, mode: 'strip' | 'receipt') {
+  // 小票按提醒期次记住收起状态，其他频道仍按天重置。
+  const receipt = mode === 'receipt'
+  const key = receipt ? 'zenpa-receipt-reminders' : 'zenpa-reminder-display'
+  const today = receipt ? undefined : props?.today
+  const [display, setDisplay] = useState(() => readDisplay(key, today))
+  const [selected, select] = useState('')
+  const messages = props ? reminderMessages(props, receipt) : []
   const unseen = messages.filter(message => !display.seen.includes(message.id))
   const index = Math.max(0, messages.findIndex(message => message.id === selected))
   const message = messages[index]
@@ -123,7 +138,8 @@ export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
     select(messages[(index + step + count) % count].id)
   }
   function save(collapsed: boolean) {
-    const next = { collapsed, seen: [...display.seen, ...unseen.map(item => item.id)] }
+    const seen = receipt ? messages.map(item => item.id) : [...display.seen, ...unseen.map(item => item.id)]
+    const next = { collapsed, seen }
     setDisplay(next)
     try { localStorage.setItem(key, JSON.stringify({ today, ...next })) } catch { /* Keep the in-memory state. */ }
   }
@@ -133,23 +149,19 @@ export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
     save(false)
   })
 
-  if (!message) return null
-  const amount = message.schedule?.amountFen
-  const details = [
-    message.schedule && message.date < today ? shortDate(message.date) : '',
-    amount === undefined ? '' : (message.schedule?.type === 'income' ? '+' : '−') + (privacy ? '••••' : compactMoney(amount)),
-  ].filter(Boolean).join(' · ')
-  return <section className="ledger-broadcast" aria-label="记账提醒" data-folded={display.collapsed || undefined}>
+  if (!props || !message) return null
+  const [, month, day] = message.date.split('-')
+  const strip = <section className="ledger-broadcast" aria-label="记账提醒" data-folded={display.collapsed || undefined}>
     {!display.collapsed && <>
       <BroadcastButton count={count} cycle={cycle} open={message.open}
-        label={[message.title, details, message.action].filter(Boolean).join('，')}>
+        label={[message.title, shortDate(message.date), message.action].join('，')}>
         <span className="broadcast-copy" aria-live="polite" aria-atomic="true">
           <strong>{message.title}</strong>
-          {details && <small>{details}</small>}
+          <time dateTime={message.date}>{Number(month)}/{Number(day)}</time>
         </span>
       </BroadcastButton>
       {message.schedule && <button type="button" className="broadcast-skip" aria-label={'跳过本次' + message.title}
-        onClick={() => message.schedule && skip(message.schedule)}>跳过</button>}
+        onClick={() => message.schedule && props.skip(message.schedule)}>跳过</button>}
       {count > 1 && <button type="button" className="broadcast-next" aria-label={`下一条提醒，当前第${index + 1}条，共${count}条`}
         onClick={() => cycle(1)}>{index + 1}/{count}</button>}
     </>}
@@ -160,4 +172,5 @@ export function ReminderStrip({ today, rows, daily, record, skip, newBill }: {
         : <Icon name="close" size={16} />}
     </button>
   </section>
+  return { count, strip, collapsed: display.collapsed, expand: () => save(false) }
 }

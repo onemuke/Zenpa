@@ -1,12 +1,12 @@
 import { m, type MotionValue } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { monthLabel } from '../../data/format'
 import type { LedgerHeadline } from '../../data/ledger-news'
 import type { Bill } from '../../data/model'
 import { triggerFeedback } from '../../native/feedback'
 import { useAnimationPreference } from '../animation'
 import { Icon } from '../icons'
-import { NewsStrip } from '../ReminderStrip'
+import { NewsStrip, ReminderStrip, type ReminderStripProps } from '../ReminderStrip'
 import { defaultTvChannelId, findTvChannel, tvChannels } from './channels'
 
 const channelKey = 'zenpa:tv-channel'
@@ -23,7 +23,7 @@ type Tuning = { step: 1 | -1; phase: 'enter' | 'leave' | 'tune' }
 const ReceiptView = findTvChannel(4).View
 
 export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, totals, chart, highlight, privacy = false, scan, demo,
-  headlines = [], reminderCount = 0, children }: {
+  headlines = [], reminders }: {
   month: string
   currentMonth: string
   openMonth: () => void
@@ -35,8 +35,7 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
   scan?: MotionValue<number>
   demo?: (channel: number) => void
   headlines?: LedgerHeadline[]
-  reminderCount?: number
-  children?: ReactNode
+  reminders?: ReminderStripProps
 }) {
   const { reduced } = useAnimationPreference()
   const [channelId, setChannelId] = useState(() => demo ? defaultTvChannelId : savedChannelId())
@@ -87,7 +86,7 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
 
   const viewProps = {
     month, current, totals, chart, currentControl, switchChannel: () => stepChannel(),
-    headlines, reminderCount, highlight, privacy, reduced,
+    headlines, reminders, highlight, privacy, reduced,
   }
   return <div className="ledger-screen" data-channel={channel.id} data-switch={change?.phase} data-step={change?.step}
     onPointerDown={event => {
@@ -144,12 +143,14 @@ export function LedgerScreen({ month, currentMonth, openMonth, returnToCurrent, 
         </button>
       </div>
       <ChannelView {...viewProps} monthControl={null}>
-        {children || (headlines.length > 0 && <NewsStrip key={month} headlines={headlines.map(item => item.text)} />)}
+        {reminders && (reminders.rows.length || reminders.daily)
+          ? <ReminderStrip key={reminders.today} {...reminders} />
+          : headlines.length > 0 && <NewsStrip key={month} headlines={headlines.map(item => item.text)} />}
       </ChannelView>
     </>}
     {/* 收纸期间在下层挂载目标频道，雪花淡出无需等待 React 再提交一帧。 */}
     {(receipt || leaving) && <div className="zenpa-unit">
-      <ReceiptView {...viewProps} monthControl={monthControl(true)}>{children}</ReceiptView>
+      <ReceiptView {...viewProps} monthControl={monthControl(true)} />
     </div>}
     {change && <span key={channelId + change.phase} className="ledger-channel-static" aria-hidden="true"
       onAnimationEnd={event => {

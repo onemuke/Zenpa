@@ -6,6 +6,7 @@ import { triggerFeedback } from '../../native/feedback'
 import { useMotionVisibility } from '../use-motion-visibility'
 import { motionEase } from '../animation'
 import { Icon } from '../icons'
+import { useReminderStrip } from '../ReminderStrip'
 import type { TvChannelProps } from './types'
 import { ZenpaEyes } from './ZenpaEyes'
 
@@ -50,20 +51,22 @@ function NewsLine({ item }: { item: LedgerHeadline }) {
 }
 
 export function ChannelZenpa(props: TvChannelProps) {
-  const { month, currentControl, switchChannel, headlines, reminderCount, highlight, reduced, privacy, children } = props
+  const { month, currentControl, switchChannel, headlines, reminders, highlight, reduced, privacy } = props
+  const reminder = useReminderStrip(reminders, 'receipt')
+  const showingReminder = !!reminder && !reminder.collapsed
   const [observeNews, newsVisible] = useMotionVisibility()
   const [observeEyes, eyesVisible] = useMotionVisibility()
   const [expanded, setExpanded] = useState(false)
   const [index, setIndex] = useState(0)
   const count = headlines.length
-  const canCycle = count > 1 && !reminderCount && !expanded
+  const canCycle = count > 1 && !showingReminder && !expanded
   const first = Math.max(0, headlines.findIndex(item => item.lead))
   const headline = count ? headlines[(first + index) % count] : undefined
   const entry = highlight?.totals.at(-1)
   useEffect(() => {
     setIndex(0)
     setExpanded(false)
-  }, [month, privacy, reminderCount, highlight?.sequence])
+  }, [month, privacy, showingReminder, reminder?.count, highlight?.sequence])
   useEffect(() => {
     if (!canCycle || reduced || !newsVisible) return
     const timer = window.setTimeout(() => setIndex(i => i + 1), 4500)
@@ -82,7 +85,7 @@ export function ChannelZenpa(props: TvChannelProps) {
 
   return <>
     <div className="zenpa-glass" data-privacy={privacy || undefined} data-entry={entry}
-      data-broadcast={!!(count || reminderCount) || undefined}>
+      data-broadcast={!!(count || reminder) || undefined}>
       <div className="zenpa-head" ref={observeEyes}>
         <ZenpaEyes visible={eyesVisible} privacy={privacy} reduced={reduced} entry={entry} />
         {currentControl}
@@ -103,12 +106,12 @@ export function ChannelZenpa(props: TvChannelProps) {
               </div>
             </> : <>
               <ReceiptTotals {...props} />
-              {!reminderCount && headline && <button type="button" className="zenpa-headline" ref={observeNews} onClick={toggleNews}
+              {!showingReminder && headline && <button type="button" className="zenpa-headline" ref={observeNews} onClick={toggleNews}
                 aria-label={headline.text + '，查看全部快讯'}>
                 <NewsLine item={headline} key={index} />
               </button>}
             </>}
-            {children}
+            {showingReminder && reminder.strip}
           </m.div>
         </AnimatePresence>
       </div>
@@ -117,10 +120,14 @@ export function ChannelZenpa(props: TvChannelProps) {
       <button type="button" className="zenpa-tune" onClick={switchChannel} aria-label="切换频道，当前 CH.04">
         CH.04<span className="zenpa-knob" />
       </button>
-      <span className="zenpa-light" role="img" data-pending={reminderCount || undefined} aria-hidden={!reminderCount}
-        aria-label={reminderCount ? reminderCount + ' 条提醒' : undefined}>
-        {reminderCount || null}
-      </span>
+      {reminder ? <button type="button" className="zenpa-reminders" aria-expanded={showingReminder}
+        aria-label={`查看提醒，共${reminder.count}条`} onClick={() => {
+          triggerFeedback('select')
+          setExpanded(false)
+          reminder.expand()
+        }}>
+        <span className="zenpa-light" data-pending>{reminder.count}</span>
+      </button> : <span className="zenpa-light" aria-hidden="true" />}
       <button type="button" className="zenpa-speaker" onClick={speaker}
         aria-label={canCycle ? '下一条快讯' : expanded ? '收起快讯' : '查看全部快讯'}>
         <span className="zenpa-grille" aria-hidden="true"><i /><i /><i /></span>
